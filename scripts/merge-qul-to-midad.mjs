@@ -11,13 +11,55 @@ import {
   sqliteTables,
   unzipEntries
 } from './seed-qul.mjs';
+import { normalizeArabic } from '../packages/normalization/src/arabic.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 export const REPO_ROOT = path.resolve(__dirname, '..');
 const DEFAULT_BUNDLE = path.join(REPO_ROOT, 'resources', 'qul-bundle.zip');
+const RESOURCES_DIR = path.join(REPO_ROOT, 'resources');
+const RESOURCE_SUBDIRS = [
+  'ayah-theme',
+  'ayah-topics',
+  'morphology',
+  'mutashabihat',
+  'quran-metadata',
+  'quran-script',
+  'similar-ayah'
+];
+const CANONICAL_SOURCE_ID = '00000000-0000-4000-8200-000000000001';
+const CANONICAL_BATCH_ID = '00000000-0000-4000-8300-000000000001';
 
 const sha256 = (data) => crypto.createHash('sha256').update(data).digest('hex');
+
+export function deterministicUuid(seed) {
+  const bytes = crypto.createHash('sha256').update(String(seed)).digest().subarray(0, 16);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = bytes.toString('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
+export function collectLooseResourceArchives(resourcesRoot = RESOURCES_DIR) {
+  const archives = new Map();
+  const walk = (dir) => {
+    if (!fs.existsSync(dir)) return;
+    const entries = fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+    for (const entry of entries) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(fullPath);
+      } else if (entry.isFile() && /\.(json|db|sqlite)\.(zip|bz2)$/i.test(entry.name)) {
+        const rel = path.relative(resourcesRoot, fullPath).split(path.sep).join('/');
+        archives.set(rel, fs.readFileSync(fullPath));
+      }
+    }
+  };
+  for (const sub of RESOURCE_SUBDIRS) {
+    walk(path.join(resourcesRoot, sub));
+  }
+  return archives;
+}
 
 export function resolveDbDriver(env = process.env) {
   const explicit = (env.DATABASE_DRIVER || '').trim().toLowerCase();
@@ -150,12 +192,28 @@ function flattenObject(value) {
 }
 
 export function loadQulBundle(bundlePath = DEFAULT_BUNDLE) {
-  if (!fs.existsSync(bundlePath)) {
-    throw new Error(`QUL bundle not found: ${bundlePath}`);
+  const hasBundle = Boolean(bundlePath && fs.existsSync(bundlePath));
+  const resourcesRoot = path.dirname(bundlePath || DEFAULT_BUNDLE);
+  const looseArchives = collectLooseResourceArchives(resourcesRoot);
+  if (!hasBundle && looseArchives.size === 0) {
+    throw new Error(`QUL bundle not found and no resource archives present: ${bundlePath}`);
   }
-  const bundleBytes = fs.readFileSync(bundlePath);
-  const bundleSha256 = sha256(bundleBytes);
-  const outer = unzipEntries(bundleBytes);
+  const bundleBytes = hasBundle ? fs.readFileSync(bundlePath) : Buffer.alloc(0);
+  const bundleSha256 = hasBundle ? sha256(bundleBytes) : sha256([...looseArchives.keys()].sort().join('\n'));
+  const outer = hasBundle ? unzipEntries(bundleBytes) : new Map();
+
+  for (const [relPath, looseBytes] of looseArchives) {
+    if (outer.has(relPath)) {
+      const bundleEntrySha = sha256(outer.get(relPath));
+      const looseEntrySha = sha256(looseBytes);
+      if (bundleEntrySha !== looseEntrySha) {
+        throw new Error(`Checksum mismatch between bundle and unpacked resource archive for ${relPath}`);
+      }
+    } else {
+      outer.set(relPath, looseBytes);
+    }
+  }
+
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qke-qul-merge-'));
 
   const datasets = [];
@@ -170,6 +228,15 @@ export function loadQulBundle(bundlePath = DEFAULT_BUNDLE) {
       const isDb = /\.(db|sqlite)\.zip$/i.test(resourcePath);
       const siblingJson = resourcePath.replace(/\.(db|sqlite)\.zip$/i, '.json.zip');
       if (isDb && outer.has(siblingJson)) continue;
+
+      const sqliteSiblingDb = resourcePath.replace(/\.json\.zip$/i, '.db.zip');
+      const sqliteSiblingSq = resourcePath.replace(/\.json\.zip$/i, '.sqlite.zip');
+      const sqliteSiblingPath = outer.has(sqliteSiblingDb)
+        ? sqliteSiblingDb
+        : outer.has(sqliteSiblingSq)
+          ? sqliteSiblingSq
+          : null;
+      const sqliteSiblingSha256 = sqliteSiblingPath ? sha256(outer.get(sqliteSiblingPath)) : null;
 
       const key = datasetKey(resourcePath);
       const license = licenseFor(resourcePath);
@@ -327,13 +394,17 @@ export function loadQulBundle(bundlePath = DEFAULT_BUNDLE) {
         sourceSha256: sha256(archive),
         recordCount: normalized.length,
         records: license.status === 'approved' ? normalized : [],
-        filesCount: jsonFiles.length || 1
+        filesCount: jsonFiles.length || 1,
+        looseOnDisk: looseArchives.has(resourcePath),
+        sqliteSiblingPath,
+        sqliteSiblingSha256
       });
     }
 
     return {
       bundleSha256,
       bundleBytes: bundleBytes.length,
+      looseArchivesCount: looseArchives.size,
       datasets,
       topics,
       similarPairs,
@@ -478,7 +549,200 @@ function ensureSqliteSchema(db) {
     CREATE INDEX IF NOT EXISTS idx_qke_mutashabihat_source ON qke_mutashabihat_phrases(source_verse_key, occurrences_count DESC);
     CREATE INDEX IF NOT EXISTS idx_qke_divisions_type ON qke_quran_divisions(division_type, division_number);
     CREATE INDEX IF NOT EXISTS idx_qke_curated_themes_surah ON qke_curated_themes(surah_number, ayah_from);
+
+    CREATE TABLE IF NOT EXISTS sources (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      source_url TEXT,
+      license_identifier TEXT,
+      license_url TEXT,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS import_batches (
+      id TEXT PRIMARY KEY,
+      source_id TEXT,
+      source_filename TEXT,
+      source_sha256 TEXT,
+      importer_version TEXT,
+      status TEXT NOT NULL,
+      report TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT,
+      completed_at TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS quran_verses (
+      id TEXT PRIMARY KEY,
+      surah_number INTEGER NOT NULL,
+      ayah_number INTEGER NOT NULL,
+      text_original TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS qke_search_verse_documents (
+      import_batch_id TEXT NOT NULL,
+      source_record_key TEXT NOT NULL,
+      surah_number INTEGER NOT NULL,
+      ayah_number INTEGER NOT NULL,
+      text_original TEXT NOT NULL,
+      normalized_text TEXT NOT NULL,
+      PRIMARY KEY (import_batch_id, source_record_key)
+    );
+
+    CREATE TABLE IF NOT EXISTS quran_word_occurrences (
+      id TEXT PRIMARY KEY,
+      import_batch_id TEXT,
+      source_record_key TEXT,
+      verse_id TEXT REFERENCES quran_verses(id),
+      position INTEGER NOT NULL,
+      source_text TEXT NOT NULL,
+      canonical_occurrence_key TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS qke_search_word_documents (
+      import_batch_id TEXT NOT NULL,
+      source_record_key TEXT NOT NULL,
+      surah_number INTEGER NOT NULL,
+      ayah_number INTEGER NOT NULL,
+      word_position INTEGER NOT NULL,
+      text_original TEXT NOT NULL,
+      normalized_text TEXT NOT NULL,
+      PRIMARY KEY (import_batch_id, source_record_key)
+    );
   `);
+}
+
+function seedCanonicalCorpusSqlite(db, now, bundleSha256) {
+  const existingVerses = Number(db.prepare('SELECT COUNT(*) AS c FROM quran_verses').get()?.c ?? 0);
+  const existingWords = Number(db.prepare('SELECT COUNT(*) AS c FROM quran_word_occurrences').get()?.c ?? 0);
+  const existingVerseDocs = Number(db.prepare('SELECT COUNT(*) AS c FROM qke_search_verse_documents').get()?.c ?? 0);
+  const existingWordDocs = Number(db.prepare('SELECT COUNT(*) AS c FROM qke_search_word_documents').get()?.c ?? 0);
+  if (existingVerses >= 6236 && existingWords >= 83668 && existingVerseDocs >= 6236 && existingWordDocs >= 83668) {
+    return { verses: existingVerses, words: existingWords, skipped: true };
+  }
+
+  db.prepare(`
+    INSERT OR IGNORE INTO sources (id, title, source_url, license_identifier, license_url, created_at)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `).run(
+    CANONICAL_SOURCE_ID,
+    'QUL Unified Resource Bundle (Tanzil Uthmani & Uthmani Simple)',
+    'https://qul.tarteel.ai/',
+    'CC BY 3.0 + Tanzil Terms / CC BY 4.0',
+    'https://tanzil.net/docs/text_license',
+    now
+  );
+
+  db.prepare(`
+    INSERT OR IGNORE INTO import_batches (
+      id, source_id, source_filename, source_sha256, importer_version, status, report, created_at, completed_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    CANONICAL_BATCH_ID,
+    CANONICAL_SOURCE_ID,
+    'resources/qul-bundle.zip',
+    bundleSha256,
+    'qke-qul-merge-0.2.0',
+    'completed',
+    JSON.stringify({ source: 'QUL', verses: 6236, words: 83668 }),
+    now,
+    now
+  );
+
+  const uthmaniVerseRows = db.prepare(`
+    SELECT r.record_key, r.surah_number, r.ayah_number, r.text_original
+    FROM qke_qul_records r
+    JOIN qke_qul_datasets d ON d.dataset_key = r.dataset_key
+    WHERE d.resource_path = 'quran-script/uthmani-ayah-by-ayah/uthmani.json.zip'
+      AND d.imported = 1 AND r.record_kind = 'verse_text'
+    ORDER BY r.surah_number, r.ayah_number
+  `).all();
+
+  const simpleVerseRows = db.prepare(`
+    SELECT r.surah_number, r.ayah_number, r.text_search
+    FROM qke_qul_records r
+    JOIN qke_qul_datasets d ON d.dataset_key = r.dataset_key
+    WHERE d.resource_path = 'quran-script/uthmani-simple-ayah-by-ayah/uthmani-simple.json.zip'
+      AND d.imported = 1 AND r.record_kind = 'verse_text'
+  `).all();
+
+  const simpleVerseMap = new Map();
+  for (const row of simpleVerseRows) {
+    simpleVerseMap.set(`${row.surah_number}:${row.ayah_number}`, row.text_search ?? '');
+  }
+
+  const insertVerse = db.prepare(`
+    INSERT OR IGNORE INTO quran_verses (id, surah_number, ayah_number, text_original)
+    VALUES (?, ?, ?, ?)
+  `);
+  const insertSearchVerse = db.prepare(`
+    INSERT OR IGNORE INTO qke_search_verse_documents (
+      import_batch_id, source_record_key, surah_number, ayah_number, text_original, normalized_text
+    ) VALUES (?, ?, ?, ?, ?, ?)
+  `);
+
+  const verseIdMap = new Map();
+  for (const row of uthmaniVerseRows) {
+    const loc = `${row.surah_number}:${row.ayah_number}`;
+    const vid = deterministicUuid(`qke:verse:${loc}`);
+    verseIdMap.set(loc, vid);
+    const textOriginal = row.text_original ?? '';
+    const simpleText = simpleVerseMap.get(loc) || textOriginal;
+    const norm = normalizeArabic(simpleText, { normalizeAlef: true, normalizeYa: true, joinVocativeYa: false }) || simpleText;
+    insertVerse.run(vid, row.surah_number, row.ayah_number, textOriginal);
+    insertSearchVerse.run(CANONICAL_BATCH_ID, loc, row.surah_number, row.ayah_number, textOriginal, norm);
+  }
+
+  const uthmaniWordRows = db.prepare(`
+    SELECT r.record_key, r.surah_number, r.ayah_number, r.word_position, r.text_original
+    FROM qke_qul_records r
+    JOIN qke_qul_datasets d ON d.dataset_key = r.dataset_key
+    WHERE d.resource_path = 'quran-script/uthmani-word-by-word/uthmani.json.zip'
+      AND d.imported = 1 AND r.record_kind = 'word_text'
+    ORDER BY r.surah_number, r.ayah_number, r.word_position
+  `).all();
+
+  const simpleWordRows = db.prepare(`
+    SELECT r.surah_number, r.ayah_number, r.word_position, r.text_search
+    FROM qke_qul_records r
+    JOIN qke_qul_datasets d ON d.dataset_key = r.dataset_key
+    WHERE d.resource_path = 'quran-script/uthmani-simple-word-by-word/uthmani-simple.json.zip'
+      AND d.imported = 1 AND r.record_kind = 'word_text'
+  `).all();
+
+  const simpleWordMap = new Map();
+  for (const row of simpleWordRows) {
+    simpleWordMap.set(`${row.surah_number}:${row.ayah_number}:${row.word_position}`, row.text_search ?? '');
+  }
+
+  const insertWord = db.prepare(`
+    INSERT OR IGNORE INTO quran_word_occurrences (
+      id, import_batch_id, source_record_key, verse_id, position, source_text, canonical_occurrence_key
+    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+  `);
+  const insertSearchWord = db.prepare(`
+    INSERT OR IGNORE INTO qke_search_word_documents (
+      import_batch_id, source_record_key, surah_number, ayah_number, word_position, text_original, normalized_text
+    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+  `);
+
+  for (const row of uthmaniWordRows) {
+    const loc = `${row.surah_number}:${row.ayah_number}`;
+    const wLoc = `${loc}:${row.word_position}`;
+    const vid = verseIdMap.get(loc);
+    if (!vid) continue;
+    const wid = deterministicUuid(`qke:word:${wLoc}`);
+    const textOriginal = row.text_original ?? '';
+    const simpleText = simpleWordMap.get(wLoc) || textOriginal;
+    const norm = normalizeArabic(simpleText, { normalizeAlef: true, normalizeYa: true, joinVocativeYa: false }) || simpleText;
+    insertWord.run(wid, CANONICAL_BATCH_ID, wLoc, vid, row.word_position, textOriginal, wLoc);
+    insertSearchWord.run(CANONICAL_BATCH_ID, wLoc, row.surah_number, row.ayah_number, row.word_position, textOriginal, norm);
+  }
+
+  return {
+    verses: Number(db.prepare('SELECT COUNT(*) AS c FROM quran_verses').get()?.c ?? 0),
+    words: Number(db.prepare('SELECT COUNT(*) AS c FROM quran_word_occurrences').get()?.c ?? 0),
+    skipped: false
+  };
 }
 
 export function mergeQulSqlite(sqlitePath, bundlePath = DEFAULT_BUNDLE, opts = {}) {
@@ -497,7 +761,15 @@ export function mergeQulSqlite(sqlitePath, bundlePath = DEFAULT_BUNDLE, opts = {
       const existingDatasets = Number(db.prepare('SELECT COUNT(*) AS c FROM qke_qul_datasets').get()?.c ?? 0);
       const existingTopics = Number(db.prepare('SELECT COUNT(*) AS c FROM qke_topics').get()?.c ?? 0);
       const existingRecords = Number(db.prepare('SELECT COUNT(*) AS c FROM qke_qul_records').get()?.c ?? 0);
-      if (existingDatasets >= 24 && existingTopics > 0 && existingRecords >= 280000) {
+      const existingCanonicalVerses = Number(db.prepare('SELECT COUNT(*) AS c FROM quran_verses').get()?.c ?? 0);
+      const existingCanonicalWords = Number(db.prepare('SELECT COUNT(*) AS c FROM quran_word_occurrences').get()?.c ?? 0);
+      if (
+        existingDatasets >= 24 &&
+        existingTopics > 0 &&
+        existingRecords >= 280000 &&
+        existingCanonicalVerses >= 6236 &&
+        existingCanonicalWords >= 83668
+      ) {
         const bundleSha256 = sha256(fs.readFileSync(bundlePath));
         const sampleMeta = db.prepare('SELECT metadata FROM qke_qul_datasets LIMIT 1').get();
         const parsedMeta = safeJsonParse(sampleMeta?.metadata, {});
@@ -514,7 +786,9 @@ export function mergeQulSqlite(sqlitePath, bundlePath = DEFAULT_BUNDLE, opts = {
               similarAyahs: Number(db.prepare('SELECT COUNT(*) AS c FROM qke_similar_ayahs').get().c),
               mutashabihat: Number(db.prepare('SELECT COUNT(*) AS c FROM qke_mutashabihat_phrases').get().c),
               divisions: Number(db.prepare('SELECT COUNT(*) AS c FROM qke_quran_divisions').get().c),
-              curatedThemes: Number(db.prepare('SELECT COUNT(*) AS c FROM qke_curated_themes').get().c)
+              curatedThemes: Number(db.prepare('SELECT COUNT(*) AS c FROM qke_curated_themes').get().c),
+              canonicalVerses: existingCanonicalVerses,
+              canonicalWords: existingCanonicalWords
             }
           };
         }
@@ -610,6 +884,9 @@ export function mergeQulSqlite(sqlitePath, bundlePath = DEFAULT_BUNDLE, opts = {
             bundleSha256: data.bundleSha256,
             bundleBytes: data.bundleBytes,
             innerFilesCount: ds.filesCount,
+            looseOnDisk: ds.looseOnDisk,
+            sqliteSiblingPath: ds.sqliteSiblingPath,
+            sqliteSiblingSha256: ds.sqliteSiblingSha256,
             requiredAttribution: attribution
           }),
           now,
@@ -719,37 +996,43 @@ export function mergeQulSqlite(sqlitePath, bundlePath = DEFAULT_BUNDLE, opts = {
         divisionsInserted += Number(res.changes ?? 0);
       }
 
+      const canonicalProjection = seedCanonicalCorpusSqlite(db, now, data.bundleSha256);
+
       db.exec('COMMIT');
+
+      return {
+        driver: 'sqlite',
+        sqlitePath,
+        bundleSha256: data.bundleSha256,
+        looseArchivesCount: data.looseArchivesCount,
+        importedDatasetsCount: importedDatasets.length,
+        heldDatasetsCount: heldDatasets.length,
+        heldDatasets,
+        qulRecordsInserted,
+        canonicalProjection,
+        totals: {
+          datasets: db.prepare('SELECT COUNT(*) AS c FROM qke_qul_datasets').get().c,
+          qulRecords: db.prepare('SELECT COUNT(*) AS c FROM qke_qul_records').get().c,
+          topics: db.prepare('SELECT COUNT(*) AS c FROM qke_topics').get().c,
+          similarAyahs: db.prepare('SELECT COUNT(*) AS c FROM qke_similar_ayahs').get().c,
+          mutashabihat: db.prepare('SELECT COUNT(*) AS c FROM qke_mutashabihat_phrases').get().c,
+          divisions: db.prepare('SELECT COUNT(*) AS c FROM qke_quran_divisions').get().c,
+          curatedThemes: db.prepare('SELECT COUNT(*) AS c FROM qke_curated_themes').get().c,
+          canonicalVerses: canonicalProjection.verses,
+          canonicalWords: canonicalProjection.words
+        },
+        insertedNow: {
+          qulRecords: qulRecordsInserted,
+          topics: topicsInserted,
+          similarAyahs: similarInserted,
+          mutashabihat: mutashabihatInserted,
+          divisions: divisionsInserted
+        }
+      };
     } catch (err) {
       db.exec('ROLLBACK');
       throw err;
     }
-
-    return {
-      driver: 'sqlite',
-      sqlitePath,
-      bundleSha256: data.bundleSha256,
-      importedDatasetsCount: importedDatasets.length,
-      heldDatasetsCount: heldDatasets.length,
-      heldDatasets,
-      qulRecordsInserted,
-      totals: {
-        datasets: db.prepare('SELECT COUNT(*) AS c FROM qke_qul_datasets').get().c,
-        qulRecords: db.prepare('SELECT COUNT(*) AS c FROM qke_qul_records').get().c,
-        topics: db.prepare('SELECT COUNT(*) AS c FROM qke_topics').get().c,
-        similarAyahs: db.prepare('SELECT COUNT(*) AS c FROM qke_similar_ayahs').get().c,
-        mutashabihat: db.prepare('SELECT COUNT(*) AS c FROM qke_mutashabihat_phrases').get().c,
-        divisions: db.prepare('SELECT COUNT(*) AS c FROM qke_quran_divisions').get().c,
-        curatedThemes: db.prepare('SELECT COUNT(*) AS c FROM qke_curated_themes').get().c
-      },
-      insertedNow: {
-        qulRecords: qulRecordsInserted,
-        topics: topicsInserted,
-        similarAyahs: similarInserted,
-        mutashabihat: mutashabihatInserted,
-        divisions: divisionsInserted
-      }
-    };
   } finally {
     db.close();
   }

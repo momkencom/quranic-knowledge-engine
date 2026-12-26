@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import crypto from 'node:crypto';
 import { tokenizeArabic, normalizeArabic } from '../packages/normalization/src/arabic.mjs';
+import { resolveDbDriver, resolveSqlitePath } from './merge-qul-to-midad.mjs';
 
 const VERSE_SEARCH = 'quran-script/uthmani-simple-ayah-by-ayah/uthmani-simple.json.zip';
 const VERSE_DISPLAY = 'quran-script/uthmani-ayah-by-ayah/uthmani.json.zip';
@@ -67,9 +68,137 @@ export function buildPatternHierarchy(rows, { maxTokens = 5, minOccurrences = 2,
   return ordered;
 }
 
+async function generatePatternCollectionsSqlite({
+  sqlitePath = resolveSqlitePath(process.env), maxTokens = 5, minOccurrences = 2, kindFilter = 'all'
+} = {}) {
+  const builtin = process.getBuiltinModule?.('node:sqlite');
+  if (!builtin?.DatabaseSync) {
+    throw new Error('Built-in node:sqlite module is unavailable. Node.js 22+ is required.');
+  }
+  const db = new builtin.DatabaseSync(sqlitePath);
+  const now = new Date().toISOString();
+  try {
+    db.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+    const docs = db.prepare(`SELECT s.dataset_key, s.record_key, s.surah_number, s.ayah_number,
+        s.text_search AS search_text, d.text_original AS display_text
+      FROM qke_qul_records s
+      JOIN qke_qul_datasets sd ON sd.dataset_key = s.dataset_key
+        AND sd.resource_path = ? AND sd.imported = 1
+      JOIN qke_qul_records d ON d.record_kind = 'verse_text'
+        AND d.dataset_key = (SELECT dataset_key FROM qke_qul_datasets
+          WHERE resource_path = ? AND imported = 1 LIMIT 1)
+        AND d.surah_number = s.surah_number AND d.ayah_number = s.ayah_number
+      WHERE s.record_kind = 'verse_text' AND s.text_search IS NOT NULL
+      ORDER BY s.surah_number, s.ayah_number`).all(VERSE_SEARCH, VERSE_DISPLAY);
+    if (!docs.length) throw new Error('No approved QUL Uthmani Simple verses found.');
+
+    const groups = buildPatternHierarchy(docs, { maxTokens, minOccurrences, kindFilter });
+    const ids = new Map();
+    let collectionItems = 0;
+    const activeSlugs = [];
+
+    const selectBySlug = db.prepare('SELECT id FROM qke_pattern_collections WHERE slug = ?');
+    const upsertCollection = db.prepare(`INSERT INTO qke_pattern_collections
+      (id, slug, title_ar, description, collection_kind, matching_strategy, pattern_original,
+       pattern_normalized, token_count, generation_method, generation_version, review_status,
+       parent_collection_id, metadata, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'qul_prefix_suffix_hierarchy', 'qke-patterns-0.2.0',
+        'draft', ?, ?, ?, ?)
+      ON CONFLICT(slug) DO UPDATE SET
+        title_ar = excluded.title_ar,
+        pattern_original = excluded.pattern_original,
+        pattern_normalized = excluded.pattern_normalized,
+        token_count = excluded.token_count,
+        parent_collection_id = excluded.parent_collection_id,
+        metadata = excluded.metadata,
+        review_status = CASE WHEN qke_pattern_collections.review_status IN ('draft','retired')
+          THEN 'draft' ELSE qke_pattern_collections.review_status END,
+        updated_at = excluded.updated_at`);
+    const deleteVerses = db.prepare('DELETE FROM qke_pattern_collection_qul_verses WHERE collection_id = ?');
+    const insertVerse = db.prepare(`INSERT INTO qke_pattern_collection_qul_verses
+      (collection_id, dataset_key, record_key, surah_number, ayah_number, match_excerpt, position, match_metadata)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
+
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const group of groups) {
+        const slug = slugify(group.key);
+        const parentId = group.parentKey ? ids.get(group.parentKey) : null;
+        if (group.parentKey && !parentId) throw new Error('Parent collection was not persisted: ' + group.parentKey);
+        const existing = selectBySlug.get(slug);
+        const collectionId = existing?.id || crypto.randomUUID();
+        upsertCollection.run(
+          collectionId,
+          slug,
+          group.originalPattern,
+          'Generated hierarchical Quranic phrase pattern',
+          group.kind,
+          group.strategy,
+          group.originalPattern,
+          normalizeArabic(group.pattern, { normalizeAlef: true, normalizeYa: true }),
+          group.tokenCount,
+          parentId,
+          JSON.stringify({ source: 'QUL', occurrenceCount: group.rows.length, parentPattern: group.parentKey, reviewRequired: true }),
+          now,
+          now
+        );
+        ids.set(group.key, collectionId);
+        activeSlugs.push(slug);
+        deleteVerses.run(collectionId);
+        for (let i = 0; i < group.rows.length; i += 1) {
+          const row = group.rows[i];
+          insertVerse.run(
+            collectionId,
+            row.dataset_key,
+            row.record_key,
+            row.surah_number,
+            row.ayah_number,
+            row.display_text,
+            i + 1,
+            JSON.stringify({ pattern: group.pattern, strategy: group.strategy })
+          );
+          collectionItems += 1;
+        }
+      }
+      const activeSet = new Set(activeSlugs);
+      const staleDrafts = db.prepare(`SELECT id, slug FROM qke_pattern_collections
+        WHERE generation_method = 'qul_prefix_suffix_hierarchy' AND review_status = 'draft'`).all();
+      const retireStmt = db.prepare("UPDATE qke_pattern_collections SET review_status = 'retired', updated_at = ? WHERE id = ?");
+      let retiredStaleDrafts = 0;
+      for (const draft of staleDrafts) {
+        if (!activeSet.has(draft.slug)) {
+          retireStmt.run(now, draft.id);
+          retiredStaleDrafts += 1;
+        }
+      }
+      db.exec('COMMIT');
+      return {
+        source: 'QUL',
+        driver: 'sqlite',
+        verses: docs.length,
+        collections: groups.length,
+        collectionItems,
+        retiredStaleDrafts,
+        maxTokens,
+        minOccurrences,
+        kindFilter,
+        reviewStatus: 'draft'
+      };
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  } finally {
+    db.close();
+  }
+}
+
 export async function generatePatternCollections({
   databaseUrl = process.env.DATABASE_URL, maxTokens = 5, minOccurrences = 2, kindFilter = 'all'
 } = {}) {
+  if (resolveDbDriver(process.env) !== 'postgres') {
+    return generatePatternCollectionsSqlite({ maxTokens, minOccurrences, kindFilter });
+  }
   if (!databaseUrl) throw new Error('DATABASE_URL is required.');
   const { default: pg } = await import(/* webpackIgnore: true */ 'pg');
   const pool = new pg.Pool({ connectionString: databaseUrl });

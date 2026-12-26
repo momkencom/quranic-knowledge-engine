@@ -147,7 +147,7 @@ async function insertRows(client, rows) {
 async function seed() {
   if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required.');
   if (!fs.existsSync(BUNDLE)) throw new Error('QUL bundle missing: ' + BUNDLE);
-  const { Pool } = await import('pg');
+  const { Pool } = await import(/* webpackIgnore: true */ 'pg');
   const bundle = fs.readFileSync(BUNDLE);
   const bundleHash = sha256(bundle);
   const outer = unzipEntries(bundle);

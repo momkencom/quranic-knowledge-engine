@@ -15,12 +15,12 @@
     "qke-mcp": "./dist/cli.js"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "dev": "tsc -p tsconfig.json && node dist/cli.js --http",
+    "build": "../../node_modules/.bin/tsc -p tsconfig.json",
+    "dev": "../../node_modules/.bin/tsc -p tsconfig.json && node dist/cli.js --http",
     "start": "node dist/cli.js --http",
     "start:http": "node dist/cli.js --http",
     "start:stdio": "node dist/cli.js --stdio",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "../../node_modules/.bin/tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
     "pg": "^8.16.3"

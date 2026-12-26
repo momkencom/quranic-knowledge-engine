@@ -59,9 +59,11 @@ export function resolveDbDriver(env: NodeJS.ProcessEnv = process.env): DbDriver 
 
 function resolveSqliteFilePath(env: NodeJS.ProcessEnv = process.env): string {
   const configured = env.SQLITE_PATH?.trim();
-  if (configured) return configured;
   const cwd = process.cwd();
+  if (configured) return path.resolve(cwd, configured);
   const repoRoot = cwd.endsWith(path.join('apps', 'web')) ? path.resolve(cwd, '..', '..') : cwd;
+  const webDbPath = path.join(repoRoot, 'apps', 'web', 'data', 'qke-dev.sqlite');
+  if (fs.existsSync(webDbPath)) return webDbPath;
   return path.join(repoRoot, 'data', 'qke-dev.sqlite');
 }
 
@@ -302,6 +304,7 @@ CREATE TABLE IF NOT EXISTS qke_pattern_collections (
   generation_method TEXT NOT NULL DEFAULT 'manual',
   generation_version TEXT,
   review_status TEXT NOT NULL DEFAULT 'draft' CHECK (review_status IN ('draft', 'under_review', 'approved', 'published', 'rejected', 'retired')),
+  parent_collection_id TEXT REFERENCES qke_pattern_collections(id) ON DELETE CASCADE,
   metadata TEXT NOT NULL DEFAULT '{}',
   created_at TEXT,
   updated_at TEXT
@@ -311,6 +314,18 @@ CREATE TABLE IF NOT EXISTS qke_pattern_collection_verses (
   collection_id TEXT NOT NULL REFERENCES qke_pattern_collections(id) ON DELETE CASCADE,
   import_batch_id TEXT NOT NULL,
   source_record_key TEXT NOT NULL,
+  surah_number INTEGER NOT NULL,
+  ayah_number INTEGER NOT NULL,
+  match_excerpt TEXT,
+  match_metadata TEXT NOT NULL DEFAULT '{}',
+  position INTEGER NOT NULL,
+  PRIMARY KEY (collection_id, position)
+);
+
+CREATE TABLE IF NOT EXISTS qke_pattern_collection_qul_verses (
+  collection_id TEXT NOT NULL REFERENCES qke_pattern_collections(id) ON DELETE CASCADE,
+  dataset_key TEXT NOT NULL REFERENCES qke_qul_datasets(dataset_key) ON DELETE RESTRICT,
+  record_key TEXT NOT NULL,
   surah_number INTEGER NOT NULL,
   ayah_number INTEGER NOT NULL,
   match_excerpt TEXT,
@@ -675,6 +690,7 @@ function ensureSqliteMigrations(db: SqliteDbHandle) {
     ['token_count', 'INTEGER'],
     ['generation_method', "TEXT NOT NULL DEFAULT 'manual'"],
     ['generation_version', 'TEXT'],
+    ['parent_collection_id', 'TEXT REFERENCES qke_pattern_collections(id) ON DELETE CASCADE'],
     ['metadata', "TEXT NOT NULL DEFAULT '{}'"],
     ['created_at', 'TEXT'],
     ['updated_at', 'TEXT']
@@ -684,12 +700,29 @@ function ensureSqliteMigrations(db: SqliteDbHandle) {
       db.exec(`ALTER TABLE qke_pattern_collections ADD COLUMN ${name} ${def}`);
     }
   }
+  db.exec('CREATE INDEX IF NOT EXISTS idx_qke_pattern_collections_parent ON qke_pattern_collections(parent_collection_id)');
 
   const pcvCols = db.prepare('PRAGMA table_info(qke_pattern_collection_verses)').all() as Array<{ name: string }>;
   const pcvExisting = new Set(pcvCols.map((c) => c.name));
   if (!pcvExisting.has('match_metadata')) {
     db.exec("ALTER TABLE qke_pattern_collection_verses ADD COLUMN match_metadata TEXT NOT NULL DEFAULT '{}'");
   }
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS qke_pattern_collection_qul_verses (
+      collection_id TEXT NOT NULL REFERENCES qke_pattern_collections(id) ON DELETE CASCADE,
+      dataset_key TEXT NOT NULL REFERENCES qke_qul_datasets(dataset_key) ON DELETE RESTRICT,
+      record_key TEXT NOT NULL,
+      surah_number INTEGER NOT NULL,
+      ayah_number INTEGER NOT NULL,
+      match_excerpt TEXT,
+      match_metadata TEXT NOT NULL DEFAULT '{}',
+      position INTEGER NOT NULL,
+      PRIMARY KEY (collection_id, position)
+    );
+    CREATE INDEX IF NOT EXISTS idx_qke_pattern_qul_verses_location
+      ON qke_pattern_collection_qul_verses(surah_number, ayah_number);
+  `);
 }
 
 function createSqliteAdapter(filePath: string): QkeDb {
