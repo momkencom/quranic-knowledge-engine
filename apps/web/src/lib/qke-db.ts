@@ -466,6 +466,129 @@ CREATE TABLE IF NOT EXISTS qke_mushaf_display_verses (
   PRIMARY KEY (surah_number, ayah_number)
 );
 
+CREATE TABLE IF NOT EXISTS qke_qul_datasets (
+  dataset_key TEXT PRIMARY KEY,
+  resource_path TEXT NOT NULL,
+  source_url TEXT NOT NULL,
+  license_label TEXT NOT NULL,
+  license_url TEXT,
+  license_status TEXT NOT NULL CHECK (license_status IN ('approved','review_required','permission_required')),
+  imported INTEGER NOT NULL DEFAULT 0 CHECK (imported IN (0, 1)),
+  record_count INTEGER NOT NULL DEFAULT 0 CHECK (record_count >= 0),
+  source_sha256 TEXT NOT NULL,
+  metadata TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL,
+  imported_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS qke_qul_records (
+  dataset_key TEXT NOT NULL REFERENCES qke_qul_datasets(dataset_key) ON DELETE RESTRICT,
+  record_key TEXT NOT NULL,
+  record_kind TEXT NOT NULL CHECK (record_kind IN (
+    'verse_text','word_text','verse_metadata','surah_metadata','division',
+    'morphology','topic','similarity','mutashabihat','theme','other'
+  )),
+  edition_key TEXT,
+  surah_number INTEGER CHECK (surah_number IS NULL OR (surah_number BETWEEN 1 AND 114)),
+  ayah_number INTEGER CHECK (ayah_number IS NULL OR ayah_number > 0),
+  word_position INTEGER CHECK (word_position IS NULL OR word_position > 0),
+  text_original TEXT,
+  text_search TEXT,
+  parent_key TEXT,
+  payload TEXT NOT NULL,
+  PRIMARY KEY (dataset_key, record_key)
+);
+
+CREATE TABLE IF NOT EXISTS qke_topics (
+  id TEXT PRIMARY KEY,
+  topic_id INTEGER UNIQUE,
+  name_en TEXT NOT NULL,
+  name_ar TEXT,
+  parent_id INTEGER,
+  thematic_parent_id INTEGER,
+  ontology_parent_id INTEGER,
+  description_clean TEXT,
+  wiki_link TEXT,
+  is_thematic INTEGER NOT NULL DEFAULT 0 CHECK (is_thematic IN (0, 1)),
+  is_ontology INTEGER NOT NULL DEFAULT 0 CHECK (is_ontology IN (0, 1)),
+  ayahs_json TEXT NOT NULL DEFAULT '[]',
+  related_topics_json TEXT NOT NULL DEFAULT '[]',
+  source_dataset_key TEXT,
+  status TEXT NOT NULL DEFAULT 'published' CHECK (status IN ('draft','published','archived')),
+  updated_by TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS qke_similar_ayahs (
+  id TEXT PRIMARY KEY,
+  verse_key TEXT NOT NULL,
+  surah_number INTEGER NOT NULL CHECK (surah_number BETWEEN 1 AND 114),
+  ayah_number INTEGER NOT NULL CHECK (ayah_number >= 1),
+  matched_ayah_key TEXT NOT NULL,
+  matched_surah_number INTEGER NOT NULL CHECK (matched_surah_number BETWEEN 1 AND 114),
+  matched_ayah_number INTEGER NOT NULL CHECK (matched_ayah_number >= 1),
+  matched_words_count INTEGER NOT NULL DEFAULT 0,
+  coverage INTEGER NOT NULL DEFAULT 0,
+  score INTEGER NOT NULL DEFAULT 0,
+  match_words_json TEXT NOT NULL DEFAULT '[]',
+  source_dataset_key TEXT,
+  status TEXT NOT NULL DEFAULT 'published' CHECK (status IN ('draft','published','archived')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (verse_key, matched_ayah_key)
+);
+
+CREATE TABLE IF NOT EXISTS qke_mutashabihat_phrases (
+  id TEXT PRIMARY KEY,
+  phrase_key TEXT NOT NULL UNIQUE,
+  source_verse_key TEXT NOT NULL,
+  word_from INTEGER NOT NULL DEFAULT 1,
+  word_to INTEGER NOT NULL DEFAULT 1,
+  surahs_count INTEGER NOT NULL DEFAULT 1,
+  ayahs_count INTEGER NOT NULL DEFAULT 1,
+  occurrences_count INTEGER NOT NULL DEFAULT 1,
+  ayah_ranges_json TEXT NOT NULL DEFAULT '{}',
+  label_ar TEXT,
+  notes TEXT,
+  source_dataset_key TEXT,
+  status TEXT NOT NULL DEFAULT 'published' CHECK (status IN ('draft','published','archived')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS qke_quran_divisions (
+  id TEXT PRIMARY KEY,
+  division_type TEXT NOT NULL CHECK (division_type IN ('juz','hizb','manzil','rub','ruku','sajda')),
+  division_number INTEGER NOT NULL CHECK (division_number >= 1),
+  surah_ruku_number INTEGER,
+  sajdah_type TEXT CHECK (sajdah_type IS NULL OR sajdah_type IN ('optional','required')),
+  verses_count INTEGER NOT NULL DEFAULT 0,
+  first_verse_key TEXT NOT NULL,
+  last_verse_key TEXT NOT NULL,
+  verse_mapping_json TEXT NOT NULL DEFAULT '{}',
+  notes TEXT,
+  source_dataset_key TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (division_type, division_number)
+);
+
+CREATE TABLE IF NOT EXISTS qke_curated_themes (
+  id TEXT PRIMARY KEY,
+  theme_text TEXT NOT NULL,
+  surah_number INTEGER NOT NULL CHECK (surah_number BETWEEN 1 AND 114),
+  ayah_from INTEGER NOT NULL CHECK (ayah_from >= 1),
+  ayah_to INTEGER NOT NULL CHECK (ayah_to >= ayah_from),
+  keywords TEXT NOT NULL DEFAULT '',
+  total_ayahs INTEGER NOT NULL DEFAULT 1,
+  notes TEXT,
+  source_dataset_key TEXT,
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','published','archived')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_login_attempts_email ON qke_auth_login_attempts(email_hash, attempted_at);
 CREATE INDEX IF NOT EXISTS idx_login_attempts_ip ON qke_auth_login_attempts(ip_hash, attempted_at);
 CREATE INDEX IF NOT EXISTS idx_license_events_dataset ON qke_morphology_license_events(dataset_id, created_at);
@@ -483,6 +606,13 @@ CREATE INDEX IF NOT EXISTS idx_mcp_audit_created ON qke_mcp_audit_logs(created_a
 CREATE INDEX IF NOT EXISTS idx_mcp_audit_tool ON qke_mcp_audit_logs(tool_name, outcome);
 CREATE INDEX IF NOT EXISTS idx_mushaf_display_page ON qke_mushaf_display_verses(page, line_start, surah_number, ayah_number);
 CREATE INDEX IF NOT EXISTS idx_mushaf_display_jozz ON qke_mushaf_display_verses(jozz, surah_number, ayah_number);
+CREATE INDEX IF NOT EXISTS idx_qul_records_verse ON qke_qul_records(dataset_key, record_kind, surah_number, ayah_number);
+CREATE INDEX IF NOT EXISTS idx_qul_records_word ON qke_qul_records(dataset_key, record_kind, surah_number, ayah_number, word_position);
+CREATE INDEX IF NOT EXISTS idx_qke_topics_status ON qke_topics(status, name_en);
+CREATE INDEX IF NOT EXISTS idx_qke_similar_verse ON qke_similar_ayahs(surah_number, ayah_number, score DESC);
+CREATE INDEX IF NOT EXISTS idx_qke_mutashabihat_source ON qke_mutashabihat_phrases(source_verse_key, occurrences_count DESC);
+CREATE INDEX IF NOT EXISTS idx_qke_divisions_type ON qke_quran_divisions(division_type, division_number);
+CREATE INDEX IF NOT EXISTS idx_qke_curated_themes_surah ON qke_curated_themes(surah_number, ayah_from);
 `;
 
 function seedRbacSqlite(db: SqliteDbHandle) {

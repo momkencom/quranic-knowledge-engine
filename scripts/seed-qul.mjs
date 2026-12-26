@@ -164,18 +164,33 @@ async function seed() {
       if (isDb && outer.has(siblingJson)) continue;
 
       const inner = unzipEntries(archive);
-      const [innerName, bytes] = inner.entries().next().value ?? [];
-      if (!innerName || !bytes) continue;
+      const innerEntries = [...inner.entries()].filter(
+        ([name]) => !name.startsWith('__MACOSX/') && !name.endsWith('/')
+      );
+      if (innerEntries.length === 0) continue;
+      const jsonFiles = innerEntries.filter(([name]) => name.endsWith('.json'));
       let entries = [];
-      if (innerName.endsWith('.json')) {
-        entries = flatten(JSON.parse(bytes.toString('utf8')));
-      } else if (innerName.endsWith('.db') || innerName.endsWith('.sqlite')) {
-        const tables = sqliteTables(bytes, tempDir, datasetKey(resourcePath).replaceAll('.', '_') + '.sqlite');
-        entries = tables.flatMap(({ name, rows }) => rows.map((row, index) => [
-          name + ':' + (row.id ?? row.topic_id ?? row.verse_key ?? row.location ?? row.word_location ?? index + 1),
-          { _table: name, ...row }
-        ]));
-      } else continue;
+      if (jsonFiles.length > 0) {
+        const multiple = jsonFiles.length > 1;
+        for (const [innerName, bytes] of jsonFiles) {
+          const parsed = flatten(JSON.parse(bytes.toString('utf8')));
+          if (multiple) {
+            const prefix = path.basename(innerName, '.json');
+            entries.push(...parsed.map(([k, v]) => [`${prefix}:${k}`, { _file: prefix, ...(v && typeof v === 'object' && !Array.isArray(v) ? v : { value: v }) }]));
+          } else {
+            entries.push(...parsed);
+          }
+        }
+      } else {
+        const [innerName, bytes] = innerEntries[0];
+        if (innerName.endsWith('.db') || innerName.endsWith('.sqlite')) {
+          const tables = sqliteTables(bytes, tempDir, datasetKey(resourcePath).replaceAll('.', '_') + '.sqlite');
+          entries = tables.flatMap(({ name, rows }) => rows.map((row, index) => [
+            name + ':' + (row.id ?? row.topic_id ?? row.verse_key ?? row.location ?? row.word_location ?? index + 1),
+            { _table: name, ...row }
+          ]));
+        } else continue;
+      }
 
       const normalized = normalizeRecords(resourcePath, datasetKey(resourcePath), entries);
       const expected = resourcePath.startsWith('quran-script/')

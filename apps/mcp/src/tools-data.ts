@@ -13,6 +13,48 @@ function strArg(args: Record<string, unknown>, key: string): string {
   return typeof args[key] === 'string' ? args[key].trim() : '';
 }
 
+function parseSafeJson<T>(value: unknown, fallback: T): T {
+  if (value === null || value === undefined) return fallback;
+  if (typeof value !== 'string') return value as T;
+  try {
+    return JSON.parse(value) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function likeExpr(column: string, paramIndex: number, isPg: boolean): string {
+  return isPg ? `${column} ILIKE $${paramIndex}` : `LOWER(${column}) LIKE LOWER($${paramIndex})`;
+}
+
+function jsonTextExpr(column: string, isPg: boolean): string {
+  return isPg ? `${column}::text` : column;
+}
+
+function topicMatchesCoordinate(entries: string[], surahNumber: number, ayahNumber?: number): boolean {
+  const prefix = `${surahNumber}:`;
+  for (const raw of entries) {
+    const trimmed = String(raw ?? '').trim();
+    if (!trimmed.startsWith(prefix)) continue;
+    if (ayahNumber === undefined) return true;
+    const single = trimmed.match(/^(\d{1,3}):(\d{1,3})$/);
+    if (single && Number(single[1]) === surahNumber && Number(single[2]) === ayahNumber) return true;
+    const shortRange = trimmed.match(/^(\d{1,3}):(\d{1,3})-(\d{1,3})$/);
+    if (shortRange && Number(shortRange[1]) === surahNumber) {
+      const start = Number(shortRange[2]);
+      const end = Number(shortRange[3]);
+      if (ayahNumber >= start && ayahNumber <= end) return true;
+    }
+    const fullRange = trimmed.match(/^(\d{1,3}):(\d{1,3})-(\d{1,3}):(\d{1,3})$/);
+    if (fullRange && Number(fullRange[1]) === surahNumber && Number(fullRange[3]) === surahNumber) {
+      const start = Number(fullRange[2]);
+      const end = Number(fullRange[4]);
+      if (ayahNumber >= start && ayahNumber <= end) return true;
+    }
+  }
+  return false;
+}
+
 async function getLatestImportBatchId(db: McpDb): Promise<string | null> {
   const res = await db.query<{ id: string }>(
     "SELECT id FROM import_batches WHERE status = 'imported' ORDER BY completed_at DESC LIMIT 1"
@@ -184,7 +226,35 @@ export const DATA_AND_GOVERNANCE_TOOLS: McpToolDefinition[] = [
         [surahNum, startAyah, endAyah]
       );
 
-      const verses = res.rows.map((r) => ({
+      let rows = res.rows;
+      let textSource: 'import_batch' | 'qul_uthmani' = 'import_batch';
+      if (rows.length === 0) {
+        const boolTrue = ctx.db.driver === 'postgres' ? 'true' : '1';
+        const qulRes = await ctx.db
+          .query<{
+            surah_number: number;
+            ayah_number: number;
+            text_original: string;
+            source_record_key: string;
+          }>(
+            `SELECT r.surah_number, r.ayah_number, r.text_original, r.record_key AS source_record_key
+             FROM qke_qul_records r
+             JOIN qke_qul_datasets d ON d.dataset_key = r.dataset_key
+             WHERE d.resource_path = 'quran-script/uthmani-ayah-by-ayah/uthmani.json.zip'
+               AND d.imported = ${boolTrue}
+               AND r.record_kind = 'verse_text'
+               AND r.surah_number = $1 AND r.ayah_number >= $2 AND r.ayah_number <= $3
+             ORDER BY r.ayah_number`,
+            [surahNum, startAyah, endAyah]
+          )
+          .catch(() => ({ rows: [] }));
+        if (qulRes.rows.length > 0) {
+          textSource = 'qul_uthmani';
+          rows = qulRes.rows.map((r) => ({ ...r, import_batch_id: 'qul:uthmani-ayah-by-ayah' }));
+        }
+      }
+
+      const verses = rows.map((r) => ({
         ...r,
         surah_name_ar: surah.nameAr,
         surah_name_en: surah.nameEn,
@@ -204,6 +274,7 @@ export const DATA_AND_GOVERNANCE_TOOLS: McpToolDefinition[] = [
           surahNameEn: surah.nameEn,
           startAyah,
           endAyah,
+          textSource,
           verses
         }
       };
@@ -285,14 +356,17 @@ export const DATA_AND_GOVERNANCE_TOOLS: McpToolDefinition[] = [
     readOnly: true,
     inputSchema: { type: 'object', properties: {} },
     execute: async (_args, ctx) => {
+      const boolTrue = ctx.db.driver === 'postgres' ? 'true' : '1';
       const count = async (sql: string) => {
-        const r = await ctx.db.query<{ c: number | string }>(sql);
+        const r = await ctx.db
+          .query<{ c: number | string }>(sql)
+          .catch(() => ({ rows: [{ c: 0 }] }));
         return Number(r.rows[0]?.c ?? 0);
       };
       const [
         importedBatches,
-        indexedVerses,
-        indexedWords,
+        searchVerses,
+        searchWords,
         roots,
         lemmas,
         collectionsTotal,
@@ -300,7 +374,16 @@ export const DATA_AND_GOVERNANCE_TOOLS: McpToolDefinition[] = [
         bookmarks,
         morphologyTotal,
         morphologyReviewed,
-        licenseDatasets
+        licenseDatasets,
+        qulDatasetsTotal,
+        qulDatasetsImported,
+        qulVerses,
+        qulWords,
+        topicsCount,
+        similarAyahsCount,
+        mutashabihatCount,
+        divisionsCount,
+        mushafDisplayVerses
       ] = await Promise.all([
         count("SELECT COUNT(*) AS c FROM import_batches WHERE status = 'imported'"),
         count('SELECT COUNT(*) AS c FROM qke_search_verse_documents'),
@@ -312,9 +395,24 @@ export const DATA_AND_GOVERNANCE_TOOLS: McpToolDefinition[] = [
         count('SELECT COUNT(*) AS c FROM qke_reading_bookmarks'),
         count('SELECT COUNT(*) AS c FROM word_analyses'),
         count("SELECT COUNT(*) AS c FROM word_analyses WHERE review_status = 'reviewed'"),
-        count('SELECT COUNT(*) AS c FROM qke_morphology_source_datasets')
+        count('SELECT COUNT(*) AS c FROM qke_morphology_source_datasets'),
+        count('SELECT COUNT(*) AS c FROM qke_qul_datasets'),
+        count(`SELECT COUNT(*) AS c FROM qke_qul_datasets WHERE imported = ${boolTrue}`),
+        count(
+          `SELECT COUNT(*) AS c FROM qke_qul_records r JOIN qke_qul_datasets d ON d.dataset_key = r.dataset_key WHERE d.resource_path = 'quran-script/uthmani-ayah-by-ayah/uthmani.json.zip' AND d.imported = ${boolTrue} AND r.record_kind = 'verse_text'`
+        ),
+        count(
+          `SELECT COUNT(*) AS c FROM qke_qul_records r JOIN qke_qul_datasets d ON d.dataset_key = r.dataset_key WHERE d.resource_path = 'quran-script/uthmani-word-by-word/uthmani.json.zip' AND d.imported = ${boolTrue} AND r.record_kind = 'word_text'`
+        ),
+        count("SELECT COUNT(*) AS c FROM qke_topics WHERE status = 'published'"),
+        count("SELECT COUNT(*) AS c FROM qke_similar_ayahs WHERE status = 'published'"),
+        count("SELECT COUNT(*) AS c FROM qke_mutashabihat_phrases WHERE status = 'published'"),
+        count('SELECT COUNT(*) AS c FROM qke_quran_divisions'),
+        count('SELECT COUNT(*) AS c FROM qke_mushaf_display_verses')
       ]);
 
+      const indexedVerses = searchVerses > 0 ? searchVerses : qulVerses;
+      const indexedWords = searchWords > 0 ? searchWords : qulWords;
       const stats = {
         driver: ctx.db.driver,
         importedBatches,
@@ -327,10 +425,18 @@ export const DATA_AND_GOVERNANCE_TOOLS: McpToolDefinition[] = [
         bookmarks,
         morphologyTotal,
         morphologyReviewed,
-        licenseDatasets
+        licenseDatasets,
+        qulDatasetsTotal,
+        qulDatasetsImported,
+        qulDatasetsHeld: Math.max(0, qulDatasetsTotal - qulDatasetsImported),
+        topicsCount,
+        similarAyahsCount,
+        mutashabihatCount,
+        divisionsCount,
+        mushafDisplayVerses
       };
       return {
-        text: `Corpus stats (${ctx.db.driver}): ${indexedVerses} verses, ${indexedWords} words, ${collectionsPublished}/${collectionsTotal} published collections, ${morphologyReviewed}/${morphologyTotal} reviewed morphology analyses.`,
+        text: `Corpus stats (${ctx.db.driver}): ${indexedVerses} verses, ${indexedWords} words, ${qulDatasetsImported}/${qulDatasetsTotal} imported QUL datasets, ${topicsCount} topics, ${mutashabihatCount} mutashabihat, ${similarAyahsCount} similar pairs, ${divisionsCount} divisions, ${collectionsPublished}/${collectionsTotal} published collections.`,
         data: stats
       };
     }
@@ -376,8 +482,8 @@ export const DATA_AND_GOVERNANCE_TOOLS: McpToolDefinition[] = [
         `SELECT COUNT(*) AS c FROM qke_search_verse_documents ${where}`,
         params
       );
-      const total = Number(countRes.rows[0]?.c ?? 0);
-      const rowsRes = await ctx.db.query<{
+      let total = Number(countRes.rows[0]?.c ?? 0);
+      let rowsRes = await ctx.db.query<{
         surah_number: number;
         ayah_number: number;
         text_original: string;
@@ -389,6 +495,49 @@ export const DATA_AND_GOVERNANCE_TOOLS: McpToolDefinition[] = [
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
         [...params, limit, offset]
       );
+
+      if (total === 0) {
+        const searchTotalRes = await ctx.db
+          .query<{ c: number | string }>('SELECT COUNT(*) AS c FROM qke_search_verse_documents')
+          .catch(() => ({ rows: [{ c: 0 }] }));
+        if (Number(searchTotalRes.rows[0]?.c ?? 0) === 0) {
+          const boolTrue = ctx.db.driver === 'postgres' ? 'true' : '1';
+          const qulCol = normalize ? 's.text_search' : 'd.text_original';
+          const qulParams: unknown[] = [`%${escaped}%`];
+          const qulClauses = [`${qulCol} LIKE $1 ESCAPE '\\'`];
+          if (args.surah !== undefined && Number.isFinite(Number(args.surah))) {
+            qulParams.push(numArg(args, 'surah', 1, 1, 114));
+            qulClauses.push(`s.surah_number = $${qulParams.length}`);
+          }
+          const qulFrom = `FROM qke_qul_records s
+            JOIN qke_qul_datasets sd ON sd.dataset_key = s.dataset_key AND sd.imported = ${boolTrue}
+              AND sd.resource_path = 'quran-script/uthmani-simple-ayah-by-ayah/uthmani-simple.json.zip'
+            JOIN qke_qul_records d ON d.record_kind = 'verse_text'
+              AND d.dataset_key = (SELECT dataset_key FROM qke_qul_datasets WHERE resource_path = 'quran-script/uthmani-ayah-by-ayah/uthmani.json.zip' AND imported = ${boolTrue} LIMIT 1)
+              AND d.surah_number = s.surah_number AND d.ayah_number = s.ayah_number
+            WHERE s.record_kind = 'verse_text' AND ${qulClauses.join(' AND ')}`;
+          const qulCount = await ctx.db
+            .query<{ c: number | string }>(`SELECT COUNT(*) AS c ${qulFrom}`, qulParams)
+            .catch(() => ({ rows: [{ c: 0 }] }));
+          total = Number(qulCount.rows[0]?.c ?? 0);
+          if (total > 0) {
+            rowsRes = await ctx.db
+              .query<{
+                surah_number: number;
+                ayah_number: number;
+                text_original: string;
+                normalized_text: string;
+              }>(
+                `SELECT s.surah_number, s.ayah_number, d.text_original, s.text_search AS normalized_text
+                 ${qulFrom}
+                 ORDER BY s.surah_number, s.ayah_number
+                 LIMIT $${qulParams.length + 1} OFFSET $${qulParams.length + 2}`,
+                [...qulParams, limit, offset]
+              )
+              .catch(() => ({ rows: [], rowCount: 0 }));
+          }
+        }
+      }
 
       const results = rowsRes.rows.map((r) => {
         const s = findSurah(Number(r.surah_number));
@@ -1472,6 +1621,500 @@ export const DATA_AND_GOVERNANCE_TOOLS: McpToolDefinition[] = [
       return {
         text: `Reindexed ${updatedVerses} verse document(s) and ${updatedWords} word document(s).`,
         data: { updatedVerses, updatedWords }
+      };
+    }
+  },
+
+  // ── Domain 7: QUL Knowledge & Verse Cross-References ───────────────────────
+  {
+    name: 'knowledge_search_topics',
+    title: 'Search Quranic Topics',
+    titleAr: 'البحث في الموضوعات القرآنية',
+    description: 'Search QUL Quranic topics and ontology concepts by keyword, category (thematic/ontology), or surah:ayah reference.',
+    domain: 'search',
+    requiredScope: 'search:read',
+    readOnly: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        q: { type: 'string', description: 'Optional Arabic or English topic keyword.' },
+        kind: { type: 'string', enum: ['all', 'thematic', 'ontology'], description: 'Filter by thematic or ontology flag.' },
+        surah: { type: 'integer', minimum: 1, maximum: 114 },
+        ayah: { type: 'integer', minimum: 1 },
+        limit: { type: 'integer', minimum: 1, maximum: 50 }
+      }
+    },
+    execute: async (args, ctx) => {
+      const isPg = ctx.db.driver === 'postgres';
+      const q = strArg(args, 'q');
+      const kind = strArg(args, 'kind');
+      const hasSurah = args.surah !== undefined && Number.isFinite(Number(args.surah));
+      const surah = hasSurah ? numArg(args, 'surah', 1, 1, 114) : null;
+      const ayah = args.ayah !== undefined && Number.isFinite(Number(args.ayah)) ? numArg(args, 'ayah', 1, 1, 286) : undefined;
+      const limit = numArg(args, 'limit', 20, 1, 50);
+
+      const clauses = ["status = 'published'"];
+      const params: unknown[] = [];
+      const bind = (val: unknown) => {
+        params.push(val);
+        return `$${params.length}`;
+      };
+
+      if (kind === 'thematic') clauses.push(`is_thematic = ${isPg ? 'true' : '1'}`);
+      if (kind === 'ontology') clauses.push(`is_ontology = ${isPg ? 'true' : '1'}`);
+      if (q) {
+        const p = bind(`%${q}%`);
+        const idx = params.length;
+        clauses.push(
+          `(${likeExpr('name_en', idx, isPg)} OR ${likeExpr("COALESCE(name_ar, '')", idx, isPg)} OR ${likeExpr("COALESCE(description_clean, '')", idx, isPg)})`
+        );
+        void p;
+      }
+      if (surah !== null) {
+        const p = bind(`%${surah}:%`);
+        clauses.push(`${jsonTextExpr('ayahs_json', isPg)} LIKE ${p}`);
+      }
+
+      const fetchLimit = surah !== null ? Math.min(250, limit * 5) : limit;
+      const limitPlaceholder = bind(fetchLimit);
+      const res = await ctx.db
+        .query<{
+          id: string;
+          topic_id: number | null;
+          name_en: string;
+          name_ar: string | null;
+          description_clean: string | null;
+          wiki_link: string | null;
+          is_thematic: number | boolean;
+          is_ontology: number | boolean;
+          ayahs_json: string | string[];
+          related_topics_json: string | number[];
+        }>(
+          `SELECT id, topic_id, name_en, name_ar, description_clean, wiki_link,
+                  is_thematic, is_ontology, ayahs_json, related_topics_json
+           FROM qke_topics
+           WHERE ${clauses.join(' AND ')}
+           ORDER BY name_en ASC
+           LIMIT ${limitPlaceholder}`,
+          params
+        )
+        .catch(() => ({ rows: [], rowCount: 0 }));
+
+      const parsed = res.rows
+        .map((r) => {
+          const ayahs = parseSafeJson<string[]>(r.ayahs_json, []);
+          return {
+            id: r.id,
+            topicId: r.topic_id,
+            nameEn: r.name_en,
+            nameAr: r.name_ar,
+            descriptionClean: r.description_clean,
+            wikiLink: r.wiki_link,
+            isThematic: r.is_thematic === true || r.is_thematic === 1,
+            isOntology: r.is_ontology === true || r.is_ontology === 1,
+            ayahs: Array.isArray(ayahs) ? ayahs : [],
+            relatedTopics: parseSafeJson<number[]>(r.related_topics_json, [])
+          };
+        })
+        .filter((item) => (surah === null ? true : topicMatchesCoordinate(item.ayahs, surah, ayah)))
+        .slice(0, limit);
+
+      return {
+        text: `Found ${parsed.length} Quranic topic(s)${surah ? ` linked to ${surah}${ayah ? `:${ayah}` : ''}` : ''}.`,
+        data: { count: parsed.length, topics: parsed }
+      };
+    }
+  },
+  {
+    name: 'knowledge_lookup_mutashabihat',
+    title: 'Lookup Mutashabihat Phrases',
+    titleAr: 'البحث في المتشابهات اللفظية',
+    description: 'Find recurring Mutashabihat Quranic phrases and their cross-verse ranges by surah, ayah, or keyword.',
+    domain: 'search',
+    requiredScope: 'search:read',
+    readOnly: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        surah: { type: 'integer', minimum: 1, maximum: 114 },
+        ayah: { type: 'integer', minimum: 1 },
+        q: { type: 'string', description: 'Optional Arabic phrase label or verse key.' },
+        limit: { type: 'integer', minimum: 1, maximum: 50 }
+      }
+    },
+    execute: async (args, ctx) => {
+      const isPg = ctx.db.driver === 'postgres';
+      const q = strArg(args, 'q');
+      const hasSurah = args.surah !== undefined && Number.isFinite(Number(args.surah));
+      const surah = hasSurah ? numArg(args, 'surah', 1, 1, 114) : null;
+      const ayah = args.ayah !== undefined && Number.isFinite(Number(args.ayah)) ? numArg(args, 'ayah', 1, 1, 286) : null;
+      const limit = numArg(args, 'limit', 20, 1, 50);
+
+      const clauses = ["status = 'published'"];
+      const params: unknown[] = [];
+      const bind = (val: unknown) => {
+        params.push(val);
+        return `$${params.length}`;
+      };
+
+      if (surah !== null && ayah !== null) {
+        const vk = `${surah}:${ayah}`;
+        const pExact = bind(vk);
+        const pRange = bind(`%"${vk}"%`);
+        clauses.push(`(source_verse_key = ${pExact} OR ${jsonTextExpr('ayah_ranges_json', isPg)} LIKE ${pRange})`);
+      } else if (surah !== null) {
+        const pSrc = bind(`${surah}:%`);
+        const pRange = bind(`%"${surah}:%`);
+        clauses.push(`(source_verse_key LIKE ${pSrc} OR ${jsonTextExpr('ayah_ranges_json', isPg)} LIKE ${pRange})`);
+      }
+
+      if (q) {
+        const p = bind(`%${q}%`);
+        const idx = params.length;
+        clauses.push(
+          `(${likeExpr('phrase_key', idx, isPg)} OR ${likeExpr('source_verse_key', idx, isPg)} OR ${likeExpr("COALESCE(label_ar, '')", idx, isPg)})`
+        );
+        void p;
+      }
+
+      const limitPlaceholder = bind(limit);
+      const res = await ctx.db
+        .query<{
+          id: string;
+          phrase_key: string;
+          source_verse_key: string;
+          word_from: number;
+          word_to: number;
+          surahs_count: number;
+          ayahs_count: number;
+          occurrences_count: number;
+          label_ar: string | null;
+          ayah_ranges_json: string | Record<string, unknown>;
+        }>(
+          `SELECT id, phrase_key, source_verse_key, word_from, word_to, surahs_count,
+                  ayahs_count, occurrences_count, label_ar, ayah_ranges_json
+           FROM qke_mutashabihat_phrases
+           WHERE ${clauses.join(' AND ')}
+           ORDER BY occurrences_count DESC, phrase_key ASC
+           LIMIT ${limitPlaceholder}`,
+          params
+        )
+        .catch(() => ({ rows: [], rowCount: 0 }));
+
+      const phrases = res.rows.map((r) => ({
+        id: r.id,
+        phraseKey: r.phrase_key,
+        sourceVerseKey: r.source_verse_key,
+        wordFrom: Number(r.word_from ?? 1),
+        wordTo: Number(r.word_to ?? 1),
+        surahsCount: Number(r.surahs_count ?? 1),
+        ayahsCount: Number(r.ayahs_count ?? 1),
+        occurrencesCount: Number(r.occurrences_count ?? 1),
+        labelAr: r.label_ar,
+        ayahRanges: parseSafeJson<Record<string, unknown>>(r.ayah_ranges_json, {}),
+        readerUrl: `${ctx.publicBaseUrl}/ar/quran?surah=${r.source_verse_key.split(':')[0] || 1}&ayah=${r.source_verse_key.split(':')[1] || 1}`
+      }));
+
+      return {
+        text: `Found ${phrases.length} mutashabihat phrase(s).`,
+        data: { count: phrases.length, phrases }
+      };
+    }
+  },
+  {
+    name: 'knowledge_find_similar_ayahs',
+    title: 'Find Similar Ayahs',
+    titleAr: 'الآيات المتشابهة في المبنى',
+    description: 'Retrieve structurally similar ayahs with word overlap counts, coverage percentage, and similarity score for a verse.',
+    domain: 'search',
+    requiredScope: 'search:read',
+    readOnly: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        surah: { type: 'integer', minimum: 1, maximum: 114 },
+        ayah: { type: 'integer', minimum: 1 },
+        limit: { type: 'integer', minimum: 1, maximum: 30 }
+      },
+      required: ['surah', 'ayah']
+    },
+    execute: async (args, ctx) => {
+      const surah = numArg(args, 'surah', 1, 1, 114);
+      const surahMeta = findSurah(surah)!;
+      const ayah = numArg(args, 'ayah', 1, 1, surahMeta.ayahs);
+      const limit = numArg(args, 'limit', 15, 1, 30);
+
+      const res = await ctx.db
+        .query<{
+          id: string;
+          verse_key: string;
+          matched_ayah_key: string;
+          matched_surah_number: number;
+          matched_ayah_number: number;
+          matched_words_count: number;
+          coverage: number;
+          score: number;
+        }>(
+          `SELECT id, verse_key, matched_ayah_key, matched_surah_number, matched_ayah_number,
+                  matched_words_count, coverage, score
+           FROM qke_similar_ayahs
+           WHERE status = 'published' AND surah_number = $1 AND ayah_number = $2
+           ORDER BY score DESC, matched_surah_number ASC, matched_ayah_number ASC
+           LIMIT $3`,
+          [surah, ayah, limit]
+        )
+        .catch(() => ({ rows: [], rowCount: 0 }));
+
+      const matches = res.rows.map((r) => ({
+        id: r.id,
+        verseKey: r.verse_key,
+        matchedAyahKey: r.matched_ayah_key,
+        matchedSurahNumber: Number(r.matched_surah_number),
+        matchedAyahNumber: Number(r.matched_ayah_number),
+        matchedWordsCount: Number(r.matched_words_count ?? 0),
+        coverage: Number(r.coverage ?? 0),
+        score: Number(r.score ?? 0),
+        readerUrl: `${ctx.publicBaseUrl}/ar/quran?surah=${r.matched_surah_number}&ayah=${r.matched_ayah_number}`
+      }));
+
+      return {
+        text: `Found ${matches.length} similar ayah match(es) for ${surah}:${ayah}.`,
+        data: { verseKey: `${surah}:${ayah}`, count: matches.length, matches }
+      };
+    }
+  },
+  {
+    name: 'knowledge_get_divisions',
+    title: 'Get Quran Divisions & Sajdah',
+    titleAr: 'تقسيمات المصحف ومواضع السجدة',
+    description: 'Query QUL Quran divisions (juz, hizb, manzil, rub, ruku, sajda) optionally filtered by type, number, or surah.',
+    domain: 'quran',
+    requiredScope: 'quran:read',
+    readOnly: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        type: { type: 'string', enum: ['all', 'juz', 'hizb', 'manzil', 'rub', 'ruku', 'sajda'] },
+        number: { type: 'integer', minimum: 1 },
+        surah: { type: 'integer', minimum: 1, maximum: 114 },
+        limit: { type: 'integer', minimum: 1, maximum: 100 }
+      }
+    },
+    execute: async (args, ctx) => {
+      const isPg = ctx.db.driver === 'postgres';
+      const type = strArg(args, 'type');
+      const hasNumber = args.number !== undefined && Number.isFinite(Number(args.number));
+      const number = hasNumber ? numArg(args, 'number', 1, 1, 1000) : null;
+      const hasSurah = args.surah !== undefined && Number.isFinite(Number(args.surah));
+      const surah = hasSurah ? numArg(args, 'surah', 1, 1, 114) : null;
+      const limit = numArg(args, 'limit', 50, 1, 100);
+
+      const clauses: string[] = [];
+      const params: unknown[] = [];
+      const bind = (val: unknown) => {
+        params.push(val);
+        return `$${params.length}`;
+      };
+
+      if (type && type !== 'all') {
+        clauses.push(`division_type = ${bind(type)}`);
+      }
+      if (number !== null) {
+        clauses.push(`division_number = ${bind(number)}`);
+      }
+      if (surah !== null) {
+        const pMap = bind(`%"${surah}"%`);
+        const pFirst = bind(`${surah}:%`);
+        clauses.push(`(${jsonTextExpr('verse_mapping_json', isPg)} LIKE ${pMap} OR first_verse_key LIKE ${pFirst})`);
+      }
+
+      const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+      const limitPlaceholder = bind(limit);
+      const res = await ctx.db
+        .query<{
+          id: string;
+          division_type: string;
+          division_number: number;
+          surah_ruku_number: number | null;
+          sajdah_type: string | null;
+          verses_count: number;
+          first_verse_key: string;
+          last_verse_key: string;
+          verse_mapping_json: string | Record<string, unknown>;
+        }>(
+          `SELECT id, division_type, division_number, surah_ruku_number, sajdah_type,
+                  verses_count, first_verse_key, last_verse_key, verse_mapping_json
+           FROM qke_quran_divisions
+           ${where}
+           ORDER BY division_type ASC, division_number ASC
+           LIMIT ${limitPlaceholder}`,
+          params
+        )
+        .catch(() => ({ rows: [], rowCount: 0 }));
+
+      const divisions = res.rows.map((r) => ({
+        id: r.id,
+        divisionType: r.division_type,
+        divisionNumber: Number(r.division_number),
+        surahRukuNumber: r.surah_ruku_number == null ? null : Number(r.surah_ruku_number),
+        sajdahType: r.sajdah_type,
+        versesCount: Number(r.verses_count ?? 0),
+        firstVerseKey: r.first_verse_key,
+        lastVerseKey: r.last_verse_key,
+        verseMapping: parseSafeJson<Record<string, unknown>>(r.verse_mapping_json, {})
+      }));
+
+      return {
+        text: `Returned ${divisions.length} Quran division record(s).`,
+        data: { count: divisions.length, divisions }
+      };
+    }
+  },
+  {
+    name: 'quran_get_verse_context',
+    title: 'Get Complete Verse Cross-References',
+    titleAr: 'السياق المعرفي الكامل للآية',
+    description: 'Fetch canonical Uthmani text together with linked topics, mutashabihat phrases, similar ayahs, divisions, and morphology coverage for a surah:ayah.',
+    domain: 'quran',
+    requiredScope: 'quran:read',
+    readOnly: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        surah: { type: 'integer', minimum: 1, maximum: 114 },
+        ayah: { type: 'integer', minimum: 1 }
+      },
+      required: ['surah', 'ayah']
+    },
+    execute: async (args, ctx) => {
+      const isPg = ctx.db.driver === 'postgres';
+      const boolTrue = isPg ? 'true' : '1';
+      const surah = numArg(args, 'surah', 1, 1, 114);
+      const surahMeta = findSurah(surah)!;
+      const ayah = numArg(args, 'ayah', 1, 1, surahMeta.ayahs);
+      const verseKey = `${surah}:${ayah}`;
+
+      const [batchVerseRes, qulVerseRes, topicsRes, similarRes, mutRes, divRes, morphRes] = await Promise.all([
+        ctx.db
+          .query<{ text_original: string }>(
+            'SELECT text_original FROM qke_search_verse_documents WHERE surah_number = $1 AND ayah_number = $2 LIMIT 1',
+            [surah, ayah]
+          )
+          .catch(() => ({ rows: [] })),
+        ctx.db
+          .query<{ text_original: string }>(
+            `SELECT r.text_original
+             FROM qke_qul_records r
+             JOIN qke_qul_datasets d ON d.dataset_key = r.dataset_key
+             WHERE d.resource_path = 'quran-script/uthmani-ayah-by-ayah/uthmani.json.zip'
+               AND d.imported = ${boolTrue}
+               AND r.record_kind = 'verse_text'
+               AND r.surah_number = $1 AND r.ayah_number = $2
+             LIMIT 1`,
+            [surah, ayah]
+          )
+          .catch(() => ({ rows: [] })),
+        ctx.db
+          .query<{ id: string; name_en: string; name_ar: string | null; is_thematic: number | boolean; is_ontology: number | boolean; ayahs_json: string | string[] }>(
+            `SELECT id, name_en, name_ar, is_thematic, is_ontology, ayahs_json
+             FROM qke_topics
+             WHERE status = 'published' AND ${jsonTextExpr('ayahs_json', isPg)} LIKE $1`,
+            [`%${surah}:%`]
+          )
+          .catch(() => ({ rows: [] })),
+        ctx.db
+          .query<{ id: string; matched_ayah_key: string; matched_words_count: number; coverage: number; score: number }>(
+            `SELECT id, matched_ayah_key, matched_words_count, coverage, score
+             FROM qke_similar_ayahs
+             WHERE status = 'published' AND surah_number = $1 AND ayah_number = $2
+             ORDER BY score DESC LIMIT 15`,
+            [surah, ayah]
+          )
+          .catch(() => ({ rows: [] })),
+        ctx.db
+          .query<{ id: string; phrase_key: string; source_verse_key: string; word_from: number; word_to: number; occurrences_count: number; ayahs_count: number; label_ar: string | null; ayah_ranges_json: string | Record<string, unknown> }>(
+            `SELECT id, phrase_key, source_verse_key, word_from, word_to, occurrences_count, ayahs_count, label_ar, ayah_ranges_json
+             FROM qke_mutashabihat_phrases
+             WHERE status = 'published' AND (source_verse_key = $1 OR ${jsonTextExpr('ayah_ranges_json', isPg)} LIKE $2)
+             ORDER BY occurrences_count DESC LIMIT 20`,
+            [verseKey, `%"${verseKey}"%`]
+          )
+          .catch(() => ({ rows: [] })),
+        ctx.db
+          .query<{ division_type: string; division_number: number; sajdah_type: string | null; first_verse_key: string; verse_mapping_json: string | Record<string, unknown> }>(
+            `SELECT division_type, division_number, sajdah_type, first_verse_key, verse_mapping_json
+             FROM qke_quran_divisions
+             WHERE ${jsonTextExpr('verse_mapping_json', isPg)} LIKE $1 OR first_verse_key = $2`,
+            [`%"${surah}"%`, verseKey]
+          )
+          .catch(() => ({ rows: [] })),
+        ctx.db
+          .query<{ c: number | string }>(
+            `SELECT COUNT(*) AS c
+             FROM word_analyses wa
+             JOIN quran_word_occurrences o ON o.id = wa.word_occurrence_id
+             JOIN quran_verses v ON v.id = o.verse_id
+             WHERE v.surah_number = $1 AND v.ayah_number = $2 AND wa.review_status = 'reviewed'`,
+            [surah, ayah]
+          )
+          .catch(() => ({ rows: [{ c: 0 }] }))
+      ]);
+
+      const textOriginal = batchVerseRes.rows[0]?.text_original ?? qulVerseRes.rows[0]?.text_original ?? null;
+      const topics = topicsRes.rows
+        .filter((t) => topicMatchesCoordinate(parseSafeJson<string[]>(t.ayahs_json, []), surah, ayah))
+        .map((t) => ({
+          id: t.id,
+          nameEn: t.name_en,
+          nameAr: t.name_ar,
+          isThematic: t.is_thematic === true || t.is_thematic === 1,
+          isOntology: t.is_ontology === true || t.is_ontology === 1
+        }));
+
+      const mutashabihat = mutRes.rows.map((m) => ({
+        id: m.id,
+        phraseKey: m.phrase_key,
+        sourceVerseKey: m.source_verse_key,
+        wordFrom: Number(m.word_from ?? 1),
+        wordTo: Number(m.word_to ?? 1),
+        occurrencesCount: Number(m.occurrences_count ?? 1),
+        ayahsCount: Number(m.ayahs_count ?? 1),
+        labelAr: m.label_ar,
+        otherVerses: Object.keys(parseSafeJson<Record<string, unknown>>(m.ayah_ranges_json, {})).filter((k) => k !== verseKey)
+      }));
+
+      const sajdah = divRes.rows.find((d) => d.division_type === 'sajda' && d.first_verse_key === verseKey)?.sajdah_type ?? null;
+      const divisions = {
+        juz: divRes.rows.filter((d) => d.division_type === 'juz').map((d) => Number(d.division_number)),
+        hizb: divRes.rows.filter((d) => d.division_type === 'hizb').map((d) => Number(d.division_number)),
+        manzil: divRes.rows.filter((d) => d.division_type === 'manzil').map((d) => Number(d.division_number)),
+        sajdah
+      };
+
+      const reviewedMorphologyCount = Number(morphRes.rows[0]?.c ?? 0);
+
+      return {
+        text: `${verseKey} (${surahMeta.nameEn}): ${textOriginal ?? '[Verse text not indexed]'}\nTopics: ${topics.length}, Mutashabihat: ${mutashabihat.length}, Similar ayahs: ${similarRes.rows.length}, Reviewed morphology: ${reviewedMorphologyCount}.`,
+        data: {
+          verseKey,
+          surah,
+          ayah,
+          surahNameAr: surahMeta.nameAr,
+          surahNameEn: surahMeta.nameEn,
+          textOriginal,
+          readerUrl: `${ctx.publicBaseUrl}/ar/quran?surah=${surah}&ayah=${ayah}`,
+          reviewedMorphologyCount,
+          divisions,
+          topics,
+          mutashabihat,
+          similarAyahs: similarRes.rows.map((s) => ({
+            id: s.id,
+            matchedAyahKey: s.matched_ayah_key,
+            matchedWordsCount: Number(s.matched_words_count ?? 0),
+            coverage: Number(s.coverage ?? 0),
+            score: Number(s.score ?? 0)
+          }))
+        }
       };
     }
   }

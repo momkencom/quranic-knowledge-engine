@@ -5,12 +5,16 @@ import {
   ArrowRight,
   BookOpenText,
   ClipboardCheck,
+  Compass,
   Database,
+  GitCompareArrows,
   History,
+  Layers,
   LogIn,
   Scale,
   Search,
   Shapes,
+  Tags,
   Upload,
   Users
 } from 'lucide-react';
@@ -72,6 +76,17 @@ export type DashboardStats = {
   coverageBuckets: CoverageBucket[];
   topSurahs: SurahCoverageRow[];
   recentActivity: DashboardActivityItem[];
+  qulDatasetsTotal?: number;
+  qulDatasetsApproved?: number;
+  qulDatasetsHeld?: number;
+  scriptEditionsCount?: number;
+  mushafDisplayVerses?: number;
+  topicsCount?: number;
+  similarAyahsCount?: number;
+  mutashabihatCount?: number;
+  divisionsCount?: number;
+  curatedThemesCount?: number;
+  verseSource?: 'batch' | 'qul';
 };
 
 function statusBadgeVariant(status: string): 'default' | 'secondary' | 'outline' | 'destructive' {
@@ -102,6 +117,11 @@ export function DashboardOverview({
   const canReview = perms.has('qke.morphology.review.read');
   const canLicenses = perms.has('qke.morphology.license.review');
   const canUsers = perms.has('qke.users.manage');
+  const canManageDatasets =
+    perms.has('qke.quran.import') ||
+    perms.has('qke.morphology.review.decide') ||
+    perms.has('qke.users.manage') ||
+    perms.has('qke.mcp.manage');
 
   const versesPct = stats
     ? Math.min(100, Math.round((stats.verses / Math.max(1, stats.referenceVerses)) * 1000) / 10)
@@ -128,8 +148,8 @@ export function DashboardOverview({
       icon: BookOpenText,
       title: ar ? 'قارئ المصحف الشريف' : 'Quran reader',
       description: ar
-        ? 'تصفح السور الـ 114 بالوضع المتصل أو آية بآية مع علامات مرجعية وتحليل الكلمات.'
-        : 'Read all 114 surahs in verse or continuous mode with bookmarks and word inspection.',
+        ? 'تصفح السور الـ 114 بالوضع المتصل أو آية بآية أو المصحف مع روابط الموضوعات والمتشابهات.'
+        : 'Read all 114 surahs in verse, continuous, or Mushaf view with linked topics and mutashabihat.',
       href: '/quran',
       action: ar ? 'فتح القارئ' : 'Open reader',
       disablePrefetch: false
@@ -143,6 +163,26 @@ export function DashboardOverview({
       href: '/collections',
       action: ar ? 'عرض المجموعات' : 'View collections',
       disablePrefetch: false
+    },
+    {
+      icon: Tags,
+      title: ar ? 'الموضوعات القرآنية' : 'Quranic topics',
+      description: ar
+        ? 'فهرس الموضوعات والأنطولوجيا القرآنية مرتبطاً بالآيات ومحدّثاً من بيانات QUL.'
+        : 'Thematic and ontology index linked directly to surah and ayah coordinates.',
+      href: '/topics',
+      action: ar ? 'تصفح الموضوعات' : 'Explore topics',
+      disablePrefetch: false
+    },
+    canManageDatasets && {
+      icon: Layers,
+      title: ar ? 'إدارة بيانات QUL والمعرفة' : 'QUL datasets & CRUD',
+      description: ar
+        ? 'إدارة الموضوعات والآيات المتشابهة والتقسيمات ومتابعة المصادر المجازة والموقوفة.'
+        : 'Curate topics, similar ayahs, divisions, and inspect imported vs. license-held QUL datasets.',
+      href: '/admin/datasets',
+      action: ar ? 'إدارة البيانات' : 'Manage datasets',
+      disablePrefetch: true
     },
     canReview && {
       icon: ClipboardCheck,
@@ -243,8 +283,8 @@ export function DashboardOverview({
               subtitle={
                 stats
                   ? ar
-                    ? `${formatNumber(versesPct)}% من أصل ${formatNumber(stats.referenceVerses)} آية`
-                    : `${formatNumber(versesPct)}% of ${formatNumber(stats.referenceVerses)} reference verses`
+                    ? `${formatNumber(versesPct)}% من ${formatNumber(stats.referenceVerses)} آية · ${stats.verseSource === 'qul' ? 'نصوص QUL العثمانية' : 'دفعة الفهرسة'}`
+                    : `${formatNumber(versesPct)}% of ${formatNumber(stats.referenceVerses)} verses · ${stats.verseSource === 'qul' ? 'QUL Uthmani script' : 'Indexed batch'}`
                   : ar
                     ? 'قاعدة البيانات غير متاحة'
                     : 'Database unavailable'
@@ -256,37 +296,117 @@ export function DashboardOverview({
               title={ar ? 'مواضع الكلمات' : 'Word occurrences'}
               value={stats ? formatNumber(stats.words) : '—'}
               subtitle={
-                ar
-                  ? 'مرتبطة بالدفعات المستوردة الموثقة'
-                  : 'Tied to verified import batches'
+                stats?.verseSource === 'qul'
+                  ? ar
+                    ? 'مفهرسة كلمة بكلمة من مصدر QUL'
+                    : 'From QUL word-by-word Uthmani edition'
+                  : ar
+                    ? 'مرتبطة بالدفعات المستوردة الموثقة'
+                    : 'Tied to verified import batches'
               }
               icon={<Database className="size-4" />}
             />
             <KpiCard
-              title={ar ? 'مراجعات صرفية معلّقة' : 'Pending reviews'}
-              value={stats ? formatNumber(stats.pendingReviews) : '—'}
+              title={ar ? 'البيانات المعرفية المدمجة' : 'Knowledge links'}
+              value={
+                stats
+                  ? formatNumber(
+                      (stats.topicsCount ?? 0) +
+                        (stats.similarAyahsCount ?? 0) +
+                        (stats.mutashabihatCount ?? 0) +
+                        (stats.divisionsCount ?? 0)
+                    )
+                  : '—'
+              }
               subtitle={
                 stats
                   ? ar
-                    ? `${formatNumber(stats.reviewedAnalyses)} تحليل معتمد`
-                    : `${formatNumber(stats.reviewedAnalyses)} analyses reviewed`
+                    ? `${formatNumber(stats.topicsCount ?? 0)} موضوعاً · ${formatNumber(stats.mutashabihatCount ?? 0)} متشابهات · ${formatNumber(stats.pendingReviews)} مراجعة معلّقة`
+                    : `${formatNumber(stats.topicsCount ?? 0)} topics · ${formatNumber(stats.mutashabihatCount ?? 0)} mutashabihat · ${formatNumber(stats.pendingReviews)} pending reviews`
                   : undefined
               }
               icon={<ClipboardCheck className="size-4" />}
             />
             <KpiCard
-              title={ar ? 'مصادر الصرف والمجموعات' : 'Datasets & collections'}
-              value={stats ? formatNumber(stats.datasets + stats.collections) : '—'}
+              title={ar ? 'مصادر البيانات والإصدارات' : 'Datasets & editions'}
+              value={stats ? formatNumber(stats.datasets) : '—'}
               subtitle={
                 stats
                   ? ar
-                    ? `${formatNumber(stats.approvedDatasets)} مصدر معتمد · ${formatNumber(stats.collections)} مجموعة منشورة`
-                    : `${formatNumber(stats.approvedDatasets)} approved · ${formatNumber(stats.collections)} published collections`
+                    ? `${formatNumber(stats.approvedDatasets)} مجازاً · ${formatNumber(stats.qulDatasetsHeld ?? 0)} بانتظار الترخيص · ${formatNumber(stats.scriptEditionsCount ?? 0)} مصاحف`
+                    : `${formatNumber(stats.approvedDatasets)} imported · ${formatNumber(stats.qulDatasetsHeld ?? 0)} license-held · ${formatNumber(stats.scriptEditionsCount ?? 0)} scripts`
                   : undefined
               }
               icon={<Scale className="size-4" />}
             />
           </div>
+
+          {/* Live QUL knowledge & script editions row */}
+          {stats ? (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <Card className="flex flex-col justify-between gap-2 p-4">
+                <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                  <span>{ar ? 'الموضوعات القرآنية' : 'Quranic topics'}</span>
+                  <Tags className="size-3.5 text-primary" />
+                </div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-xl font-semibold tabular-nums">{formatNumber(stats.topicsCount ?? 0)}</span>
+                  <Link href="/topics" className="text-xs font-medium text-primary hover:underline">
+                    {ar ? 'تصفح' : 'Explore'}
+                  </Link>
+                </div>
+              </Card>
+
+              <Card className="flex flex-col justify-between gap-2 p-4">
+                <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                  <span>{ar ? 'المتشابهات والآيات المتشابهة' : 'Mutashabihat & similar'}</span>
+                  <GitCompareArrows className="size-3.5 text-primary" />
+                </div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-xl font-semibold tabular-nums">
+                    {formatNumber(stats.mutashabihatCount ?? 0)}
+                    <span className="ms-1.5 text-xs font-normal text-muted-foreground">
+                      · {formatNumber(stats.similarAyahsCount ?? 0)} {ar ? 'زوجاً' : 'pairs'}
+                    </span>
+                  </span>
+                  <Link href="/mutashabihat" className="text-xs font-medium text-primary hover:underline">
+                    {ar ? 'استعرض' : 'Browse'}
+                  </Link>
+                </div>
+              </Card>
+
+              <Card className="flex flex-col justify-between gap-2 p-4">
+                <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                  <span>{ar ? 'تقسيمات المصحف' : 'Quran divisions'}</span>
+                  <Compass className="size-3.5 text-primary" />
+                </div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-xl font-semibold tabular-nums">{formatNumber(stats.divisionsCount ?? 0)}</span>
+                  <Link href="/divisions" className="text-xs font-medium text-primary hover:underline">
+                    {ar ? 'الأجزاء والركوع' : 'Juz & Ruku'}
+                  </Link>
+                </div>
+              </Card>
+
+              <Card className="flex flex-col justify-between gap-2 p-4">
+                <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                  <span>{ar ? 'إصدارات الرسم والمصحف' : 'Script & Mushaf editions'}</span>
+                  <Layers className="size-3.5 text-primary" />
+                </div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-xl font-semibold tabular-nums">
+                    {formatNumber(stats.scriptEditionsCount ?? 0)}
+                    <span className="ms-1.5 text-xs font-normal text-muted-foreground">
+                      · {formatNumber(stats.mushafDisplayVerses ?? 0)} {ar ? 'حفص' : 'Hafs'}
+                    </span>
+                  </span>
+                  <Link href="/quran" className="text-xs font-medium text-primary hover:underline">
+                    {ar ? 'المصحف' : 'Mushaf'}
+                  </Link>
+                </div>
+              </Card>
+            </div>
+          ) : null}
 
           {/* 7-column overview split (shadcn-admin signature layout) */}
           <div className="grid gap-4 lg:grid-cols-7">
@@ -392,7 +512,7 @@ export function DashboardOverview({
             </Card>
 
             <div className="grid gap-4 sm:grid-cols-2 lg:col-span-4">
-              {workflows.slice(0, 4).map(({ icon: Icon, title, description, href, action, disablePrefetch }) => (
+              {workflows.slice(0, 6).map(({ icon: Icon, title, description, href, action, disablePrefetch }) => (
                 <Card
                   key={href}
                   className="flex flex-col justify-between gap-3 p-5 transition-colors duration-150 hover:border-primary/40"

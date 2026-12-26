@@ -4,15 +4,17 @@ The repository treats the QUL bundle as the immutable source package and Postgre
 
 ## Source inventory
 
-The archive contains 40 files (15,204,723 bytes), including its README and 39 nested archives.
+The archive (`resources/qul-bundle.zip`) contains 40 files (**15,212,487 bytes**, SHA-256 `eb8f2d8345da26368a6565c0a451933c8bfe82579436630872299fa79cdda6fa`), including its README and 39 nested archives.
 
 | Domain | Resource families | Source records observed |
 |---|---|---:|
 | Quran scripts | Digital Khatt V2, Uthmani, Uthmani Simple; verse and word editions | 6,236 verses and 83,668 words per complete edition |
 | Quran metadata | Ayah metadata, surah names, juz, hizb, manzil, rub, ruku, sajdah | 6,236 ayahs, 114 surahs, 30 juz, 60 hizb, 7 manzil, 240 rub, 558 ruku, 15 sajdah |
 | Morphology | Ayah lemma/root/stem; word lemma/root/stem | Multiple SQLite tables; held pending license review |
-| Topics and relations | Topics, similar ayahs, Mutashabihat ul Quran | 2,512 topics, 1,162 grouped similar-ayah keys, 2,232 Mutashabihat keys |
+| Topics and relations | Topics, similar ayahs, Mutashabihat ul Quran | 2,512 topics, 1,162 grouped similar-ayah keys (3,552 pairs), 814 Mutashabihat phrases + 2,232 verse index keys |
 | Ayah themes | Ayah theme assignments | 2,098 SQLite rows; not ingested because permission is required |
+
+> **Archive anomaly fixed**: `Mutashabihat ul Quran.json.bz2` uses a `.bz2` extension but is actually a ZIP archive (`PK\x03\x04`) containing **two** JSON files: `phrase_verses.json` (`2,232` keys) and `phrases.json` (`814` phrase groups). Both `scripts/seed-qul.mjs` and `scripts/merge-qul-to-midad.mjs` extract all inner JSON files so neither file is dropped.
 
 JSON and SQLite files are often duplicate exports. The seeder prefers JSON where a matching JSON archive exists and uses SQLite for resources without a JSON export.
 
@@ -56,11 +58,29 @@ The reader, verse search, word search, and API search service query these unifie
 
 ```bash
 npm run data:seed:qul
+npm run data:merge:qul
 ```
 
-Requires PostgreSQL `DATABASE_URL`, Node.js 22+, migrations 015 and 016 applied, and `resources/qul-bundle.zip`. Import is transactional and idempotent for an unchanged source bundle.
+`npm run data:merge:qul` (`scripts/merge-qul-to-midad.mjs`) is dual-driver (PostgreSQL when `DATABASE_URL` is configured, SQLite `apps/web/data/qke-dev.sqlite` in local dev) and idempotent. It populates the immutable source catalog (`qke_qul_datasets` / `qke_qul_records`) and projects approved datasets into the five editable curated tables defined in migration `020_qul_curated_knowledge_crud.sql`:
 
-> **Current repository tree status**: `resources/qul-bundle.zip` is **not** committed in the current working tree (supply externally when running `npm run data:seed:qul`). The committed `resources/` assets are the three KFGQPC Hafs Smart v8 display-layer files listed below.
+| Table | Active dev rows | Editable via Admin CRUD |
+|---|---:|---|
+| `qke_qul_datasets` | 24 (17 imported, 7 held) | Read-only catalog |
+| `qke_qul_records` | 283,692 | Immutable source layer |
+| `qke_topics` | 2,512 (HTML stripped to `description_clean`) | Full CRUD |
+| `qke_similar_ayahs` | 3,552 | Full CRUD |
+| `qke_mutashabihat_phrases` | 814 | Full CRUD |
+| `qke_quran_divisions` | 910 (`30` juz, `60` hizb, `7` manzil, `240` rub, `558` ruku, `15` sajda) | Full CRUD |
+| `qke_curated_themes` | 0 (original editorial themes only; `ayah-theme` held) | Full CRUD |
+
+### Web & Admin routes
+
+- Public explorers (`ar` RTL / `en` LTR): `/[locale]/topics`, `/[locale]/mutashabihat`, `/[locale]/divisions`
+- Public read APIs: `/v1/knowledge/summary`, `/v1/knowledge/[resource]`
+- Admin workbench (permission-gated): `/[locale]/admin/datasets`
+- Admin CRUD APIs: `/api/admin/knowledge/[resource]`, `/api/admin/knowledge/[resource]/[id]` (and `/v1/admin/knowledge/*`)
+
+> **Current repository tree status**: `resources/qul-bundle.zip` and all 39 real nested archives under `resources/` are present in the working tree alongside the three KFGQPC Hafs Smart v8 display-layer files listed below.
 
 ## KFGQPC Hafs Smart v8 display layer
 

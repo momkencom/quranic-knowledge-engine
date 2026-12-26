@@ -1,6 +1,7 @@
 import { QuranReader, type ReaderBookmark, type ReaderVerse, type SurahWithCount } from '@/components/quran/quran-reader';
 import { getCurrentUser } from '@/lib/qke-current-user';
 import { getDb } from '@/lib/qke-db';
+import { getSurahKnowledgeContext, type SurahKnowledgeContext } from '@/lib/qke-qul-knowledge';
 import { SURAH_META, getSurahMeta } from '@/lib/qke-surahs';
 
 export const dynamic = 'force-dynamic';
@@ -27,10 +28,11 @@ export default async function QuranPage({
   let totalIndexed = 0;
   let initialVerses: ReaderVerse[] = [];
   let initialBookmarks: ReaderBookmark[] = [];
+  let initialKnowledge: SurahKnowledgeContext | null = null;
 
   try {
     const db = getDb();
-    const [countsRes, versesRes, wordsRes, displayRes, bookmarksRes] = await Promise.all([
+    let [countsRes, versesRes, wordsRes, displayRes, bookmarksRes, loadedKnowledge] = await Promise.all([
       db
         .query<{ surah_number: number | string; indexed_ayahs: number | string }>(
           `SELECT surah_number, COUNT(*) AS indexed_ayahs
@@ -109,8 +111,69 @@ export default async function QuranPage({
               [currentUser.id]
             )
             .catch(() => ({ rows: [], rowCount: 0 }))
-        : Promise.resolve({ rows: [], rowCount: 0 })
+        : Promise.resolve({ rows: [], rowCount: 0 }),
+      getSurahKnowledgeContext(initialMeta.number).catch(() => null)
     ]);
+    initialKnowledge = loadedKnowledge;
+
+    if (versesRes.rows.length === 0) {
+      const [qulCounts, qulVerses, qulWords] = await Promise.all([
+        db
+          .query<{ surah_number: number | string; indexed_ayahs: number | string }>(
+            `SELECT surah_number, COUNT(*) AS indexed_ayahs
+             FROM qke_qul_records
+             WHERE dataset_key = (
+               SELECT dataset_key FROM qke_qul_datasets
+               WHERE resource_path = 'quran-script/uthmani-ayah-by-ayah/uthmani.json.zip'
+                 AND imported IN (1, true)
+             ) AND record_kind = 'verse_text'
+             GROUP BY surah_number`
+          )
+          .catch(() => ({ rows: [], rowCount: 0 })),
+        db
+          .query<{
+            source_record_key: string;
+            surah_number: number | string;
+            ayah_number: number | string;
+            text_original: string;
+          }>(
+            `SELECT record_key AS source_record_key, surah_number, ayah_number, text_original
+             FROM qke_qul_records
+             WHERE dataset_key = (
+               SELECT dataset_key FROM qke_qul_datasets
+               WHERE resource_path = 'quran-script/uthmani-ayah-by-ayah/uthmani.json.zip'
+                 AND imported IN (1, true)
+             ) AND record_kind = 'verse_text' AND surah_number = $1
+             ORDER BY ayah_number`,
+            [initialMeta.number]
+          )
+          .catch(() => ({ rows: [], rowCount: 0 })),
+        db
+          .query<{
+            source_record_key: string;
+            ayah_number: number | string;
+            word_position: number | string;
+            text_original: string;
+            word_occurrence_id: string | null;
+          }>(
+            `SELECT record_key AS source_record_key, ayah_number, word_position, text_original, NULL AS word_occurrence_id
+             FROM qke_qul_records
+             WHERE dataset_key = (
+               SELECT dataset_key FROM qke_qul_datasets
+               WHERE resource_path = 'quran-script/uthmani-word-by-word/uthmani.json.zip'
+                 AND imported IN (1, true)
+             ) AND record_kind = 'word_text' AND surah_number = $1
+             ORDER BY ayah_number, word_position`,
+            [initialMeta.number]
+          )
+          .catch(() => ({ rows: [], rowCount: 0 }))
+      ]);
+      if (qulVerses.rows.length > 0) {
+        countsRes = qulCounts;
+        versesRes = qulVerses;
+        wordsRes = qulWords;
+      }
+    }
 
     const byNum = new Map<number, number>();
     for (const row of countsRes.rows) {
@@ -192,6 +255,7 @@ export default async function QuranPage({
       initialVerses={initialVerses}
       isAuthenticated={Boolean(currentUser)}
       initialBookmarks={initialBookmarks}
+      initialKnowledge={initialKnowledge}
     />
   );
 }

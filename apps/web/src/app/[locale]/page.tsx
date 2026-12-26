@@ -27,6 +27,9 @@ const MAJOR_SURAHS = [1, 2, 3, 4, 5, 6, 7, 9, 18, 36];
 async function getDashboardStats(includeActorLabels: boolean): Promise<DashboardStats | null> {
   try {
     const db = getDb();
+    const isPg = db.driver === 'postgres';
+    const boolTrue = isPg ? 'true' : '1';
+    const emptyCount = { rows: [{ c: 0 }] };
     const [
       versesRes,
       wordsRes,
@@ -38,7 +41,19 @@ async function getDashboardStats(includeActorLabels: boolean): Promise<Dashboard
       surahCountsRes,
       importsRes,
       reviewEventsRes,
-      licenseEventsRes
+      licenseEventsRes,
+      qulSummaryRes,
+      qulEditionsRes,
+      qulVersesRes,
+      qulWordsRes,
+      qulSurahCountsRes,
+      qulRecentRes,
+      mushafVersesRes,
+      topicsRes,
+      similarRes,
+      mutashabihatRes,
+      divisionsRes,
+      themesRes
     ] = await Promise.all([
       db.query<{ c: number | string }>('SELECT COUNT(*) AS c FROM qke_search_verse_documents'),
       db.query<{ c: number | string }>('SELECT COUNT(*) AS c FROM quran_word_occurrences'),
@@ -71,11 +86,77 @@ async function getDashboardStats(includeActorLabels: boolean): Promise<Dashboard
       ),
       db.query<{ id: string; new_status: string; reviewer_label: string; created_at: string | null }>(
         'SELECT id, new_status, reviewer_label, created_at FROM qke_morphology_license_events ORDER BY created_at DESC LIMIT 6'
-      )
+      ),
+      db
+        .query<{ total: number | string; approved: number | string }>(
+          `SELECT COUNT(*) AS total,
+                  SUM(CASE WHEN imported = ${boolTrue} THEN 1 ELSE 0 END) AS approved
+           FROM qke_qul_datasets`
+        )
+        .catch(() => ({ rows: [{ total: 0, approved: 0 }] })),
+      db
+        .query<{ c: number | string }>(
+          `SELECT COUNT(*) AS c
+           FROM qke_qul_datasets
+           WHERE resource_path LIKE 'quran-script/%' AND imported = ${boolTrue}`
+        )
+        .catch(() => emptyCount),
+      db
+        .query<{ c: number | string }>(
+          `SELECT COUNT(*) AS c
+           FROM qke_qul_records r
+           JOIN qke_qul_datasets d ON d.dataset_key = r.dataset_key
+           WHERE d.resource_path = 'quran-script/uthmani-ayah-by-ayah/uthmani.json.zip'
+             AND d.imported = ${boolTrue}
+             AND r.record_kind = 'verse_text'`
+        )
+        .catch(() => emptyCount),
+      db
+        .query<{ c: number | string }>(
+          `SELECT COUNT(*) AS c
+           FROM qke_qul_records r
+           JOIN qke_qul_datasets d ON d.dataset_key = r.dataset_key
+           WHERE d.resource_path = 'quran-script/uthmani-word-by-word/uthmani.json.zip'
+             AND d.imported = ${boolTrue}
+             AND r.record_kind = 'word_text'`
+        )
+        .catch(() => emptyCount),
+      db
+        .query<{ surah_number: number | string; c: number | string }>(
+          `SELECT r.surah_number, COUNT(*) AS c
+           FROM qke_qul_records r
+           JOIN qke_qul_datasets d ON d.dataset_key = r.dataset_key
+           WHERE d.resource_path = 'quran-script/uthmani-ayah-by-ayah/uthmani.json.zip'
+             AND d.imported = ${boolTrue}
+             AND r.record_kind = 'verse_text'
+             AND r.surah_number IS NOT NULL
+           GROUP BY r.surah_number`
+        )
+        .catch(() => ({ rows: [] })),
+      db
+        .query<{ dataset_key: string; resource_path: string; license_label: string; imported_at: string | null }>(
+          `SELECT dataset_key, resource_path, license_label, imported_at
+           FROM qke_qul_datasets
+           WHERE imported = ${boolTrue} AND imported_at IS NOT NULL
+           ORDER BY imported_at DESC
+           LIMIT 6`
+        )
+        .catch(() => ({ rows: [] })),
+      db.query<{ c: number | string }>('SELECT COUNT(*) AS c FROM qke_mushaf_display_verses').catch(() => emptyCount),
+      db.query<{ c: number | string }>("SELECT COUNT(*) AS c FROM qke_topics WHERE status = 'published'").catch(() => emptyCount),
+      db.query<{ c: number | string }>("SELECT COUNT(*) AS c FROM qke_similar_ayahs WHERE status = 'published'").catch(() => emptyCount),
+      db.query<{ c: number | string }>("SELECT COUNT(*) AS c FROM qke_mutashabihat_phrases WHERE status = 'published'").catch(() => emptyCount),
+      db.query<{ c: number | string }>('SELECT COUNT(*) AS c FROM qke_quran_divisions').catch(() => emptyCount),
+      db.query<{ c: number | string }>("SELECT COUNT(*) AS c FROM qke_curated_themes WHERE status = 'published'").catch(() => emptyCount)
     ]);
 
+    const searchVersesCount = Number(versesRes.rows[0]?.c ?? 0);
+    const qulVersesCount = Number(qulVersesRes.rows[0]?.c ?? 0);
+    const usingQulSurahCounts = surahCountsRes.rows.length === 0 && qulSurahCountsRes.rows.length > 0;
+    const effectiveSurahRows = usingQulSurahCounts ? qulSurahCountsRes.rows : surahCountsRes.rows;
+
     const bySurah = new Map<number, number>();
-    for (const r of surahCountsRes.rows) {
+    for (const r of effectiveSurahRows) {
       bySurah.set(Number(r.surah_number), Number(r.c));
     }
 
@@ -129,6 +210,15 @@ async function getDashboardStats(includeActorLabels: boolean): Promise<Dashboard
         status: r.status,
         timestamp: r.completed_at ?? r.created_at
       })),
+      ...qulRecentRes.rows.map((r) => ({
+        id: `qul-${r.dataset_key}`,
+        kind: 'import' as const,
+        titleAr: 'مزامنة مصدر QUL معرفي',
+        titleEn: 'QUL dataset synced',
+        meta: includeActorLabels ? `${r.resource_path} · ${r.license_label}` : r.resource_path,
+        status: 'imported',
+        timestamp: r.imported_at
+      })),
       ...reviewEventsRes.rows.map((r) => ({
         id: r.id,
         kind: 'review' as const,
@@ -155,13 +245,21 @@ async function getDashboardStats(includeActorLabels: boolean): Promise<Dashboard
       })
       .slice(0, 12);
 
+    const morphDatasets = Number(datasetsRes.rows[0]?.c ?? 0);
+    const morphApproved = Number(approvedDatasetsRes.rows[0]?.c ?? 0);
+    const qulDatasetsTotal = Number(qulSummaryRes.rows[0]?.total ?? 0);
+    const qulDatasetsApproved = Number(qulSummaryRes.rows[0]?.approved ?? 0);
+    const qulDatasetsHeld = Math.max(0, qulDatasetsTotal - qulDatasetsApproved);
+    const wordOccurrences = Number(wordsRes.rows[0]?.c ?? 0);
+    const qulWords = Number(qulWordsRes.rows[0]?.c ?? 0);
+
     return {
-      verses: Number(versesRes.rows[0]?.c ?? 0),
+      verses: searchVersesCount > 0 ? searchVersesCount : qulVersesCount,
       referenceVerses,
-      words: Number(wordsRes.rows[0]?.c ?? 0),
+      words: wordOccurrences > 0 ? wordOccurrences : qulWords,
       collections: Number(collectionsRes.rows[0]?.c ?? 0),
-      datasets: Number(datasetsRes.rows[0]?.c ?? 0),
-      approvedDatasets: Number(approvedDatasetsRes.rows[0]?.c ?? 0),
+      datasets: morphDatasets + qulDatasetsTotal,
+      approvedDatasets: morphApproved + qulDatasetsApproved,
       pendingReviews: Number(pendingReviewsRes.rows[0]?.c ?? 0),
       reviewedAnalyses: Number(reviewedAnalysesRes.rows[0]?.c ?? 0),
       activeUsers: null,
@@ -171,7 +269,18 @@ async function getDashboardStats(includeActorLabels: boolean): Promise<Dashboard
       madinanTotal,
       coverageBuckets,
       topSurahs,
-      recentActivity: activity
+      recentActivity: activity,
+      qulDatasetsTotal,
+      qulDatasetsApproved,
+      qulDatasetsHeld,
+      scriptEditionsCount: Number(qulEditionsRes.rows[0]?.c ?? 0),
+      mushafDisplayVerses: Number(mushafVersesRes.rows[0]?.c ?? 0),
+      topicsCount: Number(topicsRes.rows[0]?.c ?? 0),
+      similarAyahsCount: Number(similarRes.rows[0]?.c ?? 0),
+      mutashabihatCount: Number(mutashabihatRes.rows[0]?.c ?? 0),
+      divisionsCount: Number(divisionsRes.rows[0]?.c ?? 0),
+      curatedThemesCount: Number(themesRes.rows[0]?.c ?? 0),
+      verseSource: searchVersesCount > 0 ? 'batch' : 'qul'
     };
   } catch {
     return null;

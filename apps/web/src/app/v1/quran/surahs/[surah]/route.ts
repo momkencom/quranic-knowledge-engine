@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getDb } from '@/lib/qke-db';
 import { qulSurahMetadataSql, qulSurahVersesSql, qulSurahWordsSql } from '@/lib/qke-qul';
+import { getSurahKnowledgeContext } from '@/lib/qke-qul-knowledge';
 import { getSurahMeta } from '@/lib/qke-surahs';
 
 export const dynamic = 'force-dynamic';
@@ -42,34 +43,77 @@ export async function GET(
       )
       .catch(() => ({ rows: [] as DisplayRow[], rowCount: 0 }));
 
-    const [metaRes, versesRes, wordsRes, displayRes] = await Promise.all([
-      db
-        .query<{
-          number: number | string;
-          name_ar: string;
-          name_en: string;
-          revelation: string;
-          ayah_count: number | string;
-        }>(qulSurahMetadataSql(surahNumber).text, [String(surahNumber)])
-        .catch(() => ({ rows: [], rowCount: 0 })),
-      db
-        .query<{
-          source_record_key: string;
-          surah_number: number | string;
-          ayah_number: number | string;
-          text_original: string;
-        }>(qulSurahVersesSql(surahNumber).text, [surahNumber])
-        .catch(() => ({ rows: [], rowCount: 0 })),
-      db
-        .query<{
-          source_record_key: string;
-          ayah_number: number | string;
-          word_position: number | string;
-          text_original: string;
-          word_occurrence_id: string | null;
-        }>(qulSurahWordsSql(surahNumber).text, [surahNumber])
-        .catch(() => ({ rows: [], rowCount: 0 })),
-      displayPromise
+    const knowledgePromise = getSurahKnowledgeContext(surahNumber).catch(() => null);
+    const isPg = db.driver === 'postgres';
+    const [metaRes, versesRes, wordsRes, displayRes, knowledge] = await Promise.all([
+      isPg
+        ? db
+            .query<{
+              number: number | string;
+              name_ar: string;
+              name_en: string;
+              revelation: string;
+              ayah_count: number | string;
+            }>(qulSurahMetadataSql(surahNumber).text, [String(surahNumber)])
+            .catch(() => ({ rows: [], rowCount: 0 }))
+        : Promise.resolve({ rows: [], rowCount: 0 }),
+      isPg
+        ? db
+            .query<{
+              source_record_key: string;
+              surah_number: number | string;
+              ayah_number: number | string;
+              text_original: string;
+            }>(qulSurahVersesSql(surahNumber).text, [surahNumber])
+            .catch(() => ({ rows: [], rowCount: 0 }))
+        : db
+            .query<{
+              source_record_key: string;
+              surah_number: number | string;
+              ayah_number: number | string;
+              text_original: string;
+            }>(
+              `SELECT v.record_key AS source_record_key, v.surah_number, v.ayah_number, v.text_original
+               FROM qke_qul_records v
+               WHERE v.dataset_key = (
+                 SELECT dataset_key FROM qke_qul_datasets
+                 WHERE resource_path = 'quran-script/uthmani-ayah-by-ayah/uthmani.json.zip' AND imported = 1
+               ) AND v.record_kind = 'verse_text' AND v.surah_number = $1
+               ORDER BY v.ayah_number`,
+              [surahNumber]
+            )
+            .catch(() => ({ rows: [], rowCount: 0 })),
+      isPg
+        ? db
+            .query<{
+              source_record_key: string;
+              ayah_number: number | string;
+              word_position: number | string;
+              text_original: string;
+              word_occurrence_id: string | null;
+            }>(qulSurahWordsSql(surahNumber).text, [surahNumber])
+            .catch(() => ({ rows: [], rowCount: 0 }))
+        : db
+            .query<{
+              source_record_key: string;
+              ayah_number: number | string;
+              word_position: number | string;
+              text_original: string;
+              word_occurrence_id: string | null;
+            }>(
+              `SELECT w.record_key AS source_record_key, w.ayah_number, w.word_position, w.text_original,
+                      NULL AS word_occurrence_id
+               FROM qke_qul_records w
+               WHERE w.dataset_key = (
+                 SELECT dataset_key FROM qke_qul_datasets
+                 WHERE resource_path = 'quran-script/uthmani-word-by-word/uthmani.json.zip' AND imported = 1
+               ) AND w.record_kind = 'word_text' AND w.surah_number = $1
+               ORDER BY w.ayah_number, w.word_position`,
+              [surahNumber]
+            )
+            .catch(() => ({ rows: [], rowCount: 0 })),
+      displayPromise,
+      knowledgePromise
     ]);
 
     const fallbackMeta = getSurahMeta(surahNumber);
@@ -168,7 +212,7 @@ export async function GET(
           });
 
     return NextResponse.json(
-      { surah: meta, verses, hasMushafDisplay: displayByAyah.size > 0 },
+      { surah: meta, verses, hasMushafDisplay: displayByAyah.size > 0, knowledge },
       { headers: { 'Cache-Control': 'no-store' } }
     );
   } catch {

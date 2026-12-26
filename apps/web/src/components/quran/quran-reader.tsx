@@ -10,12 +10,17 @@ import {
   BookOpen,
   BookOpenText,
   Check,
+  ChevronDown,
   Copy,
   ExternalLink,
+  GitCompareArrows,
+  Layers,
   Link2,
   List,
   LogIn,
   Search,
+  Sparkles,
+  Tag,
   Trash2,
   Type
 } from 'lucide-react';
@@ -37,6 +42,7 @@ import { Slider } from '@/components/ui/slider';
 import { Spinner } from '@/components/ui/spinner';
 import { EmptyState, PageHeader, StatusAlert } from '@/components/shared';
 import { formatNumber } from '@/lib/format';
+import type { AyahKnowledgeEntry, SurahKnowledgeContext } from '@/lib/qke-qul-knowledge';
 import type { SurahMeta } from '@/lib/qke-surahs';
 
 export type SurahWithCount = SurahMeta & { indexedAyahs: number };
@@ -108,8 +114,8 @@ export function QuranReader({
   initialAyah = null,
   initialVerses,
   isAuthenticated = false,
-
-  initialBookmarks = []
+  initialBookmarks = [],
+  initialKnowledge = null
 }: {
   locale: string;
   surahs: SurahWithCount[];
@@ -118,8 +124,8 @@ export function QuranReader({
   initialAyah?: number | null;
   initialVerses: ReaderVerse[];
   isAuthenticated?: boolean;
-
   initialBookmarks?: ReaderBookmark[];
+  initialKnowledge?: SurahKnowledgeContext | null;
 }) {
   const ar = locale === 'ar';
   const t = (en: string, aa: string) => (ar ? aa : en);
@@ -150,6 +156,10 @@ export function QuranReader({
   const [analyses, setAnalyses] = useState<WordAnalysisItem[]>([]);
   const [loadingAnalyses, setLoadingAnalyses] = useState(false);
   const [analysesError, setAnalysesError] = useState('');
+
+  const [knowledge, setKnowledge] = useState<SurahKnowledgeContext | null>(initialKnowledge);
+  const [knowledgeVerse, setKnowledgeVerse] = useState<ReaderVerse | null>(null);
+  const [mobileSurahsOpen, setMobileSurahsOpen] = useState(false);
 
   const bookmarksMap = useMemo(() => {
     const map = new Map<string, ReaderBookmark>();
@@ -284,6 +294,8 @@ export function QuranReader({
   async function selectSurah(meta: SurahWithCount, targetAyah: number | null = null) {
     setSelectedSurah(meta);
     setSelectedWord(null);
+    setKnowledgeVerse(null);
+    setMobileSurahsOpen(false);
     setHighlightedAyah(targetAyah);
     updateReaderUrl(meta.number, targetAyah);
     setLoadingSurah(true);
@@ -293,12 +305,31 @@ export function QuranReader({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? t('Could not load surah.', 'تعذر تحميل السورة.'));
       setVerses(data.verses ?? []);
+      setKnowledge(data.knowledge ?? null);
     } catch (e) {
       setSurahError(e instanceof Error ? e.message : t('Could not load surah.', 'تعذر تحميل السورة.'));
       setVerses([]);
+      setKnowledge(null);
     } finally {
       setLoadingSurah(false);
     }
+  }
+
+  async function jumpToVerseCoordinate(verseKey: string) {
+    const match = verseKey.trim().match(/^(\d{1,3}):(\d{1,3})$/);
+    if (!match) return;
+    const surahNum = Number(match[1]);
+    const ayahNum = Number(match[2]);
+    const meta = surahByNumber.get(surahNum);
+    if (!meta) return;
+    setKnowledgeVerse(null);
+    if (meta.number === selectedSurah.number && verses.length > 0) {
+      setHighlightedAyah(ayahNum);
+      updateReaderUrl(meta.number, ayahNum);
+      document.getElementById(`ayah-${ayahNum}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    await selectSurah(meta, ayahNum);
   }
 
   async function jumpToBookmark(b: ReaderBookmark) {
@@ -458,7 +489,7 @@ export function QuranReader({
       />
 
       <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
-        <Card className="flex max-h-[680px] flex-col gap-0 overflow-hidden p-0">
+        <Card className="hidden max-h-[680px] flex-col gap-0 overflow-hidden p-0 lg:flex">
           <div className="border-b border-border p-3">
             <div className="relative">
               <Search className="pointer-events-none absolute start-2.5 top-2.5 size-4 text-muted-foreground" />
@@ -504,16 +535,54 @@ export function QuranReader({
           </ScrollArea>
         </Card>
 
-        <Card className="min-h-[420px] gap-0 p-6 md:p-8">
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
-            <div>
-              <h2 className="text-xl font-semibold text-foreground">
-                {ar ? `سورة ${selectedSurah.nameAr}` : `Surah ${selectedSurah.nameEn}`}
-              </h2>
-              <p className="mt-0.5 text-xs text-muted-foreground">
+        <Card className="min-h-[420px] gap-0 p-5 md:p-8">
+          <div className="mb-5 flex flex-wrap items-start justify-between gap-4 border-b border-border pb-4">
+            <div className="min-w-0 space-y-1">
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setMobileSurahsOpen(true)}
+                  className="h-9 gap-1.5 whitespace-nowrap shrink-0 lg:hidden"
+                  aria-label={t('Select surah', 'اختيار السورة')}
+                >
+                  <List className="size-3.5" />
+                  <span>{ar ? selectedSurah.nameAr : selectedSurah.nameEn}</span>
+                  <ChevronDown className="size-3.5 opacity-60" />
+                </Button>
+                <h2 className="hidden text-xl font-semibold text-foreground lg:block">
+                  {ar ? `سورة ${selectedSurah.nameAr}` : `Surah ${selectedSurah.nameEn}`}
+                </h2>
+              </div>
+              <p className="text-xs text-muted-foreground tabular-nums">
                 {selectedSurah.revelation === 'makkah' ? t('Makkan', 'مكية') : t('Madinan', 'مدنية')} ·{' '}
-                <span className="font-mono tabular-nums">{selectedSurah.ayahCount}</span>{' '}
-                {t('verses', 'آية')}
+                <span className="font-mono">{selectedSurah.ayahCount}</span> {t('verses', 'آية')}
+                {knowledge?.surahDivisions.juz.length ? (
+                  <>
+                    {' · '}
+                    <Link href="/divisions" className="hover:text-primary hover:underline">
+                      {t('Juz', 'الجزء')} {knowledge.surahDivisions.juz.join(', ')}
+                    </Link>
+                  </>
+                ) : null}
+                {knowledge?.surahDivisions.rukuCount ? (
+                  <>
+                    {' · '}
+                    <span>
+                      {formatNumber(knowledge.surahDivisions.rukuCount)} {t('ruku', 'ركوع')}
+                    </span>
+                  </>
+                ) : null}
+                {knowledge?.surahDivisions.sajdahAyahs.length ? (
+                  <>
+                    {' · '}
+                    <span className="text-primary">
+                      {formatNumber(knowledge.surahDivisions.sajdahAyahs.length)}{' '}
+                      {t('sajda', 'سجدة')}
+                    </span>
+                  </>
+                ) : null}
               </p>
             </div>
 
@@ -714,6 +783,15 @@ export function QuranReader({
                                 <Bookmark className="size-3" />
                               )}
                             </button>
+                            <button
+                              type="button"
+                              onClick={() => setKnowledgeVerse(v)}
+                              aria-label={t('Topics, Mutashabihat & Similar Ayahs', 'الموضوعات والمتشابهات والآيات المماثلة')}
+                              title={t('Topics & Cross-references', 'الموضوعات والمتشابهات')}
+                              className="cursor-pointer opacity-70 transition-opacity hover:text-primary hover:opacity-100"
+                            >
+                              <Sparkles className="size-3" />
+                            </button>
                           </span>
                         </span>
                       );
@@ -768,16 +846,27 @@ export function QuranReader({
                           );
                         })
                       : `${v.text} `}
-                    <button
-                      type="button"
-                      onClick={() => void copyAyahLink(v.surah, v.ayah)}
-                      title={t('Copy link to ayah', 'نسخ رابط الآية')}
-                      className={`mx-1.5 inline-flex items-center align-middle font-sans text-xs tabular-nums ${
-                        isBookmarked ? 'text-primary font-semibold' : 'text-muted-foreground hover:text-primary'
-                      }`}
-                    >
-                      ﴿{v.ayah}﴾
-                    </button>
+                    <span className="mx-1.5 inline-flex items-center gap-0.5 align-middle font-sans text-xs tabular-nums">
+                      <button
+                        type="button"
+                        onClick={() => void copyAyahLink(v.surah, v.ayah)}
+                        title={t('Copy link to ayah', 'نسخ رابط الآية')}
+                        className={`cursor-pointer ${
+                          isBookmarked ? 'text-primary font-semibold' : 'text-muted-foreground hover:text-primary'
+                        }`}
+                      >
+                        ﴿{v.ayah}﴾
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setKnowledgeVerse(v)}
+                        aria-label={t('Topics & Cross-references', 'الموضوعات والمتشابهات')}
+                        title={t('Topics & Cross-references', 'الموضوعات والمتشابهات')}
+                        className="cursor-pointer text-muted-foreground opacity-70 hover:text-primary hover:opacity-100"
+                      >
+                        <Sparkles className="size-3" />
+                      </button>
+                    </span>
                   </span>
                 );
               })}
@@ -813,7 +902,18 @@ export function QuranReader({
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="size-7 text-muted-foreground hover:text-foreground"
+                          className="size-9 text-muted-foreground hover:text-foreground sm:size-7"
+                          onClick={() => setKnowledgeVerse(v)}
+                          aria-label={t('Topics, Mutashabihat & Similar Ayahs', 'الموضوعات والمتشابهات والآيات المماثلة')}
+                          title={t('Topics & Cross-references', 'الموضوعات والمتشابهات')}
+                        >
+                          <Sparkles className="size-3.5" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="size-9 text-muted-foreground hover:text-foreground sm:size-7"
                           onClick={() => void copyVerseText(v)}
                           aria-label={t('Copy clean verse text', 'نسخ نص الآية')}
                           title={
@@ -832,7 +932,7 @@ export function QuranReader({
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="size-7 text-muted-foreground hover:text-foreground"
+                          className="size-9 text-muted-foreground hover:text-foreground sm:size-7"
                           onClick={() => void copyAyahLink(v.surah, v.ayah)}
                           aria-label={t('Copy link to ayah', 'نسخ رابط الآية')}
                           title={isCopied ? t('Link copied', 'تم النسخ') : t('Copy link to ayah', 'نسخ رابط الآية')}
@@ -844,7 +944,7 @@ export function QuranReader({
                           variant="ghost"
                           size="icon"
                           disabled={isBusy}
-                          className={`size-7 ${isBookmarked ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}
+                          className={`size-9 sm:size-7 ${isBookmarked ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}
                           onClick={() => void toggleBookmark(v.surah, v.ayah)}
                           aria-pressed={isBookmarked}
                           aria-label={
@@ -905,6 +1005,56 @@ export function QuranReader({
                         {v.text}
                       </p>
                     )}
+
+                    {(() => {
+                      const entry: AyahKnowledgeEntry | undefined = knowledge?.byAyah[String(v.ayah)];
+                      if (!entry && !v.display) return null;
+                      const parts: string[] = [];
+                      if (v.display) {
+                        parts.push(`${t('Page', 'ص')} ${v.display.page}`);
+                        parts.push(`${t('Juz', 'ج')} ${v.display.jozz}`);
+                      }
+                      if (entry?.sajdah) {
+                        parts.push(
+                          entry.sajdah === 'required'
+                            ? t('Sajda (required)', 'سجدة (واجبة)')
+                            : t('Sajda (optional)', 'سجدة (مستحبة)')
+                        );
+                      }
+                      if (entry?.topics.length) {
+                        parts.push(`${formatNumber(entry.topics.length)} ${t('topics', 'موضوع')}`);
+                      }
+                      if (entry?.mutashabihat.length) {
+                        parts.push(
+                          `${formatNumber(entry.mutashabihat.length)} ${t('mutashabihat', 'متشابه')}`
+                        );
+                      }
+                      if (entry?.similar.length) {
+                        parts.push(
+                          `${formatNumber(entry.similar.length)} ${t('similar', 'آية مماثلة')}`
+                        );
+                      }
+                      if (parts.length === 0) return null;
+                      return (
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums">
+                          <span>{parts.join(' · ')}</span>
+                          {entry &&
+                            (entry.topics.length > 0 ||
+                              entry.mutashabihat.length > 0 ||
+                              entry.similar.length > 0 ||
+                              entry.sajdah) && (
+                              <button
+                                type="button"
+                                onClick={() => setKnowledgeVerse(v)}
+                                className="inline-flex items-center gap-1 text-primary hover:underline"
+                              >
+                                <Sparkles className="size-3" />
+                                <span>{t('Cross-references', 'الشواهد والروابط')}</span>
+                              </button>
+                            )}
+                        </div>
+                      );
+                    })()}
                   </li>
                 );
               })}
@@ -1138,6 +1288,252 @@ export function QuranReader({
               )}
             </div>
           </ScrollArea>
+        </SheetContent>
+      </Sheet>
+
+      {/* Mobile Surah Picker Sheet (<lg screens) */}
+      <Sheet open={mobileSurahsOpen} onOpenChange={setMobileSurahsOpen}>
+        <SheetContent
+          side={ar ? 'right' : 'left'}
+          className="flex w-full max-w-xs flex-col gap-0 bg-card p-0"
+        >
+          <SheetHeader className="border-b border-border px-4 py-3.5 text-start">
+            <SheetTitle className="text-base">{t('Select Surah', 'اختيار السورة')}</SheetTitle>
+            <SheetDescription className="text-xs">
+              {t('All 114 surahs', 'جميع السور (114)')}
+            </SheetDescription>
+          </SheetHeader>
+          <div className="border-b border-border p-3">
+            <div className="relative">
+              <Search className="pointer-events-none absolute start-2.5 top-2.5 size-4 text-muted-foreground" />
+              <Input
+                type="search"
+                value={surahQuery}
+                onChange={(e) => setSurahQuery(e.target.value)}
+                placeholder={t('Filter surahs…', 'ابحث عن سورة…')}
+                aria-label={t('Filter surahs', 'تصفية السور')}
+                className="h-10 ps-8 text-sm"
+              />
+            </div>
+          </div>
+          <ScrollArea className="min-h-0 flex-1" dir={ar ? 'rtl' : 'ltr'}>
+            <ul className="divide-y divide-border">
+              {filteredSurahs.map((s) => {
+                const active = s.number === selectedSurah.number;
+                return (
+                  <li key={s.number}>
+                    <Button
+                      type="button"
+                      variant={active ? 'secondary' : 'ghost'}
+                      onClick={() => void selectSurah(s)}
+                      className={`h-11 w-full justify-between rounded-none px-4 text-start text-sm font-normal ${
+                        active ? 'bg-accent font-medium text-accent-foreground' : ''
+                      }`}
+                    >
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <span className="w-7 shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
+                          {String(s.number).padStart(3, '0')}
+                        </span>
+                        <span className="truncate">{ar ? s.nameAr : s.nameEn}</span>
+                      </span>
+                      <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
+                        {s.indexedAyahs > 0 ? s.indexedAyahs : s.ayahCount}
+                      </span>
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul>
+          </ScrollArea>
+        </SheetContent>
+      </Sheet>
+
+      {/* Verse Cross-References & Knowledge Sheet */}
+      <Sheet open={Boolean(knowledgeVerse)} onOpenChange={(open) => { if (!open) setKnowledgeVerse(null); }}>
+        <SheetContent
+          side={ar ? 'left' : 'right'}
+          className="flex w-full max-w-lg flex-col gap-0 bg-card p-0 sm:max-w-lg"
+        >
+          {knowledgeVerse && (() => {
+            const entry = knowledge?.byAyah[String(knowledgeVerse.ayah)];
+            const metaLine = [
+              ar ? `سورة ${selectedSurah.nameAr}` : `Surah ${selectedSurah.nameEn}`,
+              knowledgeVerse.display ? `${t('Page', 'ص')} ${knowledgeVerse.display.page}` : null,
+              knowledgeVerse.display ? `${t('Juz', 'الجزء')} ${knowledgeVerse.display.jozz}` : null,
+              entry?.sajdah
+                ? entry.sajdah === 'required'
+                  ? t('Sajda (required)', 'سجدة (واجبة)')
+                  : t('Sajda (optional)', 'سجدة (مستحبة)')
+                : null
+            ]
+              .filter(Boolean)
+              .join(' · ');
+
+            return (
+              <>
+                <SheetHeader className="border-b border-border px-5 py-4 text-start">
+                  <SheetDescription className="text-xs text-muted-foreground tabular-nums">
+                    {metaLine}
+                  </SheetDescription>
+                  <SheetTitle className="font-mono text-sm tabular-nums" dir="ltr">
+                    {knowledgeVerse.surah}:{knowledgeVerse.ayah}
+                  </SheetTitle>
+                </SheetHeader>
+
+                <ScrollArea className="flex-1" dir={ar ? 'rtl' : 'ltr'}>
+                  <div className="space-y-6 p-5">
+                    <Card className="bg-muted/35 p-4 shadow-none">
+                      <p className="quran-text text-xl leading-[2.1] text-foreground" dir="rtl">
+                        {knowledgeVerse.displayOnly
+                          ? (knowledgeVerse.display?.emlaeyText ?? knowledgeVerse.text)
+                          : knowledgeVerse.text}
+                      </p>
+                    </Card>
+
+                    {/* Topics */}
+                    <section className="space-y-2.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <h3 className="flex items-center gap-1.5 font-semibold text-foreground">
+                          <Tag className="size-3.5 text-primary" />
+                          <span>{t('Linked Topics & Ontology', 'الموضوعات والأنطولوجيا المرتبطة')}</span>
+                        </h3>
+                        <Link href="/topics" className="text-primary hover:underline">
+                          {t('Browse index', 'تصفح الفهرس')}
+                        </Link>
+                      </div>
+                      {!entry || entry.topics.length === 0 ? (
+                        <p className="text-xs text-muted-foreground">
+                          {t('No QUL topics reference this verse directly.', 'لا توجد موضوعات مرتبطة بهذه الآية مباشرة.')}
+                        </p>
+                      ) : (
+                        <ul className="divide-y divide-border rounded-[var(--radius)] border border-border">
+                          {entry.topics.map((topic) => (
+                            <li key={topic.id} className="space-y-1 p-3 text-xs">
+                              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                <span className="font-medium text-foreground">
+                                  {ar && topic.nameAr ? topic.nameAr : topic.nameEn}
+                                </span>
+                                <span className="text-[11px] text-muted-foreground">
+                                  {[
+                                    topic.nameAr && topic.nameEn ? (ar ? topic.nameEn : topic.nameAr) : null,
+                                    topic.isThematic ? t('Thematic', 'موضوعي') : null,
+                                    topic.isOntology ? t('Ontology', 'أنطولوجي') : null
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                                </span>
+                              </div>
+                              {topic.descriptionClean && (
+                                <p className="line-clamp-3 leading-5 text-muted-foreground">
+                                  {topic.descriptionClean}
+                                </p>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </section>
+
+                    <Separator />
+
+                    {/* Mutashabihat Phrases */}
+                    <section className="space-y-2.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <h3 className="flex items-center gap-1.5 font-semibold text-foreground">
+                          <GitCompareArrows className="size-3.5 text-primary" />
+                          <span>{t('Mutashabihat Phrases', 'العبارات المتشابهة')}</span>
+                        </h3>
+                        <Link href="/mutashabihat" className="text-primary hover:underline">
+                          {t('All phrases', 'كل المتشابهات')}
+                        </Link>
+                      </div>
+                      {!entry || entry.mutashabihat.length === 0 ? (
+                        <p className="text-xs text-muted-foreground">
+                          {t('No recurring Mutashabihat phrases recorded on this verse.', 'لا توجد عبارات متشابهة مسجلة لهذه الآية.')}
+                        </p>
+                      ) : (
+                        <ul className="divide-y divide-border rounded-[var(--radius)] border border-border">
+                          {entry.mutashabihat.map((m) => (
+                            <li key={m.id} className="space-y-2 p-3 text-xs">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="font-mono text-foreground tabular-nums">
+                                  #{m.phraseKey} · {t('Source', 'المصدر')} {m.sourceVerseKey} ({m.wordFrom}–{m.wordTo})
+                                </span>
+                                <span className="text-muted-foreground tabular-nums">
+                                  {formatNumber(m.occurrencesCount)} {t('occurrences', 'موضع')}
+                                </span>
+                              </div>
+                              {m.labelAr && (
+                                <p className="font-arabic text-sm text-foreground" dir="rtl">
+                                  {m.labelAr}
+                                </p>
+                              )}
+                              {m.otherVerses.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {m.otherVerses.map((vk) => (
+                                    <Button
+                                      key={vk}
+                                      type="button"
+                                      variant="outline"
+                                      size="sm"
+                                      onClick={() => void jumpToVerseCoordinate(vk)}
+                                      className="h-7 px-2 font-mono text-[11px] tabular-nums"
+                                    >
+                                      {vk}
+                                    </Button>
+                                  ))}
+                                </div>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </section>
+
+                    <Separator />
+
+                    {/* Similar Ayahs */}
+                    <section className="space-y-2.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <h3 className="flex items-center gap-1.5 font-semibold text-foreground">
+                          <Layers className="size-3.5 text-primary" />
+                          <span>{t('Similar Ayahs', 'الآيات المماثلة')}</span>
+                        </h3>
+                        <Link href="/mutashabihat" className="text-primary hover:underline">
+                          {t('Compare view', 'عرض المقارنة')}
+                        </Link>
+                      </div>
+                      {!entry || entry.similar.length === 0 ? (
+                        <p className="text-xs text-muted-foreground">
+                          {t('No matching verse pairs above threshold for this verse.', 'لا توجد آيات مماثلة مسجلة لهذه الآية.')}
+                        </p>
+                      ) : (
+                        <ul className="divide-y divide-border rounded-[var(--radius)] border border-border">
+                          {entry.similar.map((sim) => (
+                            <li key={sim.id} className="flex items-center justify-between gap-3 px-3 py-2.5 text-xs">
+                              <Button
+                                type="button"
+                                variant="link"
+                                onClick={() => void jumpToVerseCoordinate(sim.matchedAyahKey)}
+                                className="h-auto p-0 font-mono text-xs tabular-nums"
+                              >
+                                {sim.matchedAyahKey}
+                              </Button>
+                              <span className="text-muted-foreground tabular-nums">
+                                {formatNumber(sim.matchedWordsCount)} {t('words', 'كلمة')} ·{' '}
+                                {formatNumber(sim.coverage)}% {t('cov', 'تغطية')} ·{' '}
+                                {formatNumber(sim.score)}% {t('score', 'درجة')}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </section>
+                  </div>
+                </ScrollArea>
+              </>
+            );
+          })()}
         </SheetContent>
       </Sheet>
     </div>

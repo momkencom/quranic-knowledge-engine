@@ -18,15 +18,35 @@ export const MIDAD_SKILLS: SkillDoc[] = [
     description: 'Search, retrieve, and cite exact Uthmani Quran text and verified word analyses without fabrication.',
     markdown: `---
 name: quran-research
-description: Query Midad Quranic Knowledge Engine faithfully for exact Uthmani verses, word positions, and verified morphology.
+description: Query Midad Quranic Knowledge Engine faithfully for exact Uthmani verses, word positions, cross-references, and verified morphology.
 ---
 
 # Verified Quran Research
 
-1. Always verify verses using \`quran_get_ayah\`, \`search_verses\`, or \`search_words\` before quoting any Quranic text.
+1. Always verify verses using \`quran_get_ayah\`, \`quran_get_verse_context\`, \`search_verses\`, or \`search_words\` before quoting any Quranic text.
 2. Never paraphrase or invent Arabic diacritics; copy \`text_original\` verbatim and cite exact \`surah:ayah\` coordinates.
-3. For word morphology, call \`quran_get_word_analysis\`. If no reviewed analysis exists in the database, state honestly that no verified analysis is indexed yet—never fabricate roots or lemmas.
-4. When answering thematic or lexical questions, cross-check exact totals returned by \`search_verses\` or \`search_words\` and report pagination bounds clearly.
+3. For word morphology, call \`quran_get_word_analysis\`. If no reviewed analysis exists in the database (or source morphology datasets remain license-held), state honestly that no verified analysis is indexed yet—never fabricate roots or lemmas.
+4. When answering thematic or lexical questions, cross-check exact totals returned by \`search_verses\`, \`search_words\`, \`knowledge_search_topics\`, or \`knowledge_get_divisions\` and report pagination bounds clearly.
+`
+  },
+  {
+    id: 'qul-knowledge-crossref',
+    name: 'qul-knowledge-crossref',
+    titleAr: 'مهارة الربط المعرفي للموضوعات والمتشابهات',
+    titleEn: 'QUL Topics, Mutashabihat & Divisions Cross-Reference',
+    description: 'Cross-reference ayahs with QUL Topics, Mutashabihat phrases, Similar Ayahs, and Juz/Hizb/Ruku/Sajda divisions.',
+    markdown: `---
+name: qul-knowledge-crossref
+description: Cross-reference Quranic verses with published QUL Topics, Mutashabihat phrases, Similar Ayahs, and structural divisions while respecting license gates.
+---
+
+# QUL Knowledge & Cross-References
+
+1. Use \`quran_get_verse_context\` as the single entry point for a specific \`surah:ayah\` to inspect canonical Uthmani text alongside linked topics, mutashabihat, similar ayahs, divisions, and reviewed morphology count.
+2. Search thematic or ontological concepts with \`knowledge_search_topics\` (\`kind\`: \`thematic\` or \`ontology\`, optional \`surah\`/\`ayah\`).
+3. Inspect verbal parallels via \`knowledge_lookup_mutashabihat\` and structural overlaps via \`knowledge_find_similar_ayahs\`.
+4. Navigate Juz, Hizb, Manzil, Rub, Ruku, and Sajda boundaries using \`knowledge_get_divisions\`.
+5. Respect QUL license gates strictly: only published, imported datasets are queried; license-held datasets (\`ayah-theme\` and \`morphology/*\`) are intentionally excluded until clearance is recorded.
 `
   },
   {
@@ -115,7 +135,7 @@ export function buildPluginManifest(baseUrl: string) {
     name: 'midad-quranic-knowledge-engine',
     version: '1.0.0',
     description:
-      'Evidence-first Quranic research, Arabic pattern discovery, morphology review, and full administrative MCP platform.',
+      'Evidence-first Quranic research, QUL Topics/Mutashabihat/Divisions cross-referencing, Arabic pattern discovery, morphology review, and administrative MCP platform.',
     author: { name: 'Midad QKE', url: `${clean}/ar` },
     homepage: `${clean}/ar`,
     mcpServers: './mcp.json',
@@ -124,14 +144,14 @@ export function buildPluginManifest(baseUrl: string) {
       'com.openai': {
         interface: {
           displayName: 'Midad — Quranic Knowledge Engine',
-          shortDescription: 'Verified Quran & MCP platform',
+          shortDescription: 'Verified Quran, QUL Knowledge & MCP platform',
           longDescription:
-            'Query immutable Uthmani verses verbatim, analyze recurring Quranic patterns, govern morphology reviews and dataset licenses, manage database health, and administer MCP credentials with two-step confirmations and immutable audit logs.',
+            'Query immutable Uthmani verses verbatim, explore linked QUL Topics, Mutashabihat, Similar Ayahs, and structural divisions, analyze recurring Quranic patterns, govern morphology reviews and dataset licenses, manage database health, and administer MCP credentials with two-step confirmations and immutable audit logs.',
           developerName: 'Midad QKE',
           category: 'Research & Knowledge',
           capabilities: ['Interactive', 'Read', 'Write', 'Admin'],
           defaultPrompt:
-            'Search verified Uthmani verses and explore Quranic pattern collections using Midad.',
+            'Search verified Uthmani verses and explore linked topics, mutashabihat, and pattern collections using Midad.',
           logo: './assets/icon.svg',
           locale: ['ar', 'en']
         }
@@ -146,7 +166,7 @@ export function buildCodexFallbackManifest(baseUrl: string) {
     name: 'midad-quranic-knowledge-engine',
     displayName: 'Midad — Quranic Knowledge Engine',
     description:
-      'Evidence-first Quranic research, Arabic pattern discovery, morphology review, and administrative MCP platform.',
+      'Evidence-first Quranic research, QUL Topics/Mutashabihat/Divisions cross-referencing, pattern discovery, morphology review, and administrative MCP platform.',
     version: '1.0.0',
     homepage: `${clean}/ar`,
     mcp: '../mcp.json',
@@ -320,6 +340,14 @@ export const MCP_PROMPTS: McpPromptDefinition[] = [
     name: 'database_health_audit',
     description: 'Inspect active database driver, storage size, schema tables, and key row counts without mutations.',
     arguments: [{ name: 'domain', description: 'Optional domain filter (quran, morphology, collections, auth_rbac, mcp_ops)', required: false }]
+  },
+  {
+    name: 'explore_verse_cross_references',
+    description: 'Gather canonical Uthmani verse text along with QUL Topics, Mutashabihat phrases, Similar Ayahs, and structural divisions.',
+    arguments: [
+      { name: 'surah', description: 'Surah number (1-114)', required: true },
+      { name: 'ayah', description: 'Ayah number', required: true }
+    ]
   }
 ];
 
@@ -332,6 +360,16 @@ export function getPromptMessages(name: string, args: Record<string, string>) {
           content: {
             type: 'text',
             text: `Call quran_get_ayah for surah ${args.surah || '1'} ayah ${args.ayah || '1'}. Quote the exact Uthmani text verbatim, cite ${args.surah || '1'}:${args.ayah || '1'}, and note whether verified morphology analyses exist.`
+          }
+        }
+      ];
+    case 'explore_verse_cross_references':
+      return [
+        {
+          role: 'user',
+          content: {
+            type: 'text',
+            text: `Call quran_get_verse_context for surah ${args.surah || '2'} ayah ${args.ayah || '255'}. Quote the Uthmani verse verbatim, summarize linked published topics, mutashabihat phrases, similar ayahs, and Juz/Hizb/Sajda divisions without inventing uncited claims.`
           }
         }
       ];

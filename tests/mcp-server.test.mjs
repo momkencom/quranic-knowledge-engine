@@ -307,12 +307,13 @@ test('MCP supports API keys, Bearer PATs, scope enforcement, tool disabling, con
   assert.equal(bundle.manifest.$schema, 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json');
   assert.equal(bundle.manifest.extensions['com.openai'].interface.category, 'Research & Knowledge');
   assert.equal(bundle.mcpConfig.mcpServers.midad.type, 'http');
-  assert.equal(bundle.skills.length, 5);
+  assert.equal(bundle.skills.length, 6);
+  assert.ok(bundle.skills.some((s) => s.path.includes('qul-knowledge-crossref')));
   assert.equal(buildCodexFallbackManifest('https://midad.example').mcp, '../mcp.json');
   assert.equal(buildMarketplaceManifest().plugins[0].name, 'midad-quranic-knowledge-engine');
   assert.match(buildPluginIconSvg(), /<svg /);
   assert.match(buildPluginReadme('https://midad.example'), /https:\/\/midad\.example\/mcp/);
-  assert.ok(ALL_MCP_TOOLS.length >= 36);
+  assert.ok(ALL_MCP_TOOLS.length >= 41);
 });
 
 test('OAuth 2.1 full lifecycle: metadata, DCR, PKCE S256, refresh rotation, reuse detection, client_credentials, revoke', async (t) => {
@@ -478,4 +479,123 @@ test('OAuth consent security warning analyzer & RFC 7591 DCR validation', async 
   assert.ok(adminAnalysis.warnings.some((w) => w.code === 'elevated_scopes' && w.severity === 'high'));
   assert.equal(adminAnalysis.availableScopes.find((s) => s.scope === 'mcp:admin')?.elevated, true);
   assert.equal(adminAnalysis.availableScopes.find((s) => s.scope === 'quran:read')?.elevated, false);
+});
+
+test('QUL knowledge MCP tools and Uthmani QUL verse context work end-to-end', async (t) => {
+  const { db, dir } = createTempMcpDb();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const adminId = 'admin-qul';
+  await db.query(
+    "INSERT INTO qke_users (id, email, display_name, password_hash, status, created_at) VALUES ($1,$2,$3,$4,'active',$5)",
+    [adminId, 'qul@example.com', 'QUL Reader', await hashPassword('StrongPassword123!'), new Date().toISOString()]
+  );
+  await db.query('INSERT INTO qke_user_roles (user_id, role_id) VALUES ($1,$2)', [adminId, 'r-admin']);
+
+  await db.query(
+    'CREATE TABLE qke_qul_datasets (dataset_key TEXT PRIMARY KEY, resource_path TEXT NOT NULL, source_url TEXT NOT NULL DEFAULT \'\', license_label TEXT NOT NULL DEFAULT \'MIT\', license_url TEXT, license_status TEXT NOT NULL DEFAULT \'approved\', imported INTEGER NOT NULL DEFAULT 1, record_count INTEGER NOT NULL DEFAULT 0, source_sha256 TEXT NOT NULL DEFAULT \'abc\', metadata TEXT NOT NULL DEFAULT \'{}\', imported_at TEXT)'
+  );
+  await db.query(
+    'CREATE TABLE qke_qul_records (id INTEGER PRIMARY KEY AUTOINCREMENT, dataset_key TEXT NOT NULL, record_kind TEXT NOT NULL, record_key TEXT NOT NULL, surah_number INTEGER, ayah_number INTEGER, word_position INTEGER, text_original TEXT, text_search TEXT, payload TEXT NOT NULL DEFAULT \'{}\')'
+  );
+  await db.query(
+    'CREATE TABLE qke_mushaf_display_verses (surah_number INTEGER NOT NULL, ayah_number INTEGER NOT NULL, text_uthmani TEXT, PRIMARY KEY(surah_number, ayah_number))'
+  );
+  await db.query(
+    'CREATE TABLE qke_topics (id TEXT PRIMARY KEY, topic_id INTEGER, name_en TEXT NOT NULL, name_ar TEXT, parent_id INTEGER, thematic_parent_id INTEGER, ontology_parent_id INTEGER, description_clean TEXT, wiki_link TEXT, is_thematic INTEGER NOT NULL DEFAULT 0, is_ontology INTEGER NOT NULL DEFAULT 0, ayahs_json TEXT NOT NULL DEFAULT \'[]\', related_topics_json TEXT NOT NULL DEFAULT \'[]\', source_dataset_key TEXT, status TEXT NOT NULL DEFAULT \'published\')'
+  );
+  await db.query(
+    'CREATE TABLE qke_similar_ayahs (id TEXT PRIMARY KEY, verse_key TEXT NOT NULL, surah_number INTEGER NOT NULL, ayah_number INTEGER NOT NULL, matched_ayah_key TEXT NOT NULL, matched_surah_number INTEGER NOT NULL, matched_ayah_number INTEGER NOT NULL, matched_words_count INTEGER NOT NULL DEFAULT 0, coverage INTEGER NOT NULL DEFAULT 0, score INTEGER NOT NULL DEFAULT 0, source_dataset_key TEXT, status TEXT NOT NULL DEFAULT \'published\')'
+  );
+  await db.query(
+    'CREATE TABLE qke_mutashabihat_phrases (id TEXT PRIMARY KEY, phrase_key TEXT NOT NULL, source_verse_key TEXT NOT NULL, word_from INTEGER NOT NULL DEFAULT 1, word_to INTEGER NOT NULL DEFAULT 1, surahs_count INTEGER NOT NULL DEFAULT 1, ayahs_count INTEGER NOT NULL DEFAULT 1, occurrences_count INTEGER NOT NULL DEFAULT 1, ayah_ranges_json TEXT NOT NULL DEFAULT \'{}\', label_ar TEXT, source_dataset_key TEXT, status TEXT NOT NULL DEFAULT \'published\')'
+  );
+  await db.query(
+    'CREATE TABLE qke_quran_divisions (id TEXT PRIMARY KEY, division_type TEXT NOT NULL, division_number INTEGER NOT NULL, surah_ruku_number INTEGER, sajdah_type TEXT, verses_count INTEGER NOT NULL DEFAULT 0, first_verse_key TEXT NOT NULL, last_verse_key TEXT NOT NULL, verse_mapping_json TEXT NOT NULL DEFAULT \'{}\', source_dataset_key TEXT)'
+  );
+
+  await db.query(
+    "INSERT INTO qke_qul_datasets (dataset_key, resource_path, license_status, imported, record_count) VALUES ('ds-uthmani', 'quran-script/uthmani-ayah-by-ayah/uthmani.json.zip', 'approved', 1, 1)"
+  );
+  await db.query(
+    "INSERT INTO qke_qul_records (dataset_key, record_kind, record_key, surah_number, ayah_number, text_original) VALUES ('ds-uthmani', 'verse_text', '2:255', 2, 255, 'اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ')"
+  );
+  await db.query(
+    "INSERT INTO qke_topics (id, topic_id, name_en, name_ar, is_thematic, is_ontology, ayahs_json, status) VALUES ('t1', 101, 'Throne Verse', 'آية الكرسي', 1, 0, '[\"2:255\"]', 'published')"
+  );
+  await db.query(
+    "INSERT INTO qke_similar_ayahs (id, verse_key, surah_number, ayah_number, matched_ayah_key, matched_surah_number, matched_ayah_number, matched_words_count, coverage, score, status) VALUES ('s1', '2:255', 2, 255, '3:2', 3, 2, 6, 80, 92, 'published')"
+  );
+  await db.query(
+    "INSERT INTO qke_mutashabihat_phrases (id, phrase_key, source_verse_key, word_from, word_to, surahs_count, ayahs_count, occurrences_count, ayah_ranges_json, label_ar, status) VALUES ('m1', 'p2:255', '2:255', 1, 4, 2, 2, 2, '{\"2:255\":[[1,4]],\"3:2\":[[1,4]]}', 'اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ', 'published')"
+  );
+  await db.query(
+    "INSERT INTO qke_quran_divisions (id, division_type, division_number, verses_count, first_verse_key, last_verse_key, verse_mapping_json) VALUES ('d1', 'juz', 3, 126, '2:253', '3:92', '{\"2\":\"253-286\"}')"
+  );
+
+  const pat = await createApiKey(db, {
+    label: 'Knowledge Agent',
+    ownerUserId: adminId,
+    createdByUserId: adminId,
+    tokenKind: 'bearer_pat',
+    scopes: ['quran:read', 'search:read']
+  });
+  const principal = await authenticateMcpRequest(
+    db,
+    new Request('https://midad.example/mcp', { headers: { Authorization: `Bearer ${pat.secret}` } })
+  );
+  assert.ok(principal);
+
+  const ayahRes = await handleJsonRpcMessage(
+    db,
+    principal,
+    { jsonrpc: '2.0', id: 100, method: 'tools/call', params: { name: 'quran_get_ayah', arguments: { surah: 2, startAyah: 255 } } },
+    'https://midad.example'
+  );
+  assert.equal(ayahRes.response?.result?.structuredContent?.textSource, 'qul_uthmani');
+  assert.equal(ayahRes.response?.result?.structuredContent?.verses?.length, 1);
+
+  const topicsRes = await handleJsonRpcMessage(
+    db,
+    principal,
+    { jsonrpc: '2.0', id: 101, method: 'tools/call', params: { name: 'knowledge_search_topics', arguments: { surah: 2, ayah: 255 } } },
+    'https://midad.example'
+  );
+  assert.equal(topicsRes.response?.result?.structuredContent?.count, 1);
+
+  const mutRes = await handleJsonRpcMessage(
+    db,
+    principal,
+    { jsonrpc: '2.0', id: 102, method: 'tools/call', params: { name: 'knowledge_lookup_mutashabihat', arguments: { surah: 2, ayah: 255 } } },
+    'https://midad.example'
+  );
+  assert.equal(mutRes.response?.result?.structuredContent?.count, 1);
+
+  const simRes = await handleJsonRpcMessage(
+    db,
+    principal,
+    { jsonrpc: '2.0', id: 103, method: 'tools/call', params: { name: 'knowledge_find_similar_ayahs', arguments: { surah: 2, ayah: 255 } } },
+    'https://midad.example'
+  );
+  assert.equal(simRes.response?.result?.structuredContent?.count, 1);
+
+  const divRes = await handleJsonRpcMessage(
+    db,
+    principal,
+    { jsonrpc: '2.0', id: 104, method: 'tools/call', params: { name: 'knowledge_get_divisions', arguments: { type: 'juz', surah: 2 } } },
+    'https://midad.example'
+  );
+  assert.equal(divRes.response?.result?.structuredContent?.count, 1);
+
+  const ctxRes = await handleJsonRpcMessage(
+    db,
+    principal,
+    { jsonrpc: '2.0', id: 105, method: 'tools/call', params: { name: 'quran_get_verse_context', arguments: { surah: 2, ayah: 255 } } },
+    'https://midad.example'
+  );
+  const ctxData = ctxRes.response?.result?.structuredContent;
+  assert.equal(ctxData?.topics?.length, 1);
+  assert.equal(ctxData?.mutashabihat?.length, 1);
+  assert.equal(ctxData?.similarAyahs?.length, 1);
+  assert.deepEqual(ctxData?.divisions?.juz, [3]);
 });

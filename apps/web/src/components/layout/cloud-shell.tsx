@@ -8,7 +8,9 @@ import {
   ChevronRight,
   ClipboardCheck,
   Database,
+  GitCompareArrows,
   Languages,
+  Layers,
   LayoutGrid,
   Moon,
   Plug,
@@ -16,6 +18,7 @@ import {
   Search,
   Shapes,
   Sun,
+  Tag,
   Users
 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -57,10 +60,14 @@ function routeTitle(pathname: string, ar: boolean): string {
   if (pathname.startsWith('/search')) return ar ? 'البحث القرآني' : 'Quran Search';
   if (pathname.startsWith('/collections')) return ar ? 'مجموعات الأنماط' : 'Collections';
   if (pathname.startsWith('/quran')) return ar ? 'المصحف الشريف' : 'Quran Text';
+  if (pathname.startsWith('/topics')) return ar ? 'الموضوعات والأنطولوجيا' : 'Topics';
+  if (pathname.startsWith('/mutashabihat')) return ar ? 'المتشابهات والآيات المتماثلة' : 'Mutashabihat';
+  if (pathname.startsWith('/divisions')) return ar ? 'التقسيمات القرآنية' : 'Divisions';
   if (pathname.startsWith('/review/morphology/login')) return ar ? 'تسجيل دخول المراجع' : 'Reviewer sign in';
   if (pathname.startsWith('/review/morphology')) return ar ? 'مراجعة الصرف' : 'Morphology Review';
   if (pathname.startsWith('/admin/morphology/licenses')) return ar ? 'تراخيص المصادر' : 'Source Licenses';
   if (pathname.startsWith('/admin/collections')) return ar ? 'إدارة الأنماط' : 'Manage Patterns';
+  if (pathname.startsWith('/admin/datasets')) return ar ? 'حزم QUL والمعرفة' : 'QUL Datasets';
   if (pathname.startsWith('/admin/mcp')) return ar ? 'خادم MCP' : 'MCP Server';
   if (pathname.startsWith('/admin/database')) return ar ? 'قاعدة البيانات' : 'Database';
   if (pathname.startsWith('/admin/users')) return ar ? 'المستخدمون والأدوار' : 'Users & Roles';
@@ -119,7 +126,10 @@ export function CloudShell({
     { href: '/', label: t('home'), icon: LayoutGrid },
     { href: '/search', label: t('search'), icon: Search },
     { href: '/collections', label: t('collections'), icon: Shapes },
-    { href: '/quran', label: t('quran'), icon: BookOpenText }
+    { href: '/quran', label: t('quran'), icon: BookOpenText },
+    { href: '/topics', label: ar ? 'الموضوعات' : 'Topics', icon: Tag },
+    { href: '/mutashabihat', label: ar ? 'المتشابهات' : 'Mutashabihat', icon: GitCompareArrows },
+    { href: '/divisions', label: ar ? 'التقسيمات' : 'Divisions', icon: Layers }
   ];
 
   const governanceLinks = useMemo<NavItem[]>(() => {
@@ -137,6 +147,12 @@ export function CloudShell({
         label: ar ? 'إدارة الأنماط' : 'Manage patterns',
         icon: Shapes,
         permission: 'qke.morphology.review.decide'
+      },
+      {
+        href: '/admin/datasets',
+        label: ar ? 'حزم QUL والمعرفة' : 'QUL Datasets',
+        icon: Layers,
+        permission: 'qke.quran.import'
       },
       {
         href: '/admin/morphology/licenses',
@@ -166,6 +182,14 @@ export function CloudShell({
     return all.filter((item) => {
       if (item.href === '/admin/collections') {
         return perms.has('qke.quran.import') || perms.has('qke.morphology.review.decide');
+      }
+      if (item.href === '/admin/datasets') {
+        return (
+          perms.has('qke.quran.import') ||
+          perms.has('qke.morphology.review.decide') ||
+          perms.has('qke.users.manage') ||
+          perms.has('qke.mcp.manage')
+        );
       }
       if (item.href === '/admin/mcp' || item.href === '/admin/database') {
         return perms.has('qke.mcp.manage') || perms.has('qke.users.manage');
