@@ -158,9 +158,23 @@ h1, h2, h3 {
   outline-offset: 2px;
 }
 
+@font-face {
+  font-family: "KFGQPC Hafs Smart";
+  src: url("/fonts/hafssmart.8.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 .quran-text {
   font-family: var(--font-noto-naskh-arabic), "Noto Naskh Arabic", "Amiri", "Traditional Arabic", serif;
   line-height: 2.25;
+}
+
+.mushaf-smart-text {
+  font-family: "KFGQPC Hafs Smart", var(--font-noto-naskh-arabic), "Noto Naskh Arabic", serif;
+  font-feature-settings: "liga" 1, "calt" 1;
+  line-height: 2.2;
 }
 
 .tabular-nums {

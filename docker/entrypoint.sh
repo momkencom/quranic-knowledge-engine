@@ -5,8 +5,16 @@ if [ "${MIGRATE_ON_BOOT:-true}" = "true" ]; then
   node /app/scripts/run-migrations.mjs
 fi
 
+if [ "${1:-}" = "web" ] && [ "${SEED_HAFS_SMART_ON_BOOT:-true}" = "true" ]; then
+  node /app/scripts/seed-hafs-smart.mjs
+fi
+
 if [ "${1:-}" = "web" ] && [ "${SEED_QUL_ON_BOOT:-false}" = "true" ]; then
-  node /app/scripts/seed-qul.mjs
+  if [ -f /app/resources/qul-bundle.zip ]; then
+    node /app/scripts/seed-qul.mjs
+  else
+    echo "[qke-entrypoint] Skipping seed-qul.mjs: /app/resources/qul-bundle.zip is not present."
+  fi
 fi
 
 if [ "${1:-}" = "web" ]; then

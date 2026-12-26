@@ -30,56 +30,85 @@ export default async function QuranPage({
 
   try {
     const db = getDb();
-    const [countsRes, versesRes, wordsRes, bookmarksRes] = await Promise.all([
-      db.query<{ surah_number: number | string; indexed_ayahs: number | string }>(
-        `SELECT surah_number, COUNT(*) AS indexed_ayahs
-         FROM qke_search_verse_documents
-         WHERE import_batch_id = (SELECT id FROM import_batches WHERE status = 'imported' ORDER BY completed_at DESC LIMIT 1)
-         GROUP BY surah_number`
-      ),
-      db.query<{
-        source_record_key: string;
-        surah_number: number | string;
-        ayah_number: number | string;
-        text_original: string;
-      }>(
-        `SELECT source_record_key, surah_number, ayah_number, text_original
-         FROM qke_search_verse_documents
-         WHERE import_batch_id = (SELECT id FROM import_batches WHERE status = 'imported' ORDER BY completed_at DESC LIMIT 1)
-           AND surah_number = $1
-         ORDER BY ayah_number`,
-        [initialMeta.number]
-      ),
-      db.query<{
-        source_record_key: string;
-        ayah_number: number | string;
-        word_position: number | string;
-        text_original: string;
-        word_occurrence_id: string | null;
-      }>(
-        `SELECT d.source_record_key, d.ayah_number, d.word_position, d.text_original, wo.id AS word_occurrence_id
-         FROM qke_search_word_documents d
-         LEFT JOIN quran_word_occurrences wo
-           ON wo.import_batch_id = d.import_batch_id AND wo.source_record_key = d.source_record_key
-         WHERE d.import_batch_id = (SELECT id FROM import_batches WHERE status = 'imported' ORDER BY completed_at DESC LIMIT 1)
-           AND d.surah_number = $1
-         ORDER BY d.ayah_number, d.word_position`,
-        [initialMeta.number]
-      ),
+    const [countsRes, versesRes, wordsRes, displayRes, bookmarksRes] = await Promise.all([
+      db
+        .query<{ surah_number: number | string; indexed_ayahs: number | string }>(
+          `SELECT surah_number, COUNT(*) AS indexed_ayahs
+           FROM qke_search_verse_documents
+           WHERE import_batch_id = (SELECT id FROM import_batches WHERE status = 'imported' ORDER BY completed_at DESC LIMIT 1)
+           GROUP BY surah_number`
+        )
+        .catch(() => ({ rows: [], rowCount: 0 })),
+      db
+        .query<{
+          source_record_key: string;
+          surah_number: number | string;
+          ayah_number: number | string;
+          text_original: string;
+        }>(
+          `SELECT source_record_key, surah_number, ayah_number, text_original
+           FROM qke_search_verse_documents
+           WHERE import_batch_id = (SELECT id FROM import_batches WHERE status = 'imported' ORDER BY completed_at DESC LIMIT 1)
+             AND surah_number = $1
+           ORDER BY ayah_number`,
+          [initialMeta.number]
+        )
+        .catch(() => ({ rows: [], rowCount: 0 })),
+      db
+        .query<{
+          source_record_key: string;
+          ayah_number: number | string;
+          word_position: number | string;
+          text_original: string;
+          word_occurrence_id: string | null;
+        }>(
+          `SELECT d.source_record_key, d.ayah_number, d.word_position, d.text_original, wo.id AS word_occurrence_id
+           FROM qke_search_word_documents d
+           LEFT JOIN quran_word_occurrences wo
+             ON wo.import_batch_id = d.import_batch_id AND wo.source_record_key = d.source_record_key
+           WHERE d.import_batch_id = (SELECT id FROM import_batches WHERE status = 'imported' ORDER BY completed_at DESC LIMIT 1)
+             AND d.surah_number = $1
+           ORDER BY d.ayah_number, d.word_position`,
+          [initialMeta.number]
+        )
+        .catch(() => ({ rows: [], rowCount: 0 })),
+      db
+        .query<{
+          surah_number: number | string;
+          ayah_number: number | string;
+          jozz: number | string;
+          page: number | string;
+          line_start: number | string;
+          line_end: number | string;
+          sura_name_ar: string;
+          sura_name_en: string;
+          aya_text: string;
+          aya_text_emlaey: string;
+        }>(
+          `SELECT surah_number, ayah_number, jozz, page, line_start, line_end,
+                  sura_name_ar, sura_name_en, aya_text, aya_text_emlaey
+           FROM qke_mushaf_display_verses
+           WHERE surah_number = $1
+           ORDER BY ayah_number`,
+          [initialMeta.number]
+        )
+        .catch(() => ({ rows: [], rowCount: 0 })),
       currentUser
-        ? db.query<{
-            id: string;
-            surah_number: number | string;
-            ayah_number: number | string;
-            note: string | null;
-            created_at: string;
-          }>(
-            `SELECT id, surah_number, ayah_number, note, created_at
-             FROM qke_reading_bookmarks
-             WHERE user_id = $1
-             ORDER BY surah_number, ayah_number`,
-            [currentUser.id]
-          )
+        ? db
+            .query<{
+              id: string;
+              surah_number: number | string;
+              ayah_number: number | string;
+              note: string | null;
+              created_at: string;
+            }>(
+              `SELECT id, surah_number, ayah_number, note, created_at
+               FROM qke_reading_bookmarks
+               WHERE user_id = $1
+               ORDER BY surah_number, ayah_number`,
+              [currentUser.id]
+            )
+            .catch(() => ({ rows: [], rowCount: 0 }))
         : Promise.resolve({ rows: [], rowCount: 0 })
     ]);
 
@@ -89,6 +118,20 @@ export default async function QuranPage({
     }
     surahs = SURAH_META.map((s) => ({ ...s, indexedAyahs: byNum.get(s.number) ?? 0 }));
     totalIndexed = surahs.reduce((sum, s) => sum + s.indexedAyahs, 0);
+
+    const displayByAyah = new Map<number, NonNullable<ReaderVerse['display']>>();
+    for (const d of displayRes.rows) {
+      displayByAyah.set(Number(d.ayah_number), {
+        jozz: Number(d.jozz),
+        page: Number(d.page),
+        lineStart: Number(d.line_start),
+        lineEnd: Number(d.line_end),
+        glyphText: d.aya_text,
+        emlaeyText: d.aya_text_emlaey,
+        suraNameAr: d.sura_name_ar,
+        suraNameEn: d.sura_name_en
+      });
+    }
 
     const wordsByAyah = new Map<number, ReaderVerse['words']>();
     for (const w of wordsRes.rows) {
@@ -106,13 +149,25 @@ export default async function QuranPage({
       });
     }
 
-    initialVerses = versesRes.rows.map((v) => ({
-      sourceRecordKey: v.source_record_key,
-      surah: Number(v.surah_number),
-      ayah: Number(v.ayah_number),
-      text: v.text_original,
-      words: wordsByAyah.get(Number(v.ayah_number)) ?? []
-    }));
+    initialVerses =
+      versesRes.rows.length > 0
+        ? versesRes.rows.map((v) => ({
+            sourceRecordKey: v.source_record_key,
+            surah: Number(v.surah_number),
+            ayah: Number(v.ayah_number),
+            text: v.text_original,
+            words: wordsByAyah.get(Number(v.ayah_number)) ?? [],
+            display: displayByAyah.get(Number(v.ayah_number))
+          }))
+        : displayRes.rows.map((d) => ({
+            sourceRecordKey: `hafs-smart:${initialMeta.number}:${Number(d.ayah_number)}`,
+            surah: Number(d.surah_number),
+            ayah: Number(d.ayah_number),
+            text: d.aya_text_emlaey,
+            words: [],
+            displayOnly: true,
+            display: displayByAyah.get(Number(d.ayah_number))
+          }));
 
     initialBookmarks = bookmarksRes.rows.map((b) => ({
       id: b.id,

@@ -33,3 +33,34 @@ Morphology resources are identified by the bundle README as GNU GPL plus Quranic
 ## Ayah themes
 
 The QUL bundle README says permission is required for Ayah Theme. It is not ingested or exposed until documented permission is obtained.
+
+## KFGQPC Hafs Smart v8 (Font & Mushaf Display XML)
+
+The committed Mushaf display layer assets under `resources/` are published by the **King Fahd Glorious Quran Printing Complex (KFGQPC)**, AlMadinah AlMunawarrah, Saudi Arabia (`http://fonts.qurancomplex.gov.sa/`).
+
+- **Font Family**: `KFGQPC Hafs Smart` (`Regular`, PostScript `KFGQPCHafsSmart-Regular`, `Version 0.08`)
+- **Copyright**: `(c) 2017 King Fahd Glorious Quran Printing Complex (KFGQPC)` (copyright string also notes `(2010)`)
+- **Catalog Identifiers**: ISBN `978-603-8187-46-3` · Accession No. `1438/1348`
+- **Redistribution & Modification Policy**: The font binaries (`hafssmart.8.woff2` and `hafssmart.8.ttf`) MUST be distributed and served **verbatim and unmodified** with attribution. `apps/web/public/fonts/hafssmart.8.woff2` is a byte-identical copy of `resources/hafssmart.8.woff2`.
+
+### Verbatim EULA (extracted from font `name` table)
+
+```text
+Copyright (c) 2017 King Fahd Glorious Quran Printing Complex (KFGQPC), AlMadinah AlMunawarrah, KSA.
+Free permission is granted to Use, Copy, and Distribute the Font Software accompanied by this license,
+provided the Font Software is NOT Sold, Modified, Altered, Translated, Reverse Engineered, Decompiled,
+Disassembled, Reproduced or Attempted to discover the Source Code.
+The Font Software is provided "AS IS" without warranty of any kind.
+```
+
+### Committed File Checksums (SHA-256)
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `resources/hafs_smart_v8.xml` | 4,685,098 | `3dca824c0db1a1782f7e28d3c1239e7307690781a300dc14c698195af68c501c` |
+| `resources/hafssmart.8.ttf` | 301,184 | `18c5641d1a9433499660122eccc6388bf89b9c8b752e5957aff41a2bed2c976b` |
+| `resources/hafssmart.8.woff2` | 90,512 | `9c8e031ed7d97b144e97469fb02d1a7bebf72c1870414b133d276db2be6761b5` |
+| `apps/web/public/fonts/hafssmart.8.woff2` | 90,512 | `9c8e031ed7d97b144e97469fb02d1a7bebf72c1870414b133d276db2be6761b5` |
+
+> **Text-isolation rule**: All 6,236 `aya_text` entries in `hafs_smart_v8.xml` encode Private Use Area (`U+E000–U+F8FF`) glyph indices with Right-to-Left Mark (`U+200F`). They are strictly isolated to visual rendering via `KFGQPC Hafs Smart` and are never indexed for search, morphology, MCP citations, or clipboard copy.
+

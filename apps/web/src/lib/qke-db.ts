@@ -435,6 +435,37 @@ CREATE TABLE IF NOT EXISTS qke_mcp_audit_logs (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS qke_mushaf_display_manifest (
+  dataset_key TEXT PRIMARY KEY,
+  source_filename TEXT NOT NULL,
+  source_sha256 TEXT NOT NULL,
+  woff2_sha256 TEXT NOT NULL,
+  ttf_sha256 TEXT NOT NULL,
+  verse_count INTEGER NOT NULL CHECK (verse_count = 6236),
+  surah_count INTEGER NOT NULL CHECK (surah_count = 114),
+  page_count INTEGER NOT NULL CHECK (page_count = 604),
+  juz_count INTEGER NOT NULL CHECK (juz_count = 30),
+  license_label TEXT NOT NULL,
+  license_status TEXT NOT NULL DEFAULT 'approved_non_commercial_unmodified',
+  seeded_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS qke_mushaf_display_verses (
+  surah_number INTEGER NOT NULL CHECK (surah_number BETWEEN 1 AND 114),
+  ayah_number INTEGER NOT NULL CHECK (ayah_number >= 1),
+  row_id INTEGER NOT NULL UNIQUE CHECK (row_id BETWEEN 1 AND 6236),
+  jozz INTEGER NOT NULL CHECK (jozz BETWEEN 1 AND 30),
+  page INTEGER NOT NULL CHECK (page BETWEEN 1 AND 604),
+  line_start INTEGER NOT NULL CHECK (line_start BETWEEN 1 AND 15),
+  line_end INTEGER NOT NULL CHECK (line_end BETWEEN line_start AND 15),
+  sura_name_ar TEXT NOT NULL,
+  sura_name_en TEXT NOT NULL,
+  aya_text TEXT NOT NULL,
+  aya_text_emlaey TEXT NOT NULL,
+  source_sha256 TEXT NOT NULL,
+  PRIMARY KEY (surah_number, ayah_number)
+);
+
 CREATE INDEX IF NOT EXISTS idx_login_attempts_email ON qke_auth_login_attempts(email_hash, attempted_at);
 CREATE INDEX IF NOT EXISTS idx_login_attempts_ip ON qke_auth_login_attempts(ip_hash, attempted_at);
 CREATE INDEX IF NOT EXISTS idx_license_events_dataset ON qke_morphology_license_events(dataset_id, created_at);
@@ -450,6 +481,8 @@ CREATE INDEX IF NOT EXISTS idx_mcp_oauth_tokens_client ON qke_mcp_oauth_tokens(c
 CREATE INDEX IF NOT EXISTS idx_mcp_confirmations_status ON qke_mcp_confirmations(status, expires_at);
 CREATE INDEX IF NOT EXISTS idx_mcp_audit_created ON qke_mcp_audit_logs(created_at);
 CREATE INDEX IF NOT EXISTS idx_mcp_audit_tool ON qke_mcp_audit_logs(tool_name, outcome);
+CREATE INDEX IF NOT EXISTS idx_mushaf_display_page ON qke_mushaf_display_verses(page, line_start, surah_number, ayah_number);
+CREATE INDEX IF NOT EXISTS idx_mushaf_display_jozz ON qke_mushaf_display_verses(jozz, surah_number, ayah_number);
 `;
 
 function seedRbacSqlite(db: SqliteDbHandle) {

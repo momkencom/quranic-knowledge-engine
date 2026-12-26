@@ -60,6 +60,22 @@ npm run data:seed:qul
 
 Requires PostgreSQL `DATABASE_URL`, Node.js 22+, migrations 015 and 016 applied, and `resources/qul-bundle.zip`. Import is transactional and idempotent for an unchanged source bundle.
 
+> **Current repository tree status**: `resources/qul-bundle.zip` is **not** committed in the current working tree (supply externally when running `npm run data:seed:qul`). The committed `resources/` assets are the three KFGQPC Hafs Smart v8 display-layer files listed below.
+
+## KFGQPC Hafs Smart v8 display layer
+
+Committed under `resources/` (4.9 MB total):
+
+| File | Bytes | SHA-256 | Role |
+|---|---:|---|---|
+| `resources/hafs_smart_v8.xml` | 4,685,098 | `3dca824c0db1a1782f7e28d3c1239e7307690781a300dc14c698195af68c501c` | Display layer metadata (6,236 verses, 114 surahs, 604 pages, 30 juz) |
+| `resources/hafssmart.8.woff2` | 90,512 | `9c8e031ed7d97b144e97469fb02d1a7bebf72c1870414b133d276db2be6761b5` | Served unmodified at `/fonts/hafssmart.8.woff2` for Mushaf view |
+| `resources/hafssmart.8.ttf` | 301,184 | `18c5641d1a9433499660122eccc6388bf89b9c8b752e5957aff41a2bed2c976b` | Signed original provenance archive (untouched) |
+
+- **PUA Isolation**: Every `aya_text` value contains Private Use Area (`U+E000–U+F8FF`) glyph codes plus `U+200F` RLM. They are stored solely in `qke_mushaf_display_verses` (migration `019_hafs_smart_display_layer.sql`) and MUST NEVER be copied to clipboard or indexed for search or morphology.
+- **Clean imla’i fallback**: `aya_text_emlaey` contains 0 PUA characters and 0 tashkeel across all 6,236 rows.
+- **Pre-boot seeding**: `npm run data:seed:hafs` runs automatically before `dev` and `start` (`predev` / `prestart`) and on container startup when `SEED_HAFS_SMART_ON_BOOT=true` (default).
+
 The source bundle remains as provenance. Legacy Quran data dumps are removed from the current Git tree; Git history is not rewritten. Existing production database rows are not deleted by this repository cleanup.
 
 

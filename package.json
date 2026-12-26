@@ -8,8 +8,10 @@
   },
   "packageManager": "npm@10.9.4",
   "scripts": {
+    "predev": "node scripts/seed-hafs-smart.mjs",
     "dev": "npm run dev --workspace=apps/web",
     "build": "npm run build --workspace=apps/web",
+    "prestart": "node scripts/seed-hafs-smart.mjs",
     "start": "npm run start --workspace=apps/web",
     "test": "node --test",
     "lint": "eslint .",
@@ -26,7 +28,8 @@
     "mcp:build": "npm run build --workspace=apps/mcp",
     "mcp:start": "npm run start:http --workspace=apps/mcp",
     "mcp:stdio": "npm run start:stdio --workspace=apps/mcp",
-    "data:seed:qul": "node scripts/seed-qul.mjs"
+    "data:seed:qul": "node scripts/seed-qul.mjs",
+    "data:seed:hafs": "node scripts/seed-hafs-smart.mjs"
   },
   "devDependencies": {
     "eslint": "^9.39.0",

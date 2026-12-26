@@ -3,8 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node ../../scripts/seed-hafs-smart.mjs",
     "dev": "next dev -p 3000 -H 0.0.0.0",
     "build": "tsc -p ../mcp/tsconfig.json && next build --webpack",
+    "prestart": "node ../../scripts/seed-hafs-smart.mjs",
     "start": "next start -p 3000 -H 0.0.0.0",
     "typecheck": "tsc --noEmit"
   },

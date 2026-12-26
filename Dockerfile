@@ -16,11 +16,13 @@ RUN npm install --workspaces --include-workspace-root --no-audit --no-fund
 RUN npm run mcp:build
 RUN npm run build
 
-# Ensure Next.js standalone bundle includes static assets cleanly regardless of monorepo nesting
+# Ensure Next.js standalone bundle includes static and public assets cleanly regardless of monorepo nesting
 RUN if [ -d /app/apps/web/.next/standalone/apps/web/.next ]; then \
       cp -r /app/apps/web/.next/static /app/apps/web/.next/standalone/apps/web/.next/static; \
+      cp -r /app/apps/web/public /app/apps/web/.next/standalone/apps/web/public; \
     elif [ -d /app/apps/web/.next/standalone/.next ]; then \
       cp -r /app/apps/web/.next/static /app/apps/web/.next/standalone/.next/static; \
+      cp -r /app/apps/web/public /app/apps/web/.next/standalone/public; \
     fi
 
 FROM node:22-alpine AS runner
