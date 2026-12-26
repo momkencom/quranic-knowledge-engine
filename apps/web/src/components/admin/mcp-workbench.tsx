@@ -988,8 +988,38 @@ export function McpWorkbench({
               <Button
                 size="sm"
                 className="gap-1.5"
-                onClick={() => {
-                  window.location.href = '/api/admin/mcp/bundle';
+                disabled={busy}
+                onClick={async () => {
+                  try {
+                    const res = await fetch('/api/admin/mcp/bundle', { cache: 'no-store' });
+                    if (!res.ok) {
+                      const errPayload = (await res.json().catch(() => null)) as { error?: string } | null;
+                      throw new Error(
+                        errPayload?.error ||
+                          (ar ? 'تعذر تنزيل أرشيف الحزمة.' : 'Failed to download plugin ZIP archive.')
+                      );
+                    }
+                    const blob = await res.blob();
+                    const objectUrl = URL.createObjectURL(blob);
+                    const link = document.createElement('a');
+                    link.href = objectUrl;
+                    link.download = 'midad-openai-plugin-bundle.zip';
+                    document.body.appendChild(link);
+                    link.click();
+                    link.remove();
+                    URL.revokeObjectURL(objectUrl);
+                    toast.success(
+                      ar ? 'تم تنزيل حزمة الإضافة بصيغة ZIP.' : 'Plugin bundle ZIP downloaded.'
+                    );
+                  } catch (err) {
+                    toast.error(
+                      err instanceof Error
+                        ? err.message
+                        : ar
+                          ? 'تعذر تنزيل أرشيف الحزمة.'
+                          : 'Failed to download plugin ZIP archive.'
+                    );
+                  }
                 }}
               >
                 <Download className="size-3.5" />

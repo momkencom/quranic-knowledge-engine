@@ -1,9 +1,7 @@
 #!/usr/bin/env node
-import pg from 'pg';
 import crypto from 'node:crypto';
 import { tokenizeArabic, normalizeArabic } from '../packages/normalization/src/arabic.mjs';
 
-const { Pool } = pg;
 const VERSE_SEARCH = 'quran-script/uthmani-simple-ayah-by-ayah/uthmani-simple.json.zip';
 const VERSE_DISPLAY = 'quran-script/uthmani-ayah-by-ayah/uthmani.json.zip';
 const slugify = (value) => 'pattern-' + crypto.createHash('sha1').update(value).digest('hex').slice(0, 16);
@@ -73,7 +71,8 @@ export async function generatePatternCollections({
   databaseUrl = process.env.DATABASE_URL, maxTokens = 5, minOccurrences = 2, kindFilter = 'all'
 } = {}) {
   if (!databaseUrl) throw new Error('DATABASE_URL is required.');
-  const pool = new Pool({ connectionString: databaseUrl });
+  const { default: pg } = await import(/* webpackIgnore: true */ 'pg');
+  const pool = new pg.Pool({ connectionString: databaseUrl });
   const client = await pool.connect();
   try {
     await client.query('BEGIN');

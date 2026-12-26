@@ -185,10 +185,8 @@ export async function loginReviewer(emailInput: string, password: string, userAg
   };
 }
 
-export async function authenticateBearer(request: Request): Promise<AuthenticatedReviewer | null> {
-  const header = request.headers.get('authorization') ?? '';
-  const match = /^Bearer\s+(.+)$/i.exec(header);
-  const token = match?.[1]?.trim() ?? '';
+export async function authenticateSessionToken(tokenInput: string): Promise<AuthenticatedReviewer | null> {
+  const token = tokenInput.trim();
   if (token.length < 32 || token.length > 256) return null;
 
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
@@ -227,6 +225,12 @@ export async function authenticateBearer(request: Request): Promise<Authenticate
     roles: [...new Set(result.rows.map((r) => r.role_key).filter((k): k is string => Boolean(k)))],
     permissions: [...new Set(result.rows.map((r) => r.permission_key).filter((k): k is string => Boolean(k)))]
   };
+}
+
+export async function authenticateBearer(request: Request): Promise<AuthenticatedReviewer | null> {
+  const header = request.headers.get('authorization') ?? '';
+  const match = /^Bearer\s+(.+)$/i.exec(header);
+  return authenticateSessionToken(match?.[1] ?? '');
 }
 
 export async function revokeSession(sessionId: string): Promise<void> {

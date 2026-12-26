@@ -8,7 +8,11 @@ import {
   ALL_MCP_TOOLS,
   analyzeOAuthConsentRequest,
   authenticateMcpRequest,
+  buildCodexFallbackManifest,
   buildDownloadablePluginBundle,
+  buildMarketplaceManifest,
+  buildPluginIconSvg,
+  buildPluginReadme,
   computePkceS256,
   createApiKey,
   createAuthorizationCode,
@@ -300,7 +304,14 @@ test('MCP supports API keys, Bearer PATs, scope enforcement, tool disabling, con
   assert.ok((toolList.response?.result?.tools ?? []).every((tool) => !tool._meta?.['openai/outputTemplate']));
 
   const bundle = buildDownloadablePluginBundle('https://midad.example');
+  assert.equal(bundle.manifest.$schema, 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json');
+  assert.equal(bundle.manifest.extensions['com.openai'].interface.category, 'Research & Knowledge');
+  assert.equal(bundle.mcpConfig.mcpServers.midad.type, 'http');
   assert.equal(bundle.skills.length, 5);
+  assert.equal(buildCodexFallbackManifest('https://midad.example').mcp, '../mcp.json');
+  assert.equal(buildMarketplaceManifest().plugins[0].name, 'midad-quranic-knowledge-engine');
+  assert.match(buildPluginIconSvg(), /<svg /);
+  assert.match(buildPluginReadme('https://midad.example'), /https:\/\/midad\.example\/mcp/);
   assert.ok(ALL_MCP_TOOLS.length >= 36);
 });
 

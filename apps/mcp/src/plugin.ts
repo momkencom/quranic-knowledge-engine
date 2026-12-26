@@ -111,23 +111,63 @@ description: Inspect Midad SQLite/PostgreSQL schema health, analyze tables, run 
 export function buildPluginManifest(baseUrl: string) {
   const clean = baseUrl.replace(/\/+$/, '');
   return {
-    $schema: 'https://openai.com/schemas/agent-plugin/v1/plugin.json',
+    $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
     name: 'midad-quranic-knowledge-engine',
-    displayName: 'Midad — Quranic Knowledge Engine',
-    description: 'Evidence-first Quranic research, Arabic pattern discovery, morphology review, and full administrative MCP platform.',
     version: '1.0.0',
-    author: { name: 'Midad QKE' },
+    description:
+      'Evidence-first Quranic research, Arabic pattern discovery, morphology review, and full administrative MCP platform.',
+    author: { name: 'Midad QKE', url: `${clean}/ar` },
     homepage: `${clean}/ar`,
     mcpServers: './mcp.json',
     skills: MIDAD_SKILLS.map((s) => `./skills/${s.id}/SKILL.md`),
     extensions: {
-      'com.openai.interface': {
-        category: 'Research & Knowledge',
-        capabilities: ['Interactive', 'Read', 'Write', 'Admin'],
-        defaultPrompt: 'Search verified Uthmani verses and explore Quranic pattern collections using Midad.',
-        locale: ['ar', 'en']
+      'com.openai': {
+        interface: {
+          displayName: 'Midad — Quranic Knowledge Engine',
+          shortDescription: 'Verified Quran & MCP platform',
+          longDescription:
+            'Query immutable Uthmani verses verbatim, analyze recurring Quranic patterns, govern morphology reviews and dataset licenses, manage database health, and administer MCP credentials with two-step confirmations and immutable audit logs.',
+          developerName: 'Midad QKE',
+          category: 'Research & Knowledge',
+          capabilities: ['Interactive', 'Read', 'Write', 'Admin'],
+          defaultPrompt:
+            'Search verified Uthmani verses and explore Quranic pattern collections using Midad.',
+          logo: './assets/icon.svg',
+          locale: ['ar', 'en']
+        }
       }
     }
+  };
+}
+
+export function buildCodexFallbackManifest(baseUrl: string) {
+  const clean = baseUrl.replace(/\/+$/, '');
+  return {
+    name: 'midad-quranic-knowledge-engine',
+    displayName: 'Midad — Quranic Knowledge Engine',
+    description:
+      'Evidence-first Quranic research, Arabic pattern discovery, morphology review, and administrative MCP platform.',
+    version: '1.0.0',
+    homepage: `${clean}/ar`,
+    mcp: '../mcp.json',
+    skills: MIDAD_SKILLS.map((s) => `../skills/${s.id}/SKILL.md`),
+    icon: '../assets/icon.svg'
+  };
+}
+
+export function buildMarketplaceManifest() {
+  return {
+    $schema: 'https://agent-plugins.org/schemas/1.0.0/marketplace.schema.json',
+    name: 'midad-local-marketplace',
+    plugins: [
+      {
+        name: 'midad-quranic-knowledge-engine',
+        path: '../../',
+        version: '1.0.0',
+        description:
+          'Verified Quranic research, pattern collections, morphology governance, and MCP/database operations.'
+      }
+    ]
   };
 }
 
@@ -136,7 +176,8 @@ export function buildMcpClientConfig(baseUrl: string) {
   return {
     mcpServers: {
       midad: {
-        type: 'streamable-http',
+        type: 'http',
+        transport: 'streamable-http',
         url: `${clean}/mcp`,
         auth: {
           type: 'oauth2',
@@ -146,6 +187,73 @@ export function buildMcpClientConfig(baseUrl: string) {
       }
     }
   };
+}
+
+export function buildPluginIconSvg(): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Midad">
+  <rect width="128" height="128" rx="24" fill="#0f6cbd"/>
+  <path d="M30 38c10-4 22-4 34 2 12-6 24-6 34-2v54c-10-4-22-4-34 2-12-6-24-6-34-2V38z" fill="none" stroke="#ffffff" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M64 40v54" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
+  <path d="M41 53h12M41 65h12M75 53h12M75 65h12" stroke="#ebf3fc" stroke-width="4" stroke-linecap="round"/>
+</svg>
+`;
+}
+
+export function buildPluginReadme(baseUrl: string): string {
+  const clean = baseUrl.replace(/\/+$/, '');
+  const skillRows = MIDAD_SKILLS.map(
+    (s) => `- \`skills/${s.id}/SKILL.md\` — ${s.titleEn}: ${s.description}`
+  ).join('\n');
+
+  return `# Midad — OpenAI / Codex Agent Plugin Bundle
+
+Complete **Agent Plugins 1.0** bundle for the **Midad Quranic Knowledge Engine (QKE)**, compatible with ChatGPT, Codex, Claude, Gemini, and any Streamable HTTP MCP client.
+
+## Bundle Structure
+
+\`\`\`text
+midad-openai-plugin-bundle/
+├── plugin.json                        # Agent Plugins 1.0 root manifest
+├── mcp.json                           # Streamable HTTP MCP + OAuth 2.1 discovery config
+├── .codex-plugin/
+│   └── plugin.json                    # Codex compatibility fallback manifest
+├── .agents/
+│   └── plugins/
+│       └── marketplace.json           # Local / repo-level marketplace declaration
+├── assets/
+│   └── icon.svg                       # Plugin icon
+├── skills/                            # Modular Agent Skills (YAML frontmatter + guides)
+${MIDAD_SKILLS.map((s) => `│   └── ${s.id}/SKILL.md`).join('\n')}
+└── README.md                          # Integration guide
+\`\`\`
+
+## Included Agent Skills
+
+${skillRows}
+
+## MCP Endpoint & Authentication
+
+- **Streamable HTTP endpoint:** \`${clean}/mcp\`
+- **OAuth 2.1 Protected Resource Metadata:** \`${clean}/.well-known/oauth-protected-resource\`
+- **OAuth 2.1 Authorization Server Metadata:** \`${clean}/.well-known/oauth-authorization-server\`
+- **Dynamic Client Registration (RFC 7591):** \`${clean}/oauth/register\`
+- **Authorization Endpoint (PKCE S256):** \`${clean}/oauth/authorize\`
+- **Token Endpoint:** \`${clean}/oauth/token\`
+- **Token Introspection (RFC 7662):** \`${clean}/oauth/introspect\`
+- **Token Revocation (RFC 7009):** \`${clean}/oauth/revoke\`
+
+Supported authentication methods:
+1. **OAuth 2.1 + PKCE (S256)** — Recommended for ChatGPT, Codex, and interactive agents.
+2. **Bearer Personal Access Token (PAT)** — Pass \`Authorization: Bearer <token>\`.
+3. **API Key** — Pass \`X-API-Key: <key>\` for scoped headless integrations.
+
+## Quick Setup
+
+1. Extract this archive into your workspace or Codex plugins directory.
+2. Ensure the target environment can reach \`${clean}/mcp\`.
+3. For ChatGPT / Codex, register via OAuth 2.1 discovery or import \`plugin.json\` and \`mcp.json\`.
+4. All privileged/destructive admin MCP calls enforce two-step confirmation tokens and immutable audit logging.
+`;
 }
 
 export const PLUGIN_RESOURCES: McpResourceDefinition[] = [
