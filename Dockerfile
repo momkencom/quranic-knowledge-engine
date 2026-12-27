@@ -14,6 +14,7 @@ COPY resources ./resources
 
 RUN npm install --workspaces --include-workspace-root --no-audit --no-fund
 RUN npm run mcp:build
+RUN npm run build --workspace=@qke/database
 RUN npm run api:build
 RUN npm run build
 
