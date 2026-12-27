@@ -39,6 +39,7 @@ jobs:
       - run: node --test tests/*.test.mjs
       - name: Verify QUL PostgreSQL query paths
         env:
+          DATABASE_DRIVER: postgres
           DATABASE_URL: postgresql://qke:qke@localhost:5432/qke
         run: node --test tests/qul-postgres.integration.test.mjs tests/pattern-hierarchy-postgres.integration.test.mjs
       - run: npm run typecheck
