@@ -325,6 +325,39 @@ export class ThemesService {
     return { assignments: result.rows, limit: safeLimit, offset: safeOffset };
   }
 
+  async rejectAssignment(id: string, actor: AuthenticatedReviewer, rationaleInput: unknown) {
+    const body = rationaleInput as Record<string, unknown>;
+    const rationale = body && typeof body.rationale === 'string' ? body.rationale.trim() : '';
+    if (!rationale || rationale.length > 8000) throw new BadRequestException('A rejection rationale is required.');
+    const client = await this.database.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const assignment = await client.query<{ claim_id:string; created_by:string; review_status:string }>(
+        `SELECT a.claim_id,a.created_by,c.review_status
+         FROM qke_theme_assignments a JOIN knowledge_claims c ON c.id=a.claim_id
+         WHERE a.id=$1 FOR UPDATE`, [id]
+      );
+      const row = assignment.rows[0];
+      if (!row) throw new NotFoundException('Theme assignment not found.');
+      if (row.created_by === actor.id) throw new ConflictException('Independent review is required; the author cannot reject their own annotation.');
+      if (row.review_status !== 'under_review') throw new ConflictException('Only annotations under review can be rejected.');
+      await client.query(`UPDATE knowledge_claims SET review_status='rejected' WHERE id=$1`,[row.claim_id]);
+      await client.query(
+        `INSERT INTO claim_reviews(claim_id,reviewer_label,decision,rationale) VALUES($1,$2,'reject',$3)`,
+        [row.claim_id,actor.displayName,rationale]
+      );
+      await client.query(
+        `INSERT INTO qke_theme_assignment_events(assignment_id,event_type,actor_ref,note)
+         VALUES($1,'rejected',$2,$3)`, [id,actor.id,rationale]
+      );
+      await client.query('COMMIT');
+      return { assignmentId:id, reviewStatus:'rejected' };
+    } catch(error) {
+      await client.query('ROLLBACK').catch(()=>{});
+      throw error;
+    } finally { client.release(); }
+  }
+
   async approveAssignment(id: string, actor: AuthenticatedReviewer) {
     const client = await this.database.pool.connect();
     try {
