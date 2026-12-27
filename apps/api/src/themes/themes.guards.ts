@@ -1,0 +1,37 @@
+import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { AuthService, type AuthenticatedReviewer } from '../auth/auth.service.js';
+
+interface ThemesRequest {
+  headers: { authorization?: string };
+  reviewer?: AuthenticatedReviewer;
+}
+
+@Injectable()
+export class ThemesEditorGuard implements CanActivate {
+  constructor(private readonly auth: AuthService) {}
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const request = context.switchToHttp().getRequest<ThemesRequest>();
+    const match = /^Bearer\\s+(.+)$/i.exec(request.headers.authorization ?? '');
+    if (!match) throw new UnauthorizedException('Quranic Themes editor authentication is required.');
+    const reviewer = await this.auth.authenticate(match[1]!);
+    if (!reviewer) throw new UnauthorizedException('Editor session is invalid or expired.');
+    if (!reviewer.permissions.includes('qke.themes.manage')) throw new ForbiddenException('Missing qke.themes.manage permission.');
+    request.reviewer = reviewer;
+    return true;
+  }
+}
+
+@Injectable()
+export class ThemesReviewerGuard implements CanActivate {
+  constructor(private readonly auth: AuthService) {}
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const request = context.switchToHttp().getRequest<ThemesRequest>();
+    const match = /^Bearer\\s+(.+)$/i.exec(request.headers.authorization ?? '');
+    if (!match) throw new UnauthorizedException('Quranic Themes reviewer authentication is required.');
+    const reviewer = await this.auth.authenticate(match[1]!);
+    if (!reviewer) throw new UnauthorizedException('Reviewer session is invalid or expired.');
+    if (!reviewer.permissions.includes('qke.themes.review')) throw new ForbiddenException('Missing qke.themes.review permission.');
+    request.reviewer = reviewer;
+    return true;
+  }
+}
