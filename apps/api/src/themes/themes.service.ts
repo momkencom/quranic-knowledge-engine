@@ -127,6 +127,73 @@ export class ThemesService {
     return { label: result.rows[0] };
   }
 
+  async addRelation(themeId: string, input: unknown, actor: AuthenticatedReviewer) {
+    const body = input as Record<string, unknown>;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new BadRequestException('Request body must be an object.');
+    const objectThemeId = typeof body.objectThemeId === 'string' ? body.objectThemeId.trim() : '';
+    const relationType = typeof body.relationType === 'string' ? body.relationType : '';
+    const evidenceNote = typeof body.evidenceNote === 'string' ? body.evidenceNote.trim() : '';
+    const allowed = ['related_to','overlaps_with','contrasts_with','prerequisite_for','part_of','manifestation_of','cause_of','result_of'];
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(objectThemeId) ||
+        !allowed.includes(relationType) || !evidenceNote || evidenceNote.length > 8000) {
+      throw new BadRequestException('Invalid theme relation or missing evidence note.');
+    }
+    if (!Array.isArray(body.sources) || body.sources.length === 0 || body.sources.length > 20) {
+      throw new BadRequestException('At least one supporting source is required for a semantic relation.');
+    }
+    const client = await this.database.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const themes = await client.query<{ id:string }>(
+        `SELECT id FROM qke_theme_nodes WHERE id IN ($1,$2) AND status IN ('draft','under_review','published') FOR SHARE`,
+        [themeId,objectThemeId]
+      );
+      if (themes.rows.length !== 2) throw new NotFoundException('Both related themes must exist.');
+      if (themeId === objectThemeId) throw new BadRequestException('A theme cannot be related to itself.');
+      const claim = await client.query<{ id:string }>(
+        `INSERT INTO knowledge_claims(subject_type,subject_id,predicate,object_type,object_id,
+          claim_kind,methodology,review_status)
+         VALUES('qke_theme',$1,$2,'qke_theme',$3,'semantic_relation','editorial_review','draft') RETURNING id`,
+        [themeId,relationType,objectThemeId]
+      );
+      const claimId = claim.rows[0]!.id;
+      for (const source of body.sources) {
+        if (!source || typeof source !== 'object') throw new BadRequestException('Invalid source reference.');
+        const item = source as Record<string, unknown>;
+        const refId = typeof item.sourceReferenceId === 'string' ? item.sourceReferenceId : '';
+        const support = typeof item.supportType === 'string' ? item.supportType : 'supports';
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(refId) ||
+            !['supports','contradicts','contextualizes','quotes'].includes(support)) {
+          throw new BadRequestException('Invalid source reference.');
+        }
+        await client.query(
+          'INSERT INTO claim_sources(claim_id,source_reference_id,support_type,note) VALUES($1,$2,$3,$4)',
+          [claimId,refId,support,typeof item.note === 'string' ? item.note.trim().slice(0,2000) : null]
+        );
+      }
+      const relation = await client.query<{ id:string }>(
+        `INSERT INTO qke_theme_relations(subject_theme_id,relation_type,object_theme_id,claim_id)
+         VALUES($1,$2,$3,$4) RETURNING id`,
+        [themeId,relationType,objectThemeId,claimId]
+      );
+      await client.query('COMMIT');
+      return { relationId:relation.rows[0]!.id, claimId, status:'draft', createdBy:actor.id, evidenceNote };
+    } catch(error) {
+      await client.query('ROLLBACK').catch(()=>{});
+      throw error;
+    } finally { client.release(); }
+  }
+
+  async retireTheme(id: string, actor: AuthenticatedReviewer) {
+    const result = await this.database.query(
+      `UPDATE qke_theme_nodes SET status='retired',updated_by=$2,updated_at=now()
+       WHERE id=$1 AND status IN ('draft','under_review','published') RETURNING id,status`,
+      [id,actor.id]
+    );
+    if (!result.rows[0]) throw new NotFoundException('Theme not found or already retired.');
+    return { theme:result.rows[0] };
+  }
+
   async submit(id: string) {
     const labels = await this.database.query<{ id:string }>(
       `SELECT id FROM qke_theme_labels WHERE theme_id=$1 AND label_type='preferred' AND locale='ar' LIMIT 1`, [id]
