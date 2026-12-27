@@ -202,6 +202,32 @@ export class ThemesService {
     } finally { client.release(); }
   }
 
+  async submitAssignment(id: string, actor: AuthenticatedReviewer) {
+    const client = await this.database.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const result = await client.query<{ claim_id:string }>(
+        `SELECT claim_id FROM qke_theme_assignments WHERE id=$1 FOR UPDATE`, [id]
+      );
+      if (!result.rows[0]) throw new NotFoundException('Theme assignment not found.');
+      const claimId = result.rows[0].claim_id;
+      const updated = await client.query(
+        `UPDATE knowledge_claims SET review_status='under_review'
+         WHERE id=$1 AND review_status IN ('draft','rejected') RETURNING id`, [claimId]
+      );
+      if (!updated.rows[0]) throw new ConflictException('Only a draft or returned annotation can be submitted.');
+      await client.query(
+        `INSERT INTO qke_theme_assignment_events(assignment_id,event_type,actor_ref,note)
+         VALUES($1,'submitted',$2,'Submitted for independent review.')`, [id,actor.id]
+      );
+      await client.query('COMMIT');
+      return { assignmentId:id, reviewStatus:'under_review' };
+    } catch(error) {
+      await client.query('ROLLBACK').catch(()=>{});
+      throw error;
+    } finally { client.release(); }
+  }
+
   async listThemeVerses(themeId: string, limit = 50, offset = 0) {
     const safeLimit = Math.min(100, Math.max(1, Math.floor(limit)));
     const safeOffset = Math.max(0, Math.floor(offset));
