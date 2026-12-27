@@ -19,7 +19,7 @@ function parseStringArray(raw: unknown): string[] {
 }
 
 export async function loadUserWithRbac(
-  db: McpDb,
+  db: Pick<McpDb, 'query'>,
   userId: string
 ): Promise<{ id: string; email: string; displayName: string; roles: string[]; permissions: string[] } | null> {
   const result = await db.query<{
@@ -82,11 +82,11 @@ export async function authenticateMcpRequest(
               c.client_name, c.status AS client_status
        FROM qke_mcp_oauth_tokens t
        LEFT JOIN qke_mcp_oauth_clients c ON c.client_id = t.client_id
-       WHERE t.token_sha256 = $1 AND t.token_type = 'access' LIMIT 1`,
-      [tokenHash]
+       WHERE t.token_sha256 = $1 AND t.token_type = 'access' AND t.expires_at > $2 LIMIT 1`,
+      [tokenHash, nowIso]
     );
     const row = res.rows[0];
-    if (!row || row.revoked_at || String(row.expires_at) <= nowIso) return null;
+    if (!row || row.revoked_at) return null;
     if (row.client_status && String(row.client_status) !== 'active') return null;
 
     const grantedScopes = normalizeScopes(parseStringArray(row.scopes_json), []);
@@ -132,12 +132,11 @@ export async function authenticateMcpRequest(
     const res = await db.query<Record<string, unknown>>(
       `SELECT id, label, owner_user_id, token_kind, scopes_json, status, expires_at, revoked_at
        FROM qke_mcp_api_keys
-       WHERE key_sha256 = $1 LIMIT 1`,
-      [keyHash]
+       WHERE key_sha256 = $1 AND (expires_at IS NULL OR expires_at > $2) LIMIT 1`,
+      [keyHash, nowIso]
     );
     const row = res.rows[0];
     if (!row || String(row.status) !== 'active' || row.revoked_at) return null;
-    if (row.expires_at && String(row.expires_at) <= nowIso) return null;
 
     const user = await loadUserWithRbac(db, String(row.owner_user_id));
     if (!user) return null;
@@ -162,11 +161,11 @@ export async function authenticateMcpRequest(
   const sessRes = await db.query<Record<string, unknown>>(
     `SELECT id, user_id, expires_at, revoked_at
      FROM qke_auth_sessions
-     WHERE token_sha256 = $1 LIMIT 1`,
-    [sessionHash]
+     WHERE token_sha256 = $1 AND expires_at > $2 LIMIT 1`,
+    [sessionHash, nowIso]
   );
   const sess = sessRes.rows[0];
-  if (!sess || sess.revoked_at || String(sess.expires_at) <= nowIso) return null;
+  if (!sess || sess.revoked_at) return null;
 
   const user = await loadUserWithRbac(db, String(sess.user_id));
   if (!user) return null;

@@ -31,7 +31,8 @@
     "data:seed:qul": "node scripts/seed-qul.mjs",
     "data:merge:qul": "node scripts/merge-qul-to-midad.mjs",
     "data:seed:hafs": "node scripts/seed-hafs-smart.mjs",
-    "data:seed:all": "node scripts/seed-hafs-smart.mjs && node scripts/merge-qul-to-midad.mjs"
+    "data:seed:all": "node scripts/seed-hafs-smart.mjs && node scripts/merge-qul-to-midad.mjs",
+    "api:build": "npm run build --workspace=apps/api"
   },
   "devDependencies": {
     "eslint": "^9.39.0",

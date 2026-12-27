@@ -35,9 +35,11 @@ jobs:
         run: node scripts/run-migrations.mjs && npm run data:seed:qul
       - run: npm run mcp:build
       - run: npm run build --workspace=@qke/database
+      - run: npm run api:build
       - run: node --test tests/*.test.mjs
       - name: Verify QUL PostgreSQL query paths
         env:
+          DATABASE_DRIVER: postgres
           DATABASE_URL: postgresql://qke:qke@localhost:5432/qke
         run: node --test tests/qul-postgres.integration.test.mjs tests/pattern-hierarchy-postgres.integration.test.mjs
       - run: npm run typecheck
