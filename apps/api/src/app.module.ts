@@ -14,10 +14,13 @@ import { ReviewerDecisionGuard } from './auth/reviewer-decision.guard.js';
 import { LicenseReviewGuard } from './auth/license-review.guard.js';
 import { AdminDatabaseGuard } from './auth/admin-database.guard.js';
 import { AdminDatabaseController } from './database/admin-database.controller.js';
+import { ThemesController } from './themes/themes.controller.js';
+import { ThemesService } from './themes/themes.service.js';
+import { ThemesEditorGuard, ThemesReviewerGuard } from './themes/themes.guards.js';
 
 @Module({
   imports: [DatabaseModule],
-  controllers: [HealthController, SearchController, CollectionsController, MorphologyController, MorphologyReviewController, AuthController, MorphologyLicenseController, AdminDatabaseController],
-  providers: [SearchService, AuthService, ReviewerAuthGuard, ReviewerDecisionGuard, LicenseReviewGuard, AdminDatabaseGuard]
+  controllers: [HealthController, SearchController, CollectionsController, MorphologyController, MorphologyReviewController, AuthController, MorphologyLicenseController, AdminDatabaseController, ThemesController],
+  providers: [SearchService, AuthService, ReviewerAuthGuard, ReviewerDecisionGuard, LicenseReviewGuard, AdminDatabaseGuard, ThemesService, ThemesEditorGuard, ThemesReviewerGuard]
 })
 export class AppModule {}
