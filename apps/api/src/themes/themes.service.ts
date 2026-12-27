@@ -92,6 +92,7 @@ export class ThemesService {
     }
     if (body.parentId !== undefined) {
       const parentId = body.parentId === null || body.parentId === '' ? null : String(body.parentId);
+      if (parentId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(parentId)) throw new BadRequestException('parentId must be a UUID.');
       if (parentId === id) throw new BadRequestException('A theme cannot be its own parent.');
       add('parent_id', parentId);
     }
@@ -127,6 +128,10 @@ export class ThemesService {
   }
 
   async submit(id: string) {
+    const labels = await this.database.query<{ id:string }>(
+      `SELECT id FROM qke_theme_labels WHERE theme_id=$1 AND label_type='preferred' AND locale='ar' LIMIT 1`, [id]
+    );
+    if (!labels.rows[0]) throw new ConflictException('A preferred Arabic label is required before review.');
     const result = await this.database.query(
       `UPDATE qke_theme_nodes SET status='under_review',updated_at=now()
        WHERE id=$1 AND status='draft' RETURNING id,status`, [id]
@@ -136,6 +141,11 @@ export class ThemesService {
   }
 
   async approveTheme(id: string, actor: AuthenticatedReviewer) {
+    const parent = await this.database.query<{ parent_id:string | null; parent_status:string | null }>(
+      'SELECT n.parent_id,p.status AS parent_status FROM qke_theme_nodes n LEFT JOIN qke_theme_nodes p ON p.id=n.parent_id WHERE n.id=$1', [id]
+    );
+    if (!parent.rows[0]) throw new NotFoundException('Theme not found.');
+    if (parent.rows[0].parent_id && parent.rows[0].parent_status !== 'published') throw new ConflictException('Parent theme must be published first.');
     const result = await this.database.query(
       `UPDATE qke_theme_nodes SET status='published',updated_by=$2,updated_at=now()
        WHERE id=$1 AND status='under_review' RETURNING id,status`, [id,actor.id]
