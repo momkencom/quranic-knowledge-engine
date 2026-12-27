@@ -1,0 +1,255 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException, Inject } from '@nestjs/common';
+import { PostgresDatabase } from '@qke/database';
+import { DATABASE } from '../database/database.token.js';
+import type { AuthenticatedReviewer } from '../auth/auth.service.js';
+import { validateCreateThemeInput, validateThemeAssignmentInput } from './themes.validation.js';
+
+@Injectable()
+export class ThemesService {
+  constructor(@Inject(DATABASE) private readonly database: PostgresDatabase) {}
+
+  async tree() {
+    const result = await this.database.query<Record<string, unknown>>(
+      `WITH RECURSIVE published_tree AS (
+         SELECT n.id,n.parent_id,n.slug,n.node_kind,n.definition,n.scope_note,n.sort_order,n.status,0 AS depth
+         FROM qke_theme_nodes n WHERE n.parent_id IS NULL AND n.status='published'
+         UNION ALL
+         SELECT child.id,child.parent_id,child.slug,child.node_kind,child.definition,child.scope_note,
+                child.sort_order,child.status,parent.depth+1
+         FROM qke_theme_nodes child JOIN published_tree parent ON child.parent_id=parent.id
+         WHERE child.status='published'
+       )
+       SELECT t.*,
+         COALESCE((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'label',l.label,'labelType',l.label_type)
+           ORDER BY l.locale,l.label_type) FROM qke_theme_labels l WHERE l.theme_id=t.id),'[]'::jsonb) AS labels
+       FROM published_tree t ORDER BY t.depth,t.sort_order,t.slug`
+    );
+    return { themes: result.rows };
+  }
+
+  async get(id: string) {
+    const result = await this.database.query<Record<string, unknown>>(
+      `SELECT n.*,
+        COALESCE((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'label',l.label,'labelType',l.label_type)
+          ORDER BY l.locale,l.label_type) FROM qke_theme_labels l WHERE l.theme_id=n.id),'[]'::jsonb) AS labels
+       FROM qke_theme_nodes n WHERE n.id=$1 AND n.status='published' LIMIT 1`, [id]
+    );
+    if (!result.rows[0]) throw new NotFoundException('Published theme not found.');
+    return { theme: result.rows[0] };
+  }
+
+  async create(input: unknown, actor: AuthenticatedReviewer) {
+    let value;
+    try { value = validateCreateThemeInput(input); } catch (error) {
+      throw new BadRequestException(error instanceof Error ? error.message : 'Invalid theme input.');
+    }
+    const client = await this.database.pool.connect();
+    try {
+      await client.query('BEGIN');
+      if (value.parentId) {
+        const parent = await client.query<{ id: string }>(
+          `SELECT id FROM qke_theme_nodes WHERE id=$1 AND status IN ('draft','under_review','published') FOR UPDATE`,
+          [value.parentId]
+        );
+        if (!parent.rows[0]) throw new NotFoundException('Parent theme not found.');
+      }
+      const inserted = await client.query<{ id: string }>(
+        `INSERT INTO qke_theme_nodes(parent_id,slug,node_kind,definition,scope_note,sort_order,created_by,updated_by)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$7) RETURNING id`,
+        [value.parentId,value.slug,value.nodeKind,value.definition,value.scopeNote,value.sortOrder,actor.id]
+      );
+      const id = inserted.rows[0]!.id;
+      for (const label of value.labels) {
+        await client.query(
+          `INSERT INTO qke_theme_labels(theme_id,locale,label,normalized_label,label_type)
+           VALUES($1,$2,$3,$4,$5)`,
+          [id,label.locale,label.label,label.normalizedLabel,label.labelType]
+        );
+      }
+      await client.query('COMMIT');
+      return { id, status: 'draft' };
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      if ((error as { code?: string }).code === '23505') throw new ConflictException('Theme slug or preferred label already exists.');
+      throw error;
+    } finally { client.release(); }
+  }
+
+  async updateDraft(id: string, input: unknown, actor: AuthenticatedReviewer) {
+    const body = input as Record<string, unknown>;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new BadRequestException('Request body must be an object.');
+    const fields: string[] = [];
+    const values: unknown[] = [];
+    const add = (column: string, value: unknown) => { values.push(value); fields.push(`${column}=$${values.length}`); };
+    if (body.definition !== undefined) add('definition', body.definition === null ? null : String(body.definition).trim());
+    if (body.scopeNote !== undefined) add('scope_note', body.scopeNote === null ? null : String(body.scopeNote).trim());
+    if (body.sortOrder !== undefined) {
+      const n = Number(body.sortOrder);
+      if (!Number.isInteger(n) || n < 0 || n > 1000000) throw new BadRequestException('sortOrder is invalid.');
+      add('sort_order', n);
+    }
+    if (body.parentId !== undefined) {
+      const parentId = body.parentId === null || body.parentId === '' ? null : String(body.parentId);
+      if (parentId === id) throw new BadRequestException('A theme cannot be its own parent.');
+      add('parent_id', parentId);
+    }
+    if (!fields.length) throw new BadRequestException('No editable fields supplied.');
+    values.push(actor.id,id);
+    const result = await this.database.query(
+      `UPDATE qke_theme_nodes SET ${fields.join(',')},updated_by=$${values.length-1},updated_at=now()
+       WHERE id=$${values.length} AND status='draft' RETURNING id,status`, values
+    );
+    if (!result.rows[0]) throw new NotFoundException('Draft theme not found or not editable.');
+    return { theme: result.rows[0] };
+  }
+
+  async addLabel(themeId: string, input: unknown) {
+    const body = input as Record<string, unknown>;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new BadRequestException('Request body must be an object.');
+    const locale = typeof body.locale === 'string' ? body.locale.trim().toLowerCase() : '';
+    const label = typeof body.label === 'string' ? body.label.trim() : '';
+    const labelType = typeof body.labelType === 'string' ? body.labelType : 'alternate';
+    if (!/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(locale) || !label || label.length > 240 ||
+        !['preferred','alternate','transliteration','keyword'].includes(labelType)) {
+      throw new BadRequestException('Invalid localized label.');
+    }
+    const normalized = label.normalize('NFKC').replace(/\s+/g,' ').trim();
+    const result = await this.database.query(
+      `INSERT INTO qke_theme_labels(theme_id,locale,label,normalized_label,label_type)
+       SELECT id,$2,$3,$4,$5 FROM qke_theme_nodes WHERE id=$1 AND status='draft'
+       RETURNING id,theme_id,locale,label,label_type`,
+      [themeId,locale,label,normalized,labelType]
+    );
+    if (!result.rows[0]) throw new NotFoundException('Draft theme not found.');
+    return { label: result.rows[0] };
+  }
+
+  async submit(id: string) {
+    const result = await this.database.query(
+      `UPDATE qke_theme_nodes SET status='under_review',updated_at=now()
+       WHERE id=$1 AND status='draft' RETURNING id,status`, [id]
+    );
+    if (!result.rows[0]) throw new ConflictException('Only a draft theme can be submitted.');
+    return { theme: result.rows[0] };
+  }
+
+  async approveTheme(id: string, actor: AuthenticatedReviewer) {
+    const result = await this.database.query(
+      `UPDATE qke_theme_nodes SET status='published',updated_by=$2,updated_at=now()
+       WHERE id=$1 AND status='under_review' RETURNING id,status`, [id,actor.id]
+    );
+    if (!result.rows[0]) throw new ConflictException('Only a theme under review can be approved.');
+    return { theme: result.rows[0] };
+  }
+
+  async createAssignment(input: unknown, actor: AuthenticatedReviewer) {
+    let value;
+    try { value = validateThemeAssignmentInput(input); } catch (error) {
+      throw new BadRequestException(error instanceof Error ? error.message : 'Invalid annotation input.');
+    }
+    const client = await this.database.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const verse = await client.query<{ id: string }>(
+        'SELECT id FROM quran_verses WHERE surah_number=$1 AND ayah_number=$2',
+        [value.surahNumber,value.ayahNumber]
+      );
+      if (!verse.rows[0]) throw new NotFoundException('Canonical Quran verse not found.');
+      const theme = await client.query<{ id: string }>(
+        `SELECT id FROM qke_theme_nodes WHERE id=$1 AND status IN ('draft','under_review','published') FOR SHARE`,
+        [value.themeId]
+      );
+      if (!theme.rows[0]) throw new NotFoundException('Theme not found.');
+      if (value.spanStartWord !== null) {
+        const wordCount = await client.query<{ count: string }>(
+          'SELECT count(*)::text AS count FROM quran_word_occurrences WHERE verse_id=$1',
+          [verse.rows[0].id]
+        );
+        const count = Number(wordCount.rows[0]?.count ?? 0);
+        if (!count || value.spanEndWord! > count) throw new BadRequestException('Word span exceeds the canonical word-occurrence range for this verse.');
+      }
+      const claim = await client.query<{ id: string }>(
+        `INSERT INTO knowledge_claims(subject_type,subject_id,predicate,object_type,object_id,
+           claim_kind,methodology,confidence,review_status)
+         VALUES('quran_verse',$1,'has_theme','qke_theme',$2,'thematic_annotation',$3,$4,'draft')
+         RETURNING id`,
+        [verse.rows[0].id,value.themeId,value.annotationMethod,value.confidence]
+      );
+      const claimId = claim.rows[0]!.id;
+      for (const source of value.sources) {
+        await client.query(
+          'INSERT INTO claim_sources(claim_id,source_reference_id,support_type,note) VALUES($1,$2,$3,$4)',
+          [claimId,source.sourceReferenceId,source.supportType,source.note]
+        );
+      }
+      const assignment = await client.query<{ id: string }>(
+        `INSERT INTO qke_theme_assignments(theme_id,verse_id,span_start_word,span_end_word,
+           assertion_kind,evidence_note,annotation_method,confidence,claim_id,created_by)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+        [value.themeId,verse.rows[0].id,value.spanStartWord,value.spanEndWord,value.assertionKind,
+          value.evidenceNote,value.annotationMethod,value.confidence,claimId,actor.id]
+      );
+      await client.query(
+        `INSERT INTO qke_theme_assignment_events(assignment_id,event_type,actor_ref,note)
+         VALUES($1,'created',$2,$3)`,
+        [assignment.rows[0]!.id,actor.id,'Created as draft annotation.']
+      );
+      await client.query('COMMIT');
+      return { assignmentId: assignment.rows[0]!.id, claimId, reviewStatus: 'draft' };
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally { client.release(); }
+  }
+
+  async listThemeVerses(themeId: string, limit = 50, offset = 0) {
+    const safeLimit = Math.min(100, Math.max(1, Math.floor(limit)));
+    const safeOffset = Math.max(0, Math.floor(offset));
+    const result = await this.database.query<Record<string, unknown>>(
+      `SELECT v.surah_number,v.ayah_number,a.span_start_word,a.span_end_word,a.assertion_kind,
+              a.evidence_note,a.confidence,c.id AS claim_id
+       FROM qke_theme_assignments a JOIN quran_verses v ON v.id=a.verse_id
+       JOIN knowledge_claims c ON c.id=a.claim_id
+       JOIN qke_theme_nodes t ON t.id=a.theme_id
+       WHERE a.theme_id=$1 AND c.review_status='approved' AND t.status='published'
+       ORDER BY v.surah_number,v.ayah_number,a.span_start_word NULLS FIRST
+       LIMIT $2 OFFSET $3`, [themeId,safeLimit,safeOffset]
+    );
+    return { assignments: result.rows, limit: safeLimit, offset: safeOffset };
+  }
+
+  async approveAssignment(id: string, actor: AuthenticatedReviewer) {
+    const client = await this.database.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const assignment = await client.query<{ id:string; claim_id:string; created_by:string; theme_id:string; status:string }>(
+        `SELECT a.id,a.claim_id,a.created_by,a.theme_id,c.review_status AS status
+         FROM qke_theme_assignments a JOIN knowledge_claims c ON c.id=a.claim_id
+         WHERE a.id=$1 FOR UPDATE`, [id]
+      );
+      const row = assignment.rows[0];
+      if (!row) throw new NotFoundException('Theme assignment not found.');
+      if (row.created_by === actor.id) throw new ConflictException('Independent review is required; the author cannot approve their own annotation.');
+      const theme = await client.query<{ status:string }>('SELECT status FROM qke_theme_nodes WHERE id=$1',[row.theme_id]);
+      if (theme.rows[0]?.status !== 'published') throw new ConflictException('The assigned theme must be published before annotation approval.');
+      const sources = await client.query<{ count:string }>('SELECT count(*)::text AS count FROM claim_sources WHERE claim_id=$1 AND support_type IN (\'supports\',\'quotes\')',[row.claim_id]);
+      if (Number(sources.rows[0]?.count ?? 0) < 1) throw new ConflictException('At least one supporting source citation is required before approval.');
+      if (row.status !== 'under_review') throw new ConflictException('Only annotations under review can be approved.');
+      await client.query(`UPDATE knowledge_claims SET review_status='approved' WHERE id=$1`,[row.claim_id]);
+      await client.query(
+        `INSERT INTO claim_reviews(claim_id,reviewer_label,decision,rationale) VALUES($1,$2,'approve','Approved through Quranic Themes review workflow.')`,
+        [row.claim_id,actor.displayName]
+      );
+      await client.query(
+        `INSERT INTO qke_theme_assignment_events(assignment_id,event_type,actor_ref,note)
+         VALUES($1,'approved',$2,'Independent reviewer approved the evidence-backed annotation.')`,
+        [id,actor.id]
+      );
+      await client.query('COMMIT');
+      return { assignmentId:id, reviewStatus:'approved' };
+    } catch(error) {
+      await client.query('ROLLBACK').catch(()=>{});
+      throw error;
+    } finally { client.release(); }
+  }
+}
