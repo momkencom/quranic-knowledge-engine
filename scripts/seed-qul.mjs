@@ -249,8 +249,15 @@ async function seed() {
         );
         if (allowed) {
           await insertRows(client, dataset.records);
-          const actual = await client.query('SELECT count(*)::int AS n FROM qke_qul_records WHERE dataset_key=$1', [dataset.key]);
-          if (actual.rows[0].n !== dataset.records.length) throw new Error('Record count mismatch for ' + dataset.key);
+          const expectedKeys = dataset.records.map((record) => record.record_key);
+          const actual = await client.query(
+            'SELECT count(*)::int AS n FROM qke_qul_records WHERE dataset_key=$1 AND record_key = ANY($2::text[])',
+            [dataset.key, expectedKeys]
+          );
+          if (actual.rows[0].n !== expectedKeys.length) {
+            throw new Error('Record key coverage mismatch for ' + dataset.key + ': expected ' +
+              expectedKeys.length + ', found ' + actual.rows[0].n);
+          }
           report.imported.push({ dataset: dataset.key, records: dataset.records.length });
           report.totalRecords += dataset.records.length;
         } else {
