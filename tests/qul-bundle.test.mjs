@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { unzipEntries, licenseFor, normalizeRecords as makeRecords, coordinates, sqliteTables } from '../scripts/seed-qul.mjs';
+import { unzipEntries, licenseFor, normalizeRecords as makeRecords, coordinates, sqliteTables, flattenJsonEntries } from '../scripts/seed-qul.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BUNDLE = path.join(ROOT, 'resources', 'qul-bundle.zip');
@@ -13,6 +13,18 @@ test('outer bundle and all nested archives are readable', () => {
   const outer = unzipEntries(fs.readFileSync(BUNDLE));
   assert.equal(outer.size, 40);
   assert.equal([...outer.keys()].filter((n) => /\.(json|db|sqlite)\.(zip|bz2)$/i.test(n)).length, 39);
+});
+
+test('multi-file Mutashabihat archive preserves legacy keys and imports both JSON files', () => {
+  const outer = unzipEntries(fs.readFileSync(BUNDLE));
+  const archivePath = 'mutashabihat/mutashabihat-ul-quran/Mutashabihat ul Quran.json.bz2';
+  const inner = [...unzipEntries(outer.get(archivePath)).entries()].filter(([name]) => name.endsWith('.json'));
+  const entries = flattenJsonEntries(inner);
+  assert.equal(inner.length, 2);
+  assert.equal(entries.length, 3046);
+  assert.ok(entries.some(([key]) => /^\\d{1,3}:\\d{1,3}$/.test(key)), 'legacy phrase_verses keys stay unprefixed');
+  assert.ok(entries.some(([key]) => key.startsWith('phrases:')), 'second JSON file receives a filename prefix');
+  assert.ok(!entries.some(([key]) => key.startsWith('phrase_verses:')), 'legacy rows are not duplicated under new keys');
 });
 
 test('six script editions have complete verse and word counts', () => {
