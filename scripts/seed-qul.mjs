@@ -125,6 +125,23 @@ function flatten(value) {
     : Array.isArray(value) ? value.map((row, index) => [String(index + 1), row]) : [['1', value]];
 }
 
+// Keep the legacy unprefixed keys for phrase_verses.json. Older immutable
+// imports already use those keys; prefixing that file again would duplicate
+// every row and make the dataset count check fail. Additional JSON files get
+// a filename prefix so their keys remain unique.
+export function flattenJsonEntries(jsonFiles) {
+  const multiple = jsonFiles.length > 1;
+  return jsonFiles.flatMap(([innerName, bytes]) => {
+    const parsed = flatten(JSON.parse(bytes.toString('utf8')));
+    const prefix = path.basename(innerName, '.json');
+    if (!multiple || path.basename(innerName) === 'phrase_verses.json') return parsed;
+    return parsed.map(([key, value]) => [
+      `${prefix}:${key}`,
+      { _file: prefix, ...(value && typeof value === 'object' && !Array.isArray(value) ? value : { value }) }
+    ]);
+  });
+}
+
 async function insertRows(client, rows) {
   for (let offset = 0; offset < rows.length; offset += 300) {
     const batch = rows.slice(offset, offset + 300);
@@ -171,16 +188,7 @@ async function seed() {
       const jsonFiles = innerEntries.filter(([name]) => name.endsWith('.json'));
       let entries = [];
       if (jsonFiles.length > 0) {
-        const multiple = jsonFiles.length > 1;
-        for (const [innerName, bytes] of jsonFiles) {
-          const parsed = flatten(JSON.parse(bytes.toString('utf8')));
-          if (multiple) {
-            const prefix = path.basename(innerName, '.json');
-            entries.push(...parsed.map(([k, v]) => [`${prefix}:${k}`, { _file: prefix, ...(v && typeof v === 'object' && !Array.isArray(v) ? v : { value: v }) }]));
-          } else {
-            entries.push(...parsed);
-          }
-        }
+        entries = flattenJsonEntries(jsonFiles);
       } else {
         const [innerName, bytes] = innerEntries[0];
         if (innerName.endsWith('.db') || innerName.endsWith('.sqlite')) {
