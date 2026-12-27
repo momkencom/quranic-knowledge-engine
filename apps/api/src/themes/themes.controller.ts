@@ -88,6 +88,16 @@ export class ThemesController {
     return this.themes.submitAssignment(id, request.reviewer);
   }
 
+  @Post('admin/theme-assignments/:id/reject')
+  @UseGuards(ThemesReviewerGuard)
+  rejectAssignment(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() body: unknown,
+    @Req() request: ThemesAuthenticatedRequest
+  ) {
+    return this.themes.rejectAssignment(id, request.reviewer, body);
+  }
+
   @Post('admin/theme-assignments/:id/approve')
   @UseGuards(ThemesReviewerGuard)
   approveAssignment(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: ThemesAuthenticatedRequest) {
