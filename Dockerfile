@@ -14,6 +14,7 @@ COPY resources ./resources
 
 RUN npm install --workspaces --include-workspace-root --no-audit --no-fund
 RUN npm run mcp:build
+RUN npm run api:build
 RUN npm run build
 
 # Ensure Next.js standalone bundle includes static and public assets cleanly regardless of monorepo nesting
@@ -40,6 +41,8 @@ RUN apk add --no-cache wget ca-certificates
 COPY --from=builder /app/package.json ./package.json
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/apps/web/.next/standalone ./apps/web/.next/standalone
+COPY --from=builder /app/apps/api/package.json ./apps/api/package.json
+COPY --from=builder /app/apps/api/dist ./apps/api/dist
 COPY --from=builder /app/apps/mcp/package.json ./apps/mcp/package.json
 COPY --from=builder /app/apps/mcp/dist ./apps/mcp/dist
 COPY --from=builder /app/database ./database

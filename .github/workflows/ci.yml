@@ -34,6 +34,7 @@ jobs:
           DATABASE_URL: postgresql://qke:qke@localhost:5432/qke
         run: node scripts/run-migrations.mjs && npm run data:seed:qul
       - run: npm run mcp:build
+      - run: npm run api:build
       - run: npm run build --workspace=@qke/database
       - run: node --test tests/*.test.mjs
       - name: Verify QUL PostgreSQL query paths
