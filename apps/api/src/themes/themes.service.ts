@@ -243,8 +243,8 @@ export class ThemesService {
   }
 
   async listThemeVerses(themeId: string, limit = 50, offset = 0) {
-    const safeLimit = Math.min(100, Math.max(1, Math.floor(limit)));
-    const safeOffset = Math.max(0, Math.floor(offset));
+    const safeLimit = Number.isFinite(limit) ? Math.min(100, Math.max(1, Math.floor(limit))) : 50;
+    const safeOffset = Number.isFinite(offset) ? Math.max(0, Math.floor(offset)) : 0;
     const result = await this.database.query<Record<string, unknown>>(
       `SELECT v.surah_number,v.ayah_number,a.span_start_word,a.span_end_word,a.assertion_kind,
               a.evidence_note,a.confidence,c.id AS claim_id
