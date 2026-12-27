@@ -48,6 +48,22 @@ export class ThemesController {
     return this.themes.addLabel(id, body);
   }
 
+  @Post('admin/themes/:id/relations')
+  @UseGuards(ThemesEditorGuard)
+  addRelation(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() body: unknown,
+    @Req() request: ThemesAuthenticatedRequest
+  ) {
+    return this.themes.addRelation(id, body, request.reviewer);
+  }
+
+  @Post('admin/themes/:id/retire')
+  @UseGuards(ThemesReviewerGuard)
+  retireTheme(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: ThemesAuthenticatedRequest) {
+    return this.themes.retireTheme(id, request.reviewer);
+  }
+
   @Post('admin/themes/:id/submit')
   @UseGuards(ThemesEditorGuard)
   submitTheme(@Param('id', new ParseUUIDPipe()) id: string) {
