@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS qke_theme_relations (
       'part_of','manifestation_of','cause_of','result_of'
     )),
   object_theme_id uuid NOT NULL REFERENCES qke_theme_nodes(id) ON DELETE RESTRICT,
+  evidence_note text NOT NULL,
   claim_id uuid NOT NULL REFERENCES knowledge_claims(id) ON DELETE RESTRICT,
   created_at timestamptz NOT NULL DEFAULT now(),
   CHECK (subject_theme_id <> object_theme_id),
