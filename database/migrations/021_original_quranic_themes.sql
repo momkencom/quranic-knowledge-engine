@@ -176,7 +176,7 @@ WHERE
     'morphology_reviewer', 'senior_morphology_reviewer', 'qke_administrator'
   ))
   OR (p.permission_key = 'qke.themes.manage' AND r.role_key IN (
-    'senior_morphology_reviewer', 'qke_administrator'
+    'morphology_reviewer', 'senior_morphology_reviewer', 'qke_administrator'
   ))
   OR (p.permission_key = 'qke.themes.review' AND r.role_key IN (
     'senior_morphology_reviewer', 'qke_administrator'
