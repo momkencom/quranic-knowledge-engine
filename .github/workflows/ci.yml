@@ -36,6 +36,7 @@ jobs:
       - run: npm run mcp:build
       - run: npm run build --workspace=@qke/database
       - run: npm run api:build
+      - run: npm run test:themes --workspace=@qke/api
       - run: node --test tests/*.test.mjs
       - name: Verify QUL PostgreSQL query paths
         env:
