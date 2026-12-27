@@ -172,9 +172,9 @@ export class ThemesService {
         );
       }
       const relation = await client.query<{ id:string }>(
-        `INSERT INTO qke_theme_relations(subject_theme_id,relation_type,object_theme_id,claim_id)
-         VALUES($1,$2,$3,$4) RETURNING id`,
-        [themeId,relationType,objectThemeId,claimId]
+        `INSERT INTO qke_theme_relations(subject_theme_id,relation_type,object_theme_id,evidence_note,claim_id)
+         VALUES($1,$2,$3,$4,$5) RETURNING id`,
+        [themeId,relationType,objectThemeId,evidenceNote,claimId]
       );
       await client.query('COMMIT');
       return { relationId:relation.rows[0]!.id, claimId, status:'draft', createdBy:actor.id, evidenceNote };
