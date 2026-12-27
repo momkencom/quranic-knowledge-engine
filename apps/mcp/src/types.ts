@@ -27,6 +27,9 @@ export const ALL_MCP_SCOPES = [
   'collections:read',
   'collections:write',
   'collections:admin',
+  'themes:read',
+  'themes:write',
+  'themes:review',
   'morphology:read',
   'morphology:decide',
   'license:review',
@@ -64,6 +67,9 @@ export const SCOPE_INFO: Record<McpScope, { labelEn: string; labelAr: string; pe
     permission: 'qke.morphology.review.decide',
     admin: true
   },
+  'themes:read': { labelEn: 'Read published Quranic themes and annotations', labelAr: 'قراءة موضوعات القرآن وإسناداتها المنشورة', permission: 'qke.themes.read' },
+  'themes:write': { labelEn: 'Create and edit Quranic theme drafts and annotations', labelAr: 'إنشاء وتعديل مسودات الموضوعات والإسنادات', permission: 'qke.themes.manage' },
+  'themes:review': { labelEn: 'Approve or reject Quranic themes and annotations', labelAr: 'اعتماد أو رفض الموضوعات والإسنادات', permission: 'qke.themes.review', admin: true },
   'morphology:read': {
     labelEn: 'Read morphology review queue and history',
     labelAr: 'قراءة قائمة مراجعة الصرف وسجلها',
@@ -174,6 +180,7 @@ export type ToolDomain =
   | 'quran'
   | 'search'
   | 'collections'
+  | 'themes'
   | 'morphology'
   | 'bookmarks'
   | 'imports'
