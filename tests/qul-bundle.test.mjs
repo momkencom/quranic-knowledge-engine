@@ -22,7 +22,7 @@ test('multi-file Mutashabihat archive preserves legacy keys and imports both JSO
   const entries = flattenJsonEntries(inner);
   assert.equal(inner.length, 2);
   assert.equal(entries.length, 3046);
-  assert.ok(entries.some(([key]) => /^\\d{1,3}:\\d{1,3}$/.test(key)), 'legacy phrase_verses keys stay unprefixed');
+  assert.ok(entries.some(([key]) => /^\d{1,3}:\d{1,3}$/.test(key)), 'legacy phrase_verses keys stay unprefixed');
   assert.ok(entries.some(([key]) => key.startsWith('phrases:')), 'second JSON file receives a filename prefix');
   assert.ok(!entries.some(([key]) => key.startsWith('phrase_verses:')), 'legacy rows are not duplicated under new keys');
 });
