@@ -81,6 +81,8 @@ export class ThemesService {
     const fields: string[] = [];
     const values: unknown[] = [];
     const add = (column: string, value: unknown) => { values.push(value); fields.push(`${column}=$${values.length}`); };
+    if (body.slug !== undefined) { const slug=String(body.slug).trim().toLowerCase(); if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length>120) throw new BadRequestException('slug is invalid.'); add('slug',slug); }
+    if (body.nodeKind !== undefined) { const kind=String(body.nodeKind); if (!['domain','category','theme','concept','other'].includes(kind)) throw new BadRequestException('nodeKind is invalid.'); add('node_kind',kind); }
     if (body.definition !== undefined) add('definition', body.definition === null ? null : String(body.definition).trim());
     if (body.scopeNote !== undefined) add('scope_note', body.scopeNote === null ? null : String(body.scopeNote).trim());
     if (body.sortOrder !== undefined) {
