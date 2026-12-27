@@ -1,0 +1,80 @@
+import {
+  Body, Controller, Get, Inject, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards
+} from '@nestjs/common';
+import type { AuthenticatedReviewer } from '../auth/auth.service.js';
+import { ThemesEditorGuard, ThemesReviewerGuard } from './themes.guards.js';
+import { ThemesService } from './themes.service.js';
+
+interface ThemesAuthenticatedRequest { reviewer: AuthenticatedReviewer }
+
+@Controller('v1')
+export class ThemesController {
+  constructor(private readonly themes: ThemesService) {}
+
+  @Get('themes/tree')
+  tree() { return this.themes.tree(); }
+
+  @Get('themes/:id')
+  get(@Param('id', new ParseUUIDPipe()) id: string) { return this.themes.get(id); }
+
+  @Get('themes/:id/verses')
+  verses(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string
+  ) {
+    return this.themes.listThemeVerses(id, Number(limit ?? 50), Number(offset ?? 0));
+  }
+
+  @Post('admin/themes')
+  @UseGuards(ThemesEditorGuard)
+  create(@Body() body: unknown, @Req() request: ThemesAuthenticatedRequest) {
+    return this.themes.create(body, request.reviewer);
+  }
+
+  @Patch('admin/themes/:id')
+  @UseGuards(ThemesEditorGuard)
+  update(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() body: unknown,
+    @Req() request: ThemesAuthenticatedRequest
+  ) {
+    return this.themes.updateDraft(id, body, request.reviewer);
+  }
+
+  @Post('admin/themes/:id/labels')
+  @UseGuards(ThemesEditorGuard)
+  addLabel(@Param('id', new ParseUUIDPipe()) id: string, @Body() body: unknown) {
+    return this.themes.addLabel(id, body);
+  }
+
+  @Post('admin/themes/:id/submit')
+  @UseGuards(ThemesEditorGuard)
+  submitTheme(@Param('id', new ParseUUIDPipe()) id: string) {
+    return this.themes.submit(id);
+  }
+
+  @Post('admin/themes/:id/approve')
+  @UseGuards(ThemesReviewerGuard)
+  approveTheme(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: ThemesAuthenticatedRequest) {
+    return this.themes.approveTheme(id, request.reviewer);
+  }
+
+  @Post('admin/theme-assignments')
+  @UseGuards(ThemesEditorGuard)
+  createAssignment(@Body() body: unknown, @Req() request: ThemesAuthenticatedRequest) {
+    return this.themes.createAssignment(body, request.reviewer);
+  }
+
+  @Post('admin/theme-assignments/:id/submit')
+  @UseGuards(ThemesEditorGuard)
+  submitAssignment(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: ThemesAuthenticatedRequest) {
+    return this.themes.submitAssignment(id, request.reviewer);
+  }
+
+  @Post('admin/theme-assignments/:id/approve')
+  @UseGuards(ThemesReviewerGuard)
+  approveAssignment(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: ThemesAuthenticatedRequest) {
+    return this.themes.approveAssignment(id, request.reviewer);
+  }
+}
