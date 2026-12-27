@@ -161,6 +161,28 @@ CREATE TRIGGER trg_qke_theme_assignment_events_immutable
 BEFORE UPDATE OR DELETE ON qke_theme_assignment_events
 FOR EACH ROW EXECUTE FUNCTION qke_theme_assignment_events_immutable();
 
+INSERT INTO qke_permissions(permission_key, description) VALUES
+  ('qke.themes.read', 'Read published Quranic theme taxonomy and annotations'),
+  ('qke.themes.manage', 'Create and edit draft Quranic themes and annotations'),
+  ('qke.themes.review', 'Approve or reject Quranic themes and annotations')
+ON CONFLICT (permission_key) DO NOTHING;
+
+INSERT INTO qke_role_permissions(role_id, permission_id)
+SELECT r.id, p.id
+FROM qke_roles r
+CROSS JOIN qke_permissions p
+WHERE
+  (p.permission_key = 'qke.themes.read' AND r.role_key IN (
+    'morphology_reviewer', 'senior_morphology_reviewer', 'qke_administrator'
+  ))
+  OR (p.permission_key = 'qke.themes.manage' AND r.role_key IN (
+    'senior_morphology_reviewer', 'qke_administrator'
+  ))
+  OR (p.permission_key = 'qke.themes.review' AND r.role_key IN (
+    'senior_morphology_reviewer', 'qke_administrator'
+  ))
+ON CONFLICT DO NOTHING;
+
 INSERT INTO qke_schema_migrations(version)
 VALUES ('021_original_quranic_themes')
 ON CONFLICT DO NOTHING;
