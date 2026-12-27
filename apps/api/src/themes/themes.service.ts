@@ -174,7 +174,9 @@ export class ThemesService {
       if (!theme.rows[0]) throw new NotFoundException('Theme not found.');
       if (value.spanStartWord !== null) {
         const wordCount = await client.query<{ count: string }>(
-          'SELECT count(*)::text AS count FROM quran_word_occurrences WHERE verse_id=$1',
+          `SELECT max(w.position)::text AS count FROM quran_word_occurrences w
+           JOIN quran_text_editions e ON e.id=w.edition_id
+           WHERE w.verse_id=$1 AND e.is_primary_display=true`,
           [verse.rows[0].id]
         );
         const count = Number(wordCount.rows[0]?.count ?? 0);
