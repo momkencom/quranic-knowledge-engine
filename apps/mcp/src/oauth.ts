@@ -499,7 +499,7 @@ export async function createAuthorizationCode(
 }
 
 async function mintTokenPair(
-  db: McpDb,
+  db: Pick<McpDb, 'query'>,
   params: {
     familyId: string;
     clientId: string;
@@ -593,63 +593,61 @@ export async function exchangeAuthorizationCode(
   }
 ) {
   const client = await getOAuthClient(db, params.clientId);
-  if (!client || client.status !== 'active') {
-    throw Object.assign(new Error('invalid_client'), { status: 401 });
-  }
+  if (!client || client.status !== 'active') throw Object.assign(new Error('invalid_client'), { status: 401 });
   if (client.client_type === 'confidential') {
-    if (!params.clientSecret || !client.client_secret_sha256) {
-      throw Object.assign(new Error('invalid_client'), { status: 401 });
-    }
-    if (!timingSafeEqualStr(hashSecret(params.clientSecret), client.client_secret_sha256)) {
+    if (!params.clientSecret || !client.client_secret_sha256 ||
+        !timingSafeEqualStr(hashSecret(params.clientSecret), client.client_secret_sha256)) {
       throw Object.assign(new Error('invalid_client'), { status: 401 });
     }
   }
 
   const codeHash = hashSecret(params.code);
-  const codeRes = await db.query<Record<string, unknown>>(
-    'SELECT * FROM qke_mcp_oauth_codes WHERE code_sha256 = $1 LIMIT 1',
-    [codeHash]
-  );
-  const row = codeRes.rows[0];
-  if (!row) throw Object.assign(new Error('invalid_grant'), { status: 400 });
-
-  const nowIso = new Date().toISOString();
-  if (row.consumed_at) {
-    // Authorization code replay: revoke tokens for this client/user conservatively
-    await db.query(
-      'UPDATE qke_mcp_oauth_tokens SET revoked_at = $1 WHERE client_id = $2 AND user_id = $3 AND revoked_at IS NULL',
-      [nowIso, String(row.client_id), String(row.user_id)]
+  const outcome = await db.withTransaction(async (tx) => {
+    const lock = db.driver === 'postgres' ? ' FOR UPDATE' : '';
+    const codeRes = await tx.query<Record<string, unknown>>(
+      `SELECT * FROM qke_mcp_oauth_codes WHERE code_sha256 = $1${lock}`,
+      [codeHash]
     );
-    throw Object.assign(new Error('invalid_grant'), { status: 400 });
-  }
-  if (String(row.expires_at) <= nowIso) {
-    throw Object.assign(new Error('invalid_grant'), { status: 400 });
-  }
-  if (String(row.client_id) !== params.clientId || String(row.redirect_uri) !== params.redirectUri) {
-    throw Object.assign(new Error('invalid_grant'), { status: 400 });
-  }
-  if (!verifyPkceS256(params.codeVerifier, String(row.code_challenge))) {
-    throw Object.assign(new Error('invalid_grant'), { status: 400 });
-  }
+    const row = codeRes.rows[0];
+    if (!row) return { error: true as const };
+    const nowIso = new Date().toISOString();
+    if (row.consumed_at) {
+      await tx.query(
+        'UPDATE qke_mcp_oauth_tokens SET revoked_at = $1 WHERE client_id = $2 AND user_id = $3 AND revoked_at IS NULL',
+        [nowIso, String(row.client_id), String(row.user_id)]
+      );
+      return { error: true as const };
+    }
+    const valid = await tx.query(
+      'SELECT 1 FROM qke_mcp_oauth_codes WHERE code_sha256 = $1 AND expires_at > $2',
+      [codeHash, nowIso]
+    );
+    if (valid.rowCount !== 1 || String(row.client_id) !== params.clientId ||
+        String(row.redirect_uri) !== params.redirectUri ||
+        !verifyPkceS256(params.codeVerifier, String(row.code_challenge))) {
+      return { error: true as const };
+    }
 
-  await db.query('UPDATE qke_mcp_oauth_codes SET consumed_at = $1 WHERE code_sha256 = $2', [nowIso, codeHash]);
-
-  const user = await loadUserWithRbac(db, String(row.user_id));
-  if (!user) throw Object.assign(new Error('invalid_grant'), { status: 400 });
-  const userScopes = new Set(permissionsToScopes(user.permissions));
-  const codeScopes = normalizeScopes(parseJsonArray(row.scopes_json), []);
-  const clientScopes = new Set(client.allowed_scopes);
-  const finalScopes = codeScopes.filter((s) => userScopes.has(s) && clientScopes.has(s));
-
-  const minted = await mintTokenPair(db, {
-    familyId: newId(),
-    clientId: client.client_id,
-    userId: user.id,
-    scopes: finalScopes.length > 0 ? finalScopes : ['quran:read'],
-    resource: row.resource ? String(row.resource) : null,
-    issueRefresh: true
+    const consumed = await tx.query(
+      'UPDATE qke_mcp_oauth_codes SET consumed_at = $1 WHERE code_sha256 = $2 AND consumed_at IS NULL AND expires_at > $3',
+      [nowIso, codeHash, nowIso]
+    );
+    if (consumed.rowCount !== 1) return { error: true as const };
+    const user = await loadUserWithRbac(tx, String(row.user_id));
+    if (!user) return { error: true as const };
+    const userScopes = new Set(permissionsToScopes(user.permissions));
+    const codeScopes = normalizeScopes(parseJsonArray(row.scopes_json), []);
+    const clientScopes = new Set(client.allowed_scopes);
+    const finalScopes = codeScopes.filter((s) => userScopes.has(s) && clientScopes.has(s));
+    const minted = await mintTokenPair(tx, {
+      familyId: newId(), clientId: client.client_id, userId: user.id,
+      scopes: finalScopes.length > 0 ? finalScopes : ['quran:read'],
+      resource: row.resource ? String(row.resource) : null, issueRefresh: true
+    });
+    return { error: false as const, response: minted.response };
   });
-  return minted.response;
+  if (outcome.error) throw Object.assign(new Error('invalid_grant'), { status: 400 });
+  return outcome.response;
 }
 
 export async function refreshOAuthToken(
@@ -657,59 +655,53 @@ export async function refreshOAuthToken(
   params: { refreshToken: string; clientId: string; clientSecret?: string }
 ) {
   const client = await getOAuthClient(db, params.clientId);
-  if (!client || client.status !== 'active') {
-    throw Object.assign(new Error('invalid_client'), { status: 401 });
-  }
+  if (!client || client.status !== 'active') throw Object.assign(new Error('invalid_client'), { status: 401 });
   if (client.client_type === 'confidential') {
-    if (!params.clientSecret || !client.client_secret_sha256) {
-      throw Object.assign(new Error('invalid_client'), { status: 401 });
-    }
-    if (!timingSafeEqualStr(hashSecret(params.clientSecret), client.client_secret_sha256)) {
+    if (!params.clientSecret || !client.client_secret_sha256 ||
+        !timingSafeEqualStr(hashSecret(params.clientSecret), client.client_secret_sha256)) {
       throw Object.assign(new Error('invalid_client'), { status: 401 });
     }
   }
 
   const tokenHash = hashSecret(params.refreshToken);
-  const res = await db.query<Record<string, unknown>>(
-    "SELECT * FROM qke_mcp_oauth_tokens WHERE token_sha256 = $1 AND token_type = 'refresh' LIMIT 1",
-    [tokenHash]
-  );
-  const row = res.rows[0];
-  if (!row || String(row.client_id) !== client.client_id) {
-    throw Object.assign(new Error('invalid_grant'), { status: 400 });
-  }
-
-  const nowIso = new Date().toISOString();
-  if (row.revoked_at || row.replaced_by_token_id) {
-    // Refresh token reuse detected: revoke entire family!
-    await db.query(
-      'UPDATE qke_mcp_oauth_tokens SET revoked_at = $1 WHERE family_id = $2 AND revoked_at IS NULL',
-      [nowIso, String(row.family_id)]
+  const outcome = await db.withTransaction(async (tx) => {
+    const lock = db.driver === 'postgres' ? ' FOR UPDATE' : '';
+    const res = await tx.query<Record<string, unknown>>(
+      `SELECT * FROM qke_mcp_oauth_tokens WHERE token_sha256 = $1 AND token_type = 'refresh'${lock}`,
+      [tokenHash]
     );
-    throw Object.assign(new Error('invalid_grant'), { status: 400 });
-  }
-  if (String(row.expires_at) <= nowIso) {
-    throw Object.assign(new Error('invalid_grant'), { status: 400 });
-  }
-
-  const user = row.user_id ? await loadUserWithRbac(db, String(row.user_id)) : null;
-  if (row.user_id && !user) throw Object.assign(new Error('invalid_grant'), { status: 400 });
-
-  const scopes = normalizeScopes(parseJsonArray(row.scopes_json), []);
-  const minted = await mintTokenPair(db, {
-    familyId: String(row.family_id),
-    clientId: client.client_id,
-    userId: row.user_id ? String(row.user_id) : null,
-    scopes,
-    resource: row.resource ? String(row.resource) : null,
-    issueRefresh: true
+    const row = res.rows[0];
+    if (!row || String(row.client_id) !== client.client_id) return { error: true as const };
+    const nowIso = new Date().toISOString();
+    if (row.revoked_at || row.replaced_by_token_id) {
+      await tx.query(
+        'UPDATE qke_mcp_oauth_tokens SET revoked_at = $1 WHERE family_id = $2 AND revoked_at IS NULL',
+        [nowIso, String(row.family_id)]
+      );
+      return { error: true as const };
+    }
+    const valid = await tx.query(
+      'SELECT 1 FROM qke_mcp_oauth_tokens WHERE id = $1 AND expires_at > $2',
+      [String(row.id), nowIso]
+    );
+    if (valid.rowCount !== 1) return { error: true as const };
+    const user = row.user_id ? await loadUserWithRbac(tx, String(row.user_id)) : null;
+    if (row.user_id && !user) return { error: true as const };
+    const scopes = normalizeScopes(parseJsonArray(row.scopes_json), []);
+    const minted = await mintTokenPair(tx, {
+      familyId: String(row.family_id), clientId: client.client_id,
+      userId: row.user_id ? String(row.user_id) : null, scopes,
+      resource: row.resource ? String(row.resource) : null, issueRefresh: true
+    });
+    const consumed = await tx.query(
+      'UPDATE qke_mcp_oauth_tokens SET revoked_at = $1, replaced_by_token_id = $2 WHERE id = $3 AND revoked_at IS NULL AND replaced_by_token_id IS NULL',
+      [nowIso, minted.refreshId ?? minted.accessId, String(row.id)]
+    );
+    if (consumed.rowCount !== 1) throw new Error('Refresh token rotation lost its atomic claim.');
+    return { error: false as const, response: minted.response };
   });
-
-  await db.query(
-    'UPDATE qke_mcp_oauth_tokens SET revoked_at = $1, replaced_by_token_id = $2 WHERE id = $3',
-    [nowIso, minted.refreshId ?? minted.accessId, String(row.id)]
-  );
-  return minted.response;
+  if (outcome.error) throw Object.assign(new Error('invalid_grant'), { status: 400 });
+  return outcome.response;
 }
 
 export async function issueClientCredentialsToken(
@@ -758,11 +750,11 @@ export async function introspectOAuthToken(db: McpDb, token: string) {
   if (!token) return { active: false };
   const tokenHash = hashSecret(token);
   const res = await db.query<Record<string, unknown>>(
-    'SELECT * FROM qke_mcp_oauth_tokens WHERE token_sha256 = $1 LIMIT 1',
-    [tokenHash]
+    'SELECT * FROM qke_mcp_oauth_tokens WHERE token_sha256 = $1 AND expires_at > $2 LIMIT 1',
+    [tokenHash, new Date().toISOString()]
   );
   const row = res.rows[0];
-  if (!row || row.revoked_at || String(row.expires_at) <= new Date().toISOString()) {
+  if (!row || row.revoked_at) {
     return { active: false };
   }
   const scopes = parseJsonArray(row.scopes_json);
