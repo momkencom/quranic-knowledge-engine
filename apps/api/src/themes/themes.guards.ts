@@ -11,7 +11,7 @@ export class ThemesEditorGuard implements CanActivate {
   constructor(private readonly auth: AuthService) {}
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<ThemesRequest>();
-    const match = /^Bearer\\s+(.+)$/i.exec(request.headers.authorization ?? '');
+    const match = /^Bearer\s+(.+)$/i.exec(request.headers.authorization ?? '');
     if (!match) throw new UnauthorizedException('Quranic Themes editor authentication is required.');
     const reviewer = await this.auth.authenticate(match[1]!);
     if (!reviewer) throw new UnauthorizedException('Editor session is invalid or expired.');
@@ -26,7 +26,7 @@ export class ThemesReviewerGuard implements CanActivate {
   constructor(private readonly auth: AuthService) {}
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<ThemesRequest>();
-    const match = /^Bearer\\s+(.+)$/i.exec(request.headers.authorization ?? '');
+    const match = /^Bearer\s+(.+)$/i.exec(request.headers.authorization ?? '');
     if (!match) throw new UnauthorizedException('Quranic Themes reviewer authentication is required.');
     const reviewer = await this.auth.authenticate(match[1]!);
     if (!reviewer) throw new UnauthorizedException('Reviewer session is invalid or expired.');
