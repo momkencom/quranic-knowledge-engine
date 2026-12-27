@@ -42,6 +42,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: "3001"
+      MIGRATE_ON_BOOT: "false"
       DATABASE_DRIVER: postgres
       DATABASE_URL: postgres://${POSTGRES_USER:-qke}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-qke}
       CORS_ORIGINS: ${APP_URL:-http://localhost:3000}
