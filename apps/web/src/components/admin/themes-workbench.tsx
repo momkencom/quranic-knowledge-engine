@@ -199,6 +199,14 @@ export function ThemesWorkbench({ locale }: { locale: string }) {
     finally { setBusy(false); }
   }
 
+
+  async function retireTheme(id:string) {
+    if(!window.confirm(t('Retire this theme? Public access will stop.','إيقاف هذا الموضوع؟ سيتوقف ظهوره للعامة.'))) return;
+    setBusy(true);setError('');setSuccess('');
+    try { const response=await fetch('/api/admin/themes/'+encodeURIComponent(id),{method:'DELETE'}); const data=await response.json(); if(!response.ok) throw new Error(data.message||data.error||t('Could not retire theme.','تعذر إيقاف الموضوع.')); setSuccess(t('Theme retired.','تم إيقاف الموضوع.')); await refresh(); }
+    catch(e){setError(e instanceof Error?e.message:t('Request failed.','فشل الطلب.'));} finally{setBusy(false);}
+  }
+
   async function saveDraft(theme: Theme) {
     const nextDefinition = window.prompt(t('Edit definition', 'تعديل التعريف'), theme.definition || '');
     if (nextDefinition === null) return;
@@ -257,7 +265,7 @@ export function ThemesWorkbench({ locale }: { locale: string }) {
           <div className="space-y-2 md:col-span-2"><label className="text-sm font-medium">{t('Relation evidence','دليل العلاقة')}</label><Textarea value={relationEvidence} onChange={e=>setRelationEvidence(e.target.value)} required rows={2}/></div>
           <div className="md:col-span-2"><Button type="submit" disabled={busy||!selectedTheme||!relationTarget||!sourceId}>{t('Create relation draft','إنشاء مسودة العلاقة')}</Button></div>
         </form>
-        {relations.length>0&&<div className="space-y-2">{relations.map(r=><div key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2 text-sm"><div><span className="font-medium">{r.relation_type}</span><span className="text-muted-foreground"> · {r.evidence_note} · {r.review_status} · {r.source_count} {t('sources','مراجع')}</span></div>{r.review_status==='draft'&&<><Button size="sm" variant="outline" disabled={busy} onClick={()=>void editRelation(r)}>{t('Edit','تعديل')}</Button><Button size="sm" disabled={busy} onClick={()=>void relationAction(r,'submit')}>{t('Submit','إرسال')}</Button></>}{r.review_status==='under_review'&&<><Button size="sm" variant="outline" disabled={busy} onClick={()=>void relationAction(r,'reject')}>{t('Reject','رفض')}</Button><Button size="sm" disabled={busy} onClick={()=>void relationAction(r,'approve')}>{t('Approve','اعتماد')}</Button></>}{r.review_status!=='superseded'&&<Button size="sm" variant="outline" disabled={busy} onClick={()=>void supersedeRelation(r.id)}>{t('Supersede','استبدال')}</Button>}</div>)}</div>}
+        {relations.length>0&&<div className="space-y-2">{relations.map(r=><div key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2 text-sm"><div><span className="font-medium">{r.relation_type}</span><span className="text-muted-foreground"> · {r.evidence_note} · {r.review_status} · {r.source_count} {t('sources','مراجع')}</span></div>{(r.review_status==='draft'||r.review_status==='rejected')&&<><Button size="sm" variant="outline" disabled={busy} onClick={()=>void editRelation(r)}>{t('Edit','تعديل')}</Button><Button size="sm" disabled={busy} onClick={()=>void relationAction(r,'submit')}>{t('Submit','إرسال')}</Button></>}{r.review_status==='under_review'&&<><Button size="sm" variant="outline" disabled={busy} onClick={()=>void relationAction(r,'reject')}>{t('Reject','رفض')}</Button><Button size="sm" disabled={busy} onClick={()=>void relationAction(r,'approve')}>{t('Approve','اعتماد')}</Button></>}{r.review_status!=='superseded'&&<Button size="sm" variant="outline" disabled={busy} onClick={()=>void supersedeRelation(r.id)}>{t('Supersede','استبدال')}</Button>}</div>)}</div>}
       </CardContent>
     </Card>
     <Card><CardHeader><CardTitle>{t('Annotation review queue','قائمة مراجعة الإسنادات')}</CardTitle><CardDescription>{t('Independent reviewers approve only when a supporting source citation is attached.','لا يعتمد المراجع المستقل الإسناد إلا بوجود مرجع داعم.')}</CardDescription></CardHeader>
@@ -270,6 +278,7 @@ export function ThemesWorkbench({ locale }: { locale: string }) {
           <div className="flex flex-wrap gap-2">
             {theme.status === 'draft' && <><Button size="sm" variant="outline" disabled={busy} onClick={()=>void saveDraft(theme)}>{t('Edit definition','تعديل التعريف')}</Button><Button size="sm" disabled={busy} onClick={()=>void action(theme.id,'submit')}><Send className="mr-1 size-3"/>{t('Submit','إرسال')}</Button></>}
             {theme.status === 'under_review' && <Button size="sm" disabled={busy} onClick={()=>void action(theme.id,'approve')}><CheckCircle2 className="mr-1 size-3"/>{t('Approve & publish','اعتماد ونشر')}</Button>}
+            {theme.status === 'published' && <Button size="sm" variant="outline" disabled={busy} onClick={()=>void retireTheme(theme.id)}>{t('Retire','إيقاف')}</Button>}
           </div>
         </div>)}</div>}
       </CardContent>
