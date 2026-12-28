@@ -19,6 +19,15 @@ export class ThemesService {
     const result = await this.database.query<Record<string, unknown>>(
       `SELECT id,event_type,actor_ref,request_id,before_state,after_state,created_at
        FROM qke_theme_node_events WHERE theme_id=$1
+       UNION ALL
+       SELECT e.id,e.event_type,e.actor_ref,e.request_id,NULL::jsonb,
+              jsonb_build_object('note',e.note) || e.event_payload,e.created_at
+       FROM qke_theme_assignment_events e
+       JOIN qke_theme_assignments a ON a.id=e.assignment_id
+       WHERE a.theme_id=$1
+       UNION ALL
+       SELECT id,event_type,actor_ref,request_id,before_state,after_state,created_at
+       FROM qke_theme_editorial_events WHERE theme_id=$1
        ORDER BY created_at DESC,id DESC LIMIT $2`,
       [id, boundedLimit]
     );
@@ -178,7 +187,7 @@ export class ThemesService {
   private async setRequestContext(client: import('@qke/shared/theme-lifecycle').ThemeSqlClient, requestId?: string) {
     const id = requestId && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)
       ? requestId : randomUUID();
-    await client.query("SELECT set_config('qke.request_id',$1,true)",[id]);
+    await client.query("SELECT set_config('qke.request_id',$1,true),set_config('qke.actor_ref',$2,true)",[id, 'qke-api']);
     return id;
   }
 
