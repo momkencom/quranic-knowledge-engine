@@ -3,7 +3,7 @@ import { PostgresDatabase } from '@qke/database';
 import { DATABASE } from '../database/database.token.js';
 import type { AuthenticatedReviewer } from '../auth/auth.service.js';
 import { validateCreateThemeInput, validateThemeAssignmentInput } from './themes.validation.js';
-import { createThemeDraft, assertNoOverlappingThemeAssignment, submitThemeAssignment, approveThemeAssignment, rejectThemeAssignment, submitTheme as submitThemeShared, approveTheme as approveThemeShared, retireTheme as retireThemeShared } from '@qke/shared/theme-lifecycle';
+import { createThemeDraft, createThemeAssignment, assertNoOverlappingThemeAssignment, submitThemeAssignment, approveThemeAssignment, rejectThemeAssignment, submitTheme as submitThemeShared, approveTheme as approveThemeShared, retireTheme as retireThemeShared } from '@qke/shared/theme-lifecycle';
 
 @Injectable()
 export class ThemesService {
@@ -236,64 +236,17 @@ export class ThemesService {
     const client = await this.database.pool.connect();
     try {
       await client.query('BEGIN');
-      const verse = await client.query<{ id: string }>(
-        'SELECT id FROM quran_verses WHERE surah_number=$1 AND ayah_number=$2',
-        [value.surahNumber,value.ayahNumber]
-      );
-      if (!verse.rows[0]) throw new NotFoundException('Canonical Quran verse not found.');
-      const theme = await client.query<{ id: string }>(
-        `SELECT id FROM qke_theme_nodes WHERE id=$1 AND status IN ('draft','under_review','published') FOR SHARE`,
-        [value.themeId]
-      );
-      if (!theme.rows[0]) throw new NotFoundException('Theme not found.');
-      await assertNoOverlappingThemeAssignment(client, {
-        themeId:value.themeId, verseId:verse.rows[0].id,
-        spanStartWord:value.spanStartWord, spanEndWord:value.spanEndWord
-      });
-      if (value.spanStartWord !== null) {
-        const wordCount = await client.query<{ count: string }>(
-          `SELECT max(w.position)::text AS count FROM quran_word_occurrences w
-           JOIN quran_text_editions e ON e.id=w.edition_id
-           WHERE w.verse_id=$1 AND e.is_primary_display=true`,
-          [verse.rows[0].id]
-        );
-        const count = Number(wordCount.rows[0]?.count ?? 0);
-        if (!count || value.spanEndWord! > count) throw new BadRequestException('Word span exceeds the canonical word-occurrence range for this verse.');
-      }
-      const claim = await client.query<{ id: string }>(
-        `INSERT INTO knowledge_claims(subject_type,subject_id,predicate,object_type,object_id,
-           claim_kind,methodology,confidence,review_status)
-         VALUES('quran_verse',$1,'has_theme','qke_theme',$2,'thematic_annotation',$3,$4,'draft')
-         RETURNING id`,
-        [verse.rows[0].id,value.themeId,value.annotationMethod,value.confidence]
-      );
-      const claimId = claim.rows[0]!.id;
-      for (const source of value.sources) {
-        await client.query(
-          'INSERT INTO claim_sources(claim_id,source_reference_id,support_type,note) VALUES($1,$2,$3,$4)',
-          [claimId,source.sourceReferenceId,source.supportType,source.note]
-        );
-      }
-      const assignment = await client.query<{ id: string }>(
-        `INSERT INTO qke_theme_assignments(theme_id,verse_id,span_start_word,span_end_word,
-           assertion_kind,evidence_note,annotation_method,confidence,claim_id,created_by)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
-        [value.themeId,verse.rows[0].id,value.spanStartWord,value.spanEndWord,value.assertionKind,
-          value.evidenceNote,value.annotationMethod,value.confidence,claimId,actor.id]
-      );
-      await client.query(
-        `INSERT INTO qke_theme_assignment_events(assignment_id,event_type,actor_ref,note)
-         VALUES($1,'created',$2,$3)`,
-        [assignment.rows[0]!.id,actor.id,'Created as draft annotation.']
-      );
+      const result = await createThemeAssignment(client,value,actor.id);
       await client.query('COMMIT');
-      return { assignmentId: assignment.rows[0]!.id, claimId, reviewStatus: 'draft' };
+      return result;
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});
+      const message = error instanceof Error ? error.message : 'Unable to create theme annotation.';
+      if (message.includes('not found')) throw new NotFoundException(message);
+      if (message.includes('overlapping') || message.includes('exceeds')) throw new ConflictException(message);
       throw error;
     } finally { client.release(); }
   }
-
   async submitAssignment(id: string, actor: AuthenticatedReviewer) {
     return this.runThemeLifecycle(client => submitThemeAssignment(client,id,actor.id));
   }
