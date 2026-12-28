@@ -38,6 +38,12 @@ jobs:
       - run: npm run mcp:build
       - run: npm run build --workspace=@qke/database
       - run: npm run api:build
+      - name: Verify SQLite primary database behavior
+        env:
+          NODE_ENV: test
+          DATABASE_DRIVER: sqlite
+          SQLITE_PATH: ':memory:'
+        run: node --test tests/sqlite-dual-driver.test.mjs
       - run: npm run test:themes --workspace=@qke/api
       - name: Run unit and PostgreSQL integration tests
         env:
