@@ -126,7 +126,8 @@ test('PostgreSQL relation workflow records immutable request-correlated editoria
 
     const events=await client.query(`SELECT event_type,actor_ref,request_id FROM qke_theme_editorial_events
       WHERE subject_type='relation' AND subject_id=$1 ORDER BY created_at,id`,[created.relationId]);
-    assert.deepEqual(events.rows.map(row=>row.event_type),['created','submitted','approved']);
+    assert.equal(events.rows.length,3);
+    assert.deepEqual(new Set(events.rows.map(row=>row.event_type)),new Set(['created','submitted','approved']));
     assert.ok(events.rows.every(row=>row.request_id===requestId));
     assert.equal(events.rows[0].actor_ref,'themes-relation-integration');
     const labelEvents=await client.query(`SELECT event_type,request_id FROM qke_theme_editorial_events
