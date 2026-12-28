@@ -1,4 +1,5 @@
 import { validateCreateThemeInput, validateThemeAssignmentInput } from '@qke/shared/quranic-themes';
+import { createThemeDraft } from '@qke/shared/theme-lifecycle';
 import type { McpToolDefinition } from './types.js';
 
 const text = (a: Record<string, unknown>, k: string, max = 8000) => {
@@ -27,9 +28,11 @@ export const QURANIC_THEME_WRITE_TOOLS: McpToolDefinition[] = [
     const labels=a.labels.map(raw=>{if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new Error('Invalid label.');const x=raw as Record<string,unknown>;const locale=typeof x.locale==='string'?x.locale.trim().toLowerCase():'';const label=typeof x.label==='string'?x.label.trim():'';const type=typeof x.labelType==='string'?x.labelType:'alternate';if(!/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(locale)||!label||label.length>240||!['preferred','alternate','transliteration','keyword'].includes(type))throw new Error('Invalid localized label.');return{locale,label,type,normalized:label.normalize('NFKC').replace(/\s+/g,' ').trim()};});
     if(!labels.some(x=>x.locale==='ar'&&x.type==='preferred'))throw new Error('A preferred Arabic label is required.');
     const parent=a.parentId?uuid(a,'parentId'):null;
-    const result=await c.db.withTransaction(async db=>{if(parent){const p=await db.query("SELECT id FROM qke_theme_nodes WHERE id=$1 AND status IN ('draft','under_review','published') FOR UPDATE",[parent]);if(!p.rows[0])throw new Error('Parent theme not found.');}
-      const r=await db.query<{id:string}>(`INSERT INTO qke_theme_nodes(parent_id,slug,node_kind,definition,scope_note,sort_order,created_by,updated_by) VALUES($1,$2,$3,$4,$5,$6,$7,$7) RETURNING id`,[parent,slug,kind,typeof a.definition==='string'?a.definition.trim():null,typeof a.scopeNote==='string'?a.scopeNote.trim():null,Number.isInteger(a.sortOrder)?a.sortOrder:0,c.principal.userId]);
-      for(const l of labels)await db.query('INSERT INTO qke_theme_labels(theme_id,locale,label,normalized_label,label_type) VALUES($1,$2,$3,$4,$5)',[r.rows[0]!.id,l.locale,l.label,l.normalized,l.type]);return{id:r.rows[0]!.id,status:'draft'};});
+    const result=await c.db.withTransaction(async db=>createThemeDraft(db,{
+      parentId:parent,slug:sharedInput.slug,nodeKind:sharedInput.nodeKind,
+      definition:sharedInput.definition,scopeNote:sharedInput.scopeNote,sortOrder:sharedInput.sortOrder,
+      labels:sharedInput.labels.map(label=>({locale:label.locale,label:label.label,normalizedLabel:label.normalizedLabel,labelType:label.labelType}))
+    },c.principal.userId));
     return{text:`Created theme draft ${slug}.`,data:{theme:result}};
   }),
   tool('quran_submit_theme','Submit Quranic theme for review','themes:write',{themeId:{type:'string',format:'uuid'}},['themeId'],async(a,c)=>{
