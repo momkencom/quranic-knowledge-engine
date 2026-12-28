@@ -27,6 +27,8 @@ import {
   handleMcpHttpRequest,
   handleOAuthIntrospectRequest,
   hashPassword,
+  hashSecret,
+  consumeConfirmationToken,
   introspectOAuthToken,
   issueClientCredentialsToken,
   queryAuditLogs,
@@ -705,4 +707,31 @@ test('MCP guarded CRUD supports project-curated theme records with two-step conf
   assert.equal(deleted?.deleted?.deletedCount, 1);
   const remaining = await db.query("SELECT COUNT(*) AS c FROM qke_curated_themes");
   assert.equal(Number(remaining.rows[0]?.c ?? 0), 0);
+});
+
+
+test('MCP confirmation tokens are claimed atomically under concurrent requests', async (t) => {
+  const { db, dir } = createTempMcpDb();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const token = 'midad_cfm_concurrent-single-use-test';
+  const now = new Date().toISOString();
+  const expiresAt = new Date(Date.now() + 60_000).toISOString();
+  await db.query(
+    `INSERT INTO qke_mcp_confirmations
+     (id, token_sha256, actor_user_id, actor_label, client_name, tool_name, args_json, preview_json, status, expires_at, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending', $9, $10)`,
+    ['cfm-concurrent', hashSecret(token), 'admin-1', 'Admin', 'Test client', 'users_create', '{}', '{"summary":"test"}', expiresAt, now]
+  );
+
+  const attempts = await Promise.all([
+    consumeConfirmationToken(db, token, 'users_create', 'admin-1'),
+    consumeConfirmationToken(db, token, 'users_create', 'admin-1')
+  ]);
+
+  assert.equal(attempts.filter((attempt) => attempt.ok).length, 1);
+  assert.equal(attempts.filter((attempt) => !attempt.ok).length, 1);
+  const stored = await db.query('SELECT status, result_json FROM qke_mcp_confirmations WHERE id = $1', ['cfm-concurrent']);
+  assert.equal(stored.rows[0]?.status, 'executed');
+  assert.equal(stored.rows[0]?.result_json, '{}');
 });
