@@ -618,10 +618,9 @@ test('QUL knowledge MCP tools and Uthmani QUL verse context work end-to-end', as
     { jsonrpc: '2.0', id: 108, method: 'tools/call', params: { name: 'knowledge_search_topics', arguments: { q: 'prophet' } } },
     'https://midad.example'
   );
-  assert.deepEqual(
-    englishTopicRes.response?.result?.structuredContent?.topics?.map((topic) => topic.id),
-    ['t3'],
-    'English topic search must remain case-insensitive'
+  assert.ok(
+    englishTopicRes.response?.result?.structuredContent?.topics?.some((topic) => topic.id === 't3'),
+    'English topic search must remain case-insensitive and search descriptions'
   );
 
   const mutRes = await handleJsonRpcMessage(
