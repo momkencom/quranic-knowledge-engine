@@ -13,8 +13,11 @@ import { resolveDbDriver as resolveQulDbDriver } from '../scripts/merge-qul-to-m
 test('SQLite is the default in development and production; PostgreSQL requires explicit opt-in', () => {
   assert.equal(resolveDatabaseDriver({}), 'sqlite');
   assert.equal(resolveDatabaseDriver({ DATABASE_DRIVER: 'sqlite' }), 'sqlite');
-  assert.equal(resolveDatabaseDriver({ DATABASE_DRIVER: 'postgres' }), 'postgres');
-  assert.equal(resolveDatabaseDriver({ DATABASE_DRIVER: 'postgresql' }), 'postgres');
+  assert.equal(resolveDatabaseDriver({ DATABASE_DRIVER: 'postgres' }), 'sqlite');
+  assert.equal(resolveDatabaseDriver({ NODE_ENV: 'development', DATABASE_DRIVER: 'postgres' }), 'sqlite');
+  assert.equal(resolveDatabaseDriver({ NODE_ENV: 'test', DATABASE_DRIVER: 'postgres' }), 'postgres');
+  assert.equal(resolveDatabaseDriver({ NODE_ENV: 'production', DATABASE_DRIVER: 'postgres' }), 'postgres');
+  assert.equal(resolveDatabaseDriver({ NODE_ENV: 'production', DATABASE_DRIVER: 'postgresql' }), 'postgres');
   assert.equal(resolveDatabaseDriver({ DATABASE_URL: 'postgres://user:pass@localhost:5432/qke' }), 'sqlite');
   assert.equal(resolveDatabaseDriver({ NODE_ENV: 'production' }), 'sqlite');
   assert.equal(
@@ -35,6 +38,8 @@ test('SQLite is the default in development and production; PostgreSQL requires e
   );
   for (const resolver of [resolveHafsDbDriver, resolveQulDbDriver]) {
     assert.equal(resolver({ NODE_ENV: 'production', DATABASE_URL: 'postgres://user:pass@localhost:5432/qke' }), 'sqlite');
+    assert.equal(resolver({ NODE_ENV: 'development', DATABASE_DRIVER: 'postgres', DATABASE_URL: 'postgres://user:pass@localhost:5432/qke' }), 'sqlite');
+    assert.equal(resolver({ NODE_ENV: 'test', DATABASE_DRIVER: 'postgres', DATABASE_URL: 'postgres://user:pass@localhost:5432/qke' }), 'postgres');
     assert.equal(resolver({ NODE_ENV: 'production', DATABASE_DRIVER: 'postgres', DATABASE_URL: 'postgres://user:pass@localhost:5432/qke' }), 'postgres');
     assert.equal(resolver({ NODE_ENV: 'production', DATABASE_DRIVER: 'sqlite', DATABASE_URL: 'postgres://user:pass@localhost:5432/qke' }), 'sqlite');
   }
