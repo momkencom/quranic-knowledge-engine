@@ -12,6 +12,7 @@ import { StatusAlert } from '@/components/shared';
 
 type Assignment = { id:string; theme_id:string; surah_number:number; ayah_number:number; evidence_note:string; review_status:string; theme_label:string; supporting_sources:number; span_start_word:number|null; span_end_word:number|null; assertion_kind:string; annotation_method:string; confidence:number|null; sources:Array<{sourceReferenceId:string;supportType:string;note:string|null}> };
 type ThemeRelation = {id:string;subject_theme_id:string;object_theme_id:string;relation_type:string;evidence_note:string;claim_id:string;review_status:string;source_count:number;sources:Array<{sourceReferenceId:string;supportType:string;note:string|null}>};
+type ThemeEvent = {id:string;event_type:string;actor_ref:string|null;request_id:string|null;created_at:string;before_state:unknown;after_state:unknown};
 type SourceRef = { id:string; title:string; author_or_organization:string|null; locator:string|null; page:string|null; quotation:string|null };
 type Theme = {
   id: string; parent_id: string | null; slug: string; node_kind: string;
@@ -25,6 +26,7 @@ export function ThemesWorkbench({ locale }: { locale: string }) {
   const [themes,setThemes] = useState<Theme[]>([]);
   const [assignments,setAssignments] = useState<Assignment[]>([]);
   const [relations,setRelations] = useState<ThemeRelation[]>([]);
+  const [events,setEvents] = useState<ThemeEvent[]>([]);
   const [sources,setSources] = useState<SourceRef[]>([]);
   const [selectedTheme,setSelectedTheme] = useState('');
   const [surah,setSurah] = useState('1');
@@ -65,13 +67,19 @@ export function ThemesWorkbench({ locale }: { locale: string }) {
     } catch (e) { setError(e instanceof Error ? e.message : t('Request failed.','فشل الطلب.')); }
     finally { setLoading(false); }
   }
+  async function refreshAudit(themeId=selectedTheme) {
+    if(!themeId) { setEvents([]); return; }
+    try { const response=await fetch('/api/admin/themes/'+encodeURIComponent(themeId)+'/events?limit=50',{cache:'no-store'}); const data=await response.json(); if(response.ok) setEvents(data.events||[]); }
+    catch { /* Audit history remains available through the API and MCP if this panel fails. */ }
+  }
+
   async function refreshRelations(themeId=selectedTheme) {
     if(!themeId) { setRelations([]); return; }
     try { const response=await fetch('/api/admin/themes/'+encodeURIComponent(themeId)+'/relations',{cache:'no-store'}); const data=await response.json(); if(response.ok) setRelations(data.relations||[]); }
     catch { /* Keep the primary workbench usable if the optional relation list is unavailable. */ }
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(()=>{ if(selectedTheme) void refreshRelations(selectedTheme); },[selectedTheme]);
+  useEffect(()=>{ if(selectedTheme) { void refreshRelations(selectedTheme); void refreshAudit(selectedTheme); } },[selectedTheme]);
 
   async function editLabel(theme:Theme,item:Theme['labels'][number]) {
     const next=window.prompt(t('Edit localized label','تعديل التسمية'),item.label);
@@ -268,6 +276,10 @@ export function ThemesWorkbench({ locale }: { locale: string }) {
         {relations.length>0&&<div className="space-y-2">{relations.map(r=><div key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2 text-sm"><div><span className="font-medium">{r.relation_type}</span><span className="text-muted-foreground"> · {r.evidence_note} · {r.review_status} · {r.source_count} {t('sources','مراجع')}</span></div>{(r.review_status==='draft'||r.review_status==='rejected')&&<><Button size="sm" variant="outline" disabled={busy} onClick={()=>void editRelation(r)}>{t('Edit','تعديل')}</Button><Button size="sm" disabled={busy} onClick={()=>void relationAction(r,'submit')}>{t('Submit','إرسال')}</Button></>}{r.review_status==='under_review'&&<><Button size="sm" variant="outline" disabled={busy} onClick={()=>void relationAction(r,'reject')}>{t('Reject','رفض')}</Button><Button size="sm" disabled={busy} onClick={()=>void relationAction(r,'approve')}>{t('Approve','اعتماد')}</Button></>}{r.review_status!=='superseded'&&<Button size="sm" variant="outline" disabled={busy} onClick={()=>void supersedeRelation(r.id)}>{t('Supersede','استبدال')}</Button>}</div>)}</div>}
       </CardContent>
     </Card>
+    <Card><CardHeader><CardTitle>{t('Editorial audit timeline','سجل التدقيق التحريري')}</CardTitle><CardDescription>{t('Append-only history with actor and request correlation.','سجل غير قابل للتعديل مع هوية المنفذ ومعرّف الطلب.')}</CardDescription></CardHeader><CardContent className="space-y-2">
+      {events.length===0&&<p className="text-sm text-muted-foreground">{t('No events recorded yet.','لا توجد أحداث مسجلة بعد.')}</p>}
+      {events.map(event=><div key={event.id} className="flex flex-wrap items-center justify-between gap-2 border-b pb-2 text-xs"><div><span className="font-semibold">{event.event_type}</span><span className="text-muted-foreground"> · {event.actor_ref||t('System','النظام')} · {new Date(event.created_at).toLocaleString()}</span></div><code className="max-w-48 truncate text-muted-foreground" title={event.request_id||''}>{event.request_id||'—'}</code></div>)}
+    </CardContent></Card>
     <Card><CardHeader><CardTitle>{t('Annotation review queue','قائمة مراجعة الإسنادات')}</CardTitle><CardDescription>{t('Independent reviewers approve only when a supporting source citation is attached.','لا يعتمد المراجع المستقل الإسناد إلا بوجود مرجع داعم.')}</CardDescription></CardHeader>
       <CardContent>{assignments.length===0 ? <p className="py-6 text-center text-muted-foreground">{t('No annotations awaiting review.','لا توجد إسنادات بانتظار المراجعة.')}</p> : <div className="space-y-3">{assignments.map(item=><div key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"><div className="space-y-1"><div className="font-medium">{item.theme_label} · {item.surah_number}:{item.ayah_number}</div><p className="text-sm text-muted-foreground">{item.evidence_note}</p><p className="text-xs text-muted-foreground">{t('Supporting references','المراجع الداعمة')}: {item.supporting_sources}</p></div><div className="flex gap-2">{(item.review_status==='draft'||item.review_status==='rejected') ? <><Button size="sm" variant="outline" disabled={busy} onClick={()=>void updateAssignment(item)}>{t('Edit','تعديل')}</Button><Button size="sm" disabled={busy} onClick={()=>void assignmentAction(item.id,'submit')}>{t('Submit for review','إرسال للمراجعة')}</Button></> : item.review_status==='under_review' ? <><Button size="sm" variant="outline" disabled={busy} onClick={()=>void assignmentAction(item.id,'reject')}>{t('Reject','رفض')}</Button><Button size="sm" variant="outline" disabled={busy} onClick={()=>void assignmentAction(item.id,'supersede')}>{t('Supersede','استبدال')}</Button><Button size="sm" disabled={busy || item.supporting_sources<1} onClick={()=>void assignmentAction(item.id,'approve')}>{t('Approve','اعتماد')}</Button></> : <Button size="sm" variant="outline" disabled={busy} onClick={()=>void assignmentAction(item.id,'supersede')}>{t('Supersede','استبدال')}</Button>}</div></div>)}</div>}</CardContent>
     </Card>
