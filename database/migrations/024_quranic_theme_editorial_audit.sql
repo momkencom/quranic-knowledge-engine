@@ -9,11 +9,11 @@ ALTER TABLE qke_theme_node_events ALTER COLUMN created_at SET DEFAULT clock_time
 
 
 CREATE OR REPLACE FUNCTION qke_theme_assignment_events_immutable()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $assignment_events_immutable$
 BEGIN
   RAISE EXCEPTION 'qke_theme_assignment_events is append-only';
 END;
-$;
+$assignment_events_immutable$;
 DROP TRIGGER IF EXISTS trg_qke_theme_assignment_events_immutable ON qke_theme_assignment_events;
 CREATE TRIGGER trg_qke_theme_assignment_events_immutable
 BEFORE UPDATE OR DELETE ON qke_theme_assignment_events
