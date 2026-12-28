@@ -298,6 +298,24 @@ export async function supersedeThemeAssignment(db: ThemeSqlClient, assignmentId:
   return {assignmentId,reviewStatus:'superseded' as const};
 }
 
+
+export async function createThemeLabel(
+  db: ThemeSqlClient, themeId: string,
+  input: {locale:string;label:string;labelType:'preferred'|'alternate'|'transliteration'|'keyword'},
+  actorId: string
+) {
+  const locale=input.locale.trim().toLowerCase(), label=input.label.trim();
+  if(!/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(locale)||!label||label.length>240||
+    !['preferred','alternate','transliteration','keyword'].includes(input.labelType)) throw new Error('Invalid localized label.');
+  const theme=await db.query<{id:string}>("SELECT id FROM qke_theme_nodes WHERE id=$1 AND status='draft' FOR UPDATE",[themeId]);
+  if(!theme.rows[0]) throw new Error('Draft theme not found.');
+  const result=await db.query(`INSERT INTO qke_theme_labels(theme_id,locale,label,normalized_label,label_type)
+    VALUES($1,$2,$3,$4,$5) RETURNING id,theme_id,locale,label,normalized_label,label_type`,
+    [themeId,locale,label,label.normalize('NFKC').replace(/\s+/g,' ').trim(),input.labelType]);
+  await db.query('UPDATE qke_theme_nodes SET updated_by=$2,updated_at=now() WHERE id=$1',[themeId,actorId]);
+  return result.rows[0];
+}
+
 export async function updateThemeLabel(
   db: ThemeSqlClient, themeId: string, labelId: string,
   input: {locale:string;label:string;labelType:'preferred'|'alternate'|'transliteration'|'keyword'},
