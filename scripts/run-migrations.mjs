@@ -1,8 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
 
 const MIGRATIONS_DIR = path.resolve(process.cwd(), 'database', 'migrations');
+
+export function resolveMigrationDriver(env = process.env) {
+  const driver = (env.DATABASE_DRIVER || '').trim().toLowerCase();
+  return driver === 'postgres' || driver === 'postgresql' ? 'postgres' : 'sqlite';
+}
 
 async function waitForDatabase(pool, maxAttempts = 20) {
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
@@ -19,14 +25,10 @@ async function waitForDatabase(pool, maxAttempts = 20) {
 }
 
 async function main() {
-  const driver = (process.env.DATABASE_DRIVER || '').trim().toLowerCase();
+  const driver = resolveMigrationDriver();
   const dbUrl = (process.env.DATABASE_URL || '').trim();
-  const isPostgres =
-    driver === 'postgres' ||
-    driver === 'postgresql' ||
-    (driver === '' && (dbUrl.startsWith('postgres://') || dbUrl.startsWith('postgresql://')));
 
-  if (!isPostgres) {
+  if (driver !== 'postgres') {
     console.log('[migrations] Skipping PostgreSQL migrations (SQLite auto-initializes on boot).');
     return;
   }
@@ -62,7 +64,7 @@ async function main() {
       .sort((a, b) => a.localeCompare(b));
 
     for (const file of files) {
-      const versionKey = file.replace(/\.sql$/, '');
+      const versionKey = file.replace(/\\.sql$/, '');
       if (applied.has(versionKey) || applied.has(file)) {
         continue;
       }
@@ -70,7 +72,7 @@ async function main() {
       const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8').trim();
       if (!sql) continue;
 
-      const hasTransactionBlock = /\bBEGIN\b/i.test(sql) && /\bCOMMIT\b/i.test(sql);
+      const hasTransactionBlock = /\\bBEGIN\\b/i.test(sql) && /\\bCOMMIT\\b/i.test(sql);
       const client = await pool.connect();
       try {
         console.log(`[migrations] Applying ${file}...`);
@@ -98,7 +100,10 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error('[migrations] Fatal error:', err instanceof Error ? err.message : String(err));
-  process.exit(1);
-});
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  main().catch((err) => {
+    console.error('[migrations] Fatal error:', err instanceof Error ? err.message : String(err));
+    process.exit(1);
+  });
+}
