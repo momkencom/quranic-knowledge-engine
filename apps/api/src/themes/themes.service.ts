@@ -3,6 +3,7 @@ import { PostgresDatabase } from '@qke/database';
 import { DATABASE } from '../database/database.token.js';
 import type { AuthenticatedReviewer } from '../auth/auth.service.js';
 import { validateCreateThemeInput, validateThemeAssignmentInput } from './themes.validation.js';
+import { createThemeDraft } from '@qke/shared/theme-lifecycle';
 
 @Injectable()
 export class ThemesService {
@@ -77,31 +78,13 @@ export class ThemesService {
     const client = await this.database.pool.connect();
     try {
       await client.query('BEGIN');
-      if (value.parentId) {
-        const parent = await client.query<{ id: string }>(
-          `SELECT id FROM qke_theme_nodes WHERE id=$1 AND status IN ('draft','under_review','published') FOR UPDATE`,
-          [value.parentId]
-        );
-        if (!parent.rows[0]) throw new NotFoundException('Parent theme not found.');
-      }
-      const inserted = await client.query<{ id: string }>(
-        `INSERT INTO qke_theme_nodes(parent_id,slug,node_kind,definition,scope_note,sort_order,created_by,updated_by)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$7) RETURNING id`,
-        [value.parentId,value.slug,value.nodeKind,value.definition,value.scopeNote,value.sortOrder,actor.id]
-      );
-      const id = inserted.rows[0]!.id;
-      for (const label of value.labels) {
-        await client.query(
-          `INSERT INTO qke_theme_labels(theme_id,locale,label,normalized_label,label_type)
-           VALUES($1,$2,$3,$4,$5)`,
-          [id,label.locale,label.label,label.normalizedLabel,label.labelType]
-        );
-      }
+      const result = await createThemeDraft(client, value, actor.id);
       await client.query('COMMIT');
-      return { id, status: 'draft' };
+      return result;
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});
       if ((error as { code?: string }).code === '23505') throw new ConflictException('Theme slug or preferred label already exists.');
+      if (error instanceof Error && error.message === 'Parent theme not found.') throw new NotFoundException(error.message);
       throw error;
     } finally { client.release(); }
   }
