@@ -169,6 +169,34 @@ export async function handleJsonRpcMessage(
   }
 }
 
+function isAllowedMcpOrigin(request: Request): boolean {
+  const origin = request.headers.get('origin')?.trim();
+  if (!origin) return true;
+  if (origin === 'null') return false;
+
+  let normalizedOrigin: string;
+  try {
+    const parsed = new URL(origin);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+    normalizedOrigin = parsed.origin;
+  } catch {
+    return false;
+  }
+
+  const allowed = new Set<string>([new URL(request.url).origin]);
+  for (const configured of (process.env.QKE_MCP_ALLOWED_ORIGINS ?? '').split(',')) {
+    const candidate = configured.trim();
+    if (!candidate) continue;
+    try {
+      const parsed = new URL(candidate);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') allowed.add(parsed.origin);
+    } catch {
+      // Ignore malformed configuration entries rather than widening the allowlist.
+    }
+  }
+  return allowed.has(normalizedOrigin);
+}
+
 export function buildMcpCorsHeaders(request: Request): Record<string, string> {
   const origin = request.headers.get('origin')?.trim();
   const headers: Record<string, string> = {
@@ -176,11 +204,11 @@ export function buildMcpCorsHeaders(request: Request): Record<string, string> {
     'Access-Control-Allow-Headers':
       'Authorization, X-API-Key, Content-Type, Accept, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID',
     'Access-Control-Expose-Headers': 'Mcp-Session-Id, WWW-Authenticate',
-    'Cache-Control': 'no-store'
+    'Cache-Control': 'no-store',
+    Vary: 'Origin'
   };
-  if (origin && origin !== 'null') {
-    headers['Access-Control-Allow-Origin'] = origin;
-    headers['Vary'] = 'Origin';
+  if (origin && origin !== 'null' && isAllowedMcpOrigin(request)) {
+    headers['Access-Control-Allow-Origin'] = new URL(origin).origin;
   }
   return headers;
 }
@@ -188,6 +216,13 @@ export function buildMcpCorsHeaders(request: Request): Record<string, string> {
 export async function handleMcpHttpRequest(db: McpDb, request: Request): Promise<Response> {
   const cors = buildMcpCorsHeaders(request);
   const publicBaseUrl = getPublicBaseUrl(request.url);
+
+  if (!isAllowedMcpOrigin(request)) {
+    return new Response(JSON.stringify({ error: 'forbidden', error_description: 'Origin is not allowed.' }), {
+      status: 403,
+      headers: { ...cors, 'Content-Type': 'application/json' }
+    });
+  }
 
   if (request.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: cors });
