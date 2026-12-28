@@ -145,6 +145,7 @@ export class ThemesService {
     const body=input as Record<string,unknown>;
     if(!body||typeof body!=='object'||Array.isArray(body)) throw new BadRequestException('Request body must be an object.');
     const objectThemeId=typeof body.objectThemeId==='string'?body.objectThemeId.trim():'';
+    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(objectThemeId)) throw new BadRequestException('objectThemeId must be a UUID.');
     const relationType=typeof body.relationType==='string'?body.relationType:'';
     const evidenceNote=typeof body.evidenceNote==='string'?body.evidenceNote.trim():'';
     if(!Array.isArray(body.sources)) throw new BadRequestException('At least one supporting source is required for a semantic relation.');
