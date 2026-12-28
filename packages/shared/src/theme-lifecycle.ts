@@ -42,3 +42,60 @@ export async function createThemeDraft(
   }
   return { id, status: 'draft' };
 }
+
+/** Submit a draft theme. The caller owns the surrounding transaction. */
+export async function submitTheme(db: ThemeSqlClient, themeId: string, actorId: string) {
+  const theme = await db.query<{ id: string; status: string }>(
+    'SELECT id,status FROM qke_theme_nodes WHERE id=$1 FOR UPDATE', [themeId]
+  );
+  if (!theme.rows[0]) throw new Error('Theme not found.');
+  if (theme.rows[0].status !== 'draft') throw new Error('Only a draft theme can be submitted.');
+  const label = await db.query<{ id: string }>(
+    "SELECT id FROM qke_theme_labels WHERE theme_id=$1 AND locale='ar' AND label_type='preferred' LIMIT 1", [themeId]
+  );
+  if (!label.rows[0]) throw new Error('A preferred Arabic label is required before review.');
+  const result = await db.query(
+    "UPDATE qke_theme_nodes SET status='under_review',updated_by=$2,updated_at=now() WHERE id=$1 AND status='draft' RETURNING id,status",
+    [themeId, actorId]
+  );
+  if (!result.rows[0]) throw new Error('Theme state changed before submission.');
+  return result.rows[0];
+}
+
+/** Approve a theme only after independent review and parent publication. */
+export async function approveTheme(db: ThemeSqlClient, themeId: string, actorId: string) {
+  const selected = await db.query<{ id: string; parent_id: string | null; created_by: string | null; status: string }>(
+    'SELECT id,parent_id,created_by,status FROM qke_theme_nodes WHERE id=$1 FOR UPDATE', [themeId]
+  );
+  const theme = selected.rows[0];
+  if (!theme) throw new Error('Theme not found.');
+  if (theme.created_by === actorId) throw new Error('Independent review is required; the author cannot approve their own theme.');
+  if (theme.status !== 'under_review') throw new Error('Only a theme under review can be approved.');
+  if (theme.parent_id) {
+    const parent = await db.query<{ status: string }>(
+      'SELECT status FROM qke_theme_nodes WHERE id=$1 FOR SHARE', [theme.parent_id]
+    );
+    if (parent.rows[0]?.status !== 'published') throw new Error('Parent theme must be published first.');
+  }
+  const result = await db.query(
+    `UPDATE qke_theme_nodes SET status='published',updated_by=$2,updated_at=now()
+     WHERE id=$1 AND status='under_review' AND created_by IS DISTINCT FROM $2
+     RETURNING id,status`, [themeId, actorId]
+  );
+  if (!result.rows[0]) throw new Error('Theme status, reviewer independence, or parent status changed before approval.');
+  return result.rows[0];
+}
+
+/** Retire a theme under a row lock. The caller enforces the admin permission. */
+export async function retireTheme(db: ThemeSqlClient, themeId: string, actorId: string) {
+  const selected = await db.query<{ id: string; status: string }>(
+    'SELECT id,status FROM qke_theme_nodes WHERE id=$1 FOR UPDATE', [themeId]
+  );
+  if (!selected.rows[0] || selected.rows[0].status === 'retired') throw new Error('Theme not found or already retired.');
+  const result = await db.query(
+    "UPDATE qke_theme_nodes SET status='retired',updated_by=$2,updated_at=now() WHERE id=$1 AND status IN ('draft','under_review','published') RETURNING id,status",
+    [themeId, actorId]
+  );
+  if (!result.rows[0]) throw new Error('Theme not found or already retired.');
+  return result.rows[0];
+}
