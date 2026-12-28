@@ -82,6 +82,18 @@ export class ThemesController {
     return this.themes.approveTheme(id, request.reviewer);
   }
 
+  @Get('admin/theme-assignments')
+  @UseGuards(ThemesEditorGuard)
+  adminListAssignments(@Query('status') status?: string) {
+    return this.themes.adminListAssignments(status);
+  }
+
+  @Get('admin/themes/source-references')
+  @UseGuards(ThemesEditorGuard)
+  listSourceReferences(@Query('search') search?: string) {
+    return this.themes.listSourceReferences(search ?? '');
+  }
+
   @Post('admin/theme-assignments')
   @UseGuards(ThemesEditorGuard)
   createAssignment(@Body() body: unknown, @Req() request: ThemesAuthenticatedRequest) {
