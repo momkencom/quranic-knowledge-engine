@@ -81,6 +81,18 @@ export function ThemesWorkbench({ locale }: { locale: string }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(()=>{ if(selectedTheme) { void refreshRelations(selectedTheme); void refreshAudit(selectedTheme); } },[selectedTheme]);
 
+
+  async function addLabel(theme:Theme) {
+    const locale=window.prompt(t('Label locale (ar, en, ...)','لغة التسمية (ar, en, ...)'),'ar')?.trim().toLowerCase()||'';
+    if(!locale) return;
+    const label=window.prompt(t('New localized label','التسمية الجديدة'))?.trim()||'';
+    if(!label) return;
+    const labelType=window.prompt(t('Label type: preferred, alternate, transliteration, keyword','نوع التسمية: preferred أو alternate أو transliteration أو keyword'),'alternate')?.trim()||'alternate';
+    setBusy(true);setError('');setSuccess('');
+    try { const response=await fetch('/api/admin/themes/'+encodeURIComponent(theme.id)+'/labels',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({locale,label,labelType})}); const data=await response.json(); if(!response.ok) throw new Error(data.message||data.error||t('Could not add label.','تعذر إضافة التسمية.')); setSuccess(t('Label added.','تمت إضافة التسمية.')); await refresh(); }
+    catch(e){setError(e instanceof Error?e.message:t('Request failed.','فشل الطلب.'));} finally{setBusy(false);}
+  }
+
   async function editLabel(theme:Theme,item:Theme['labels'][number]) {
     const next=window.prompt(t('Edit localized label','تعديل التسمية'),item.label);
     if(next===null||!next.trim()) return;
@@ -286,7 +298,7 @@ export function ThemesWorkbench({ locale }: { locale: string }) {
     <Card><CardHeader><CardTitle>{t('Theme taxonomy','شجرة الموضوعات')}</CardTitle><CardDescription>{t('Up to 500 nodes. Publishing requires the reviewer permission; only published nodes are exposed publicly.','حتى 500 عقدة. النشر يتطلب صلاحية المراجع، ولا تظهر للعامة إلا العقد المنشورة.')}</CardDescription></CardHeader>
       <CardContent>{loading ? <p className="py-8 text-center text-muted-foreground">{t('Loading…','جارٍ التحميل…')}</p> : themes.length === 0 ? <p className="py-8 text-center text-muted-foreground">{t('No themes in this view.','لا توجد موضوعات في هذا العرض.')}</p> :
         <div className="space-y-3">{themes.map(theme=><div key={theme.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
-          <div className="min-w-0 space-y-1"><div className="flex flex-wrap items-center gap-2"><span className="font-medium">{labelOf(theme)}</span><Badge variant="outline">{statusLabel(theme.status)}</Badge><Badge variant="secondary">{theme.node_kind}</Badge></div><p className="text-xs text-muted-foreground" dir="ltr">{theme.slug} · {theme.id}</p>{theme.definition && <p className="text-sm text-muted-foreground">{theme.definition}</p>}{theme.status === 'draft' && theme.labels?.length>0 && <div className="flex flex-wrap gap-2 pt-2">{theme.labels.map(item=><span key={item.id} className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs">{item.locale}: {item.label}<button type="button" className="underline" disabled={busy} onClick={()=>void editLabel(theme,item)}>{t('Edit','تعديل')}</button><button type="button" className="underline text-destructive" disabled={busy} onClick={()=>void removeLabel(theme,item)}>{t('Delete','حذف')}</button></span>)}</div>}</div>
+          <div className="min-w-0 space-y-1"><div className="flex flex-wrap items-center gap-2"><span className="font-medium">{labelOf(theme)}</span><Badge variant="outline">{statusLabel(theme.status)}</Badge><Badge variant="secondary">{theme.node_kind}</Badge></div><p className="text-xs text-muted-foreground" dir="ltr">{theme.slug} · {theme.id}</p>{theme.definition && <p className="text-sm text-muted-foreground">{theme.definition}</p>}{theme.status === 'draft' && <div className="flex flex-wrap gap-2 pt-2"><Button size="sm" variant="outline" disabled={busy} onClick={()=>void addLabel(theme)}>{t('Add label','إضافة تسمية')}</Button>{theme.labels?.map(item=><span key={item.id} className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs">{item.locale}: {item.label}<button type="button" className="underline" disabled={busy} onClick={()=>void editLabel(theme,item)}>{t('Edit','تعديل')}</button><button type="button" className="underline text-destructive" disabled={busy} onClick={()=>void removeLabel(theme,item)}>{t('Delete','حذف')}</button></span>)}</div>}</div>
           <div className="flex flex-wrap gap-2">
             {theme.status === 'draft' && <><Button size="sm" variant="outline" disabled={busy} onClick={()=>void saveDraft(theme)}>{t('Edit definition','تعديل التعريف')}</Button><Button size="sm" disabled={busy} onClick={()=>void action(theme.id,'submit')}><Send className="mr-1 size-3"/>{t('Submit','إرسال')}</Button></>}
             {theme.status === 'under_review' && <Button size="sm" disabled={busy} onClick={()=>void action(theme.id,'approve')}><CheckCircle2 className="mr-1 size-3"/>{t('Approve & publish','اعتماد ونشر')}</Button>}
