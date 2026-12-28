@@ -365,7 +365,7 @@ export async function invokeMcpTool(
         await markConfirmationExecuted(txDb, verified.record.id, principal.userId, out.data);
         return { out, execArgs: verified.record.args };
       });
-      if ('error' in execution) {
+      if ('error' in execution && typeof execution.error === 'string') {
         await recordAuditLog(db, {
           actorUserId: principal.userId,
           actorLabel: principal.displayName,
