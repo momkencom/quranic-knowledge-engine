@@ -154,49 +154,22 @@ export class SqliteDatabase implements QkeDatabase {
 export class PostgresDatabase implements QkeDatabase {
   readonly driver: DatabaseDriver = 'postgres';
   readonly pool: Pool;
-  private readonly isMock: boolean;
 
   constructor(config: DatabaseConfig) {
     if (!config.connectionString) {
-      console.warn('[qke-db] DATABASE_URL not set — mock active');
-      this.isMock = true;
-      this.pool = {
-        query: async () => ({ rows: [], rowCount: 0, command: '', oid: 0, fields: [] }),
-        connect: async () => ({
-          query: async () => ({ rows: [], rowCount: 0, command: '', oid: 0, fields: [] }),
-          release: () => {}
-        }),
-        end: async () => {},
-        on: () => this.pool
-      } as unknown as Pool;
-      return;
+      throw new Error('DATABASE_URL is required when DATABASE_DRIVER=postgres.');
     }
-    try {
-      this.pool = new Pool({
-        ...config,
-        max: config.max ?? 15,
-        idleTimeoutMillis: config.idleTimeoutMillis ?? 30_000,
-        connectionTimeoutMillis: config.connectionTimeoutMillis ?? 5_000,
-        application_name: 'qke-api'
-      });
-      this.isMock = false;
-      this.pool.on('error', (error) => {
-        // Do not log connection strings, query values, or Quran content.
-        process.stderr.write(`[qke-db] idle client error: ${error.name}\n`);
-      });
-    } catch {
-      console.warn('[qke-db] DB not connected — mock active');
-      this.isMock = true;
-      this.pool = {
-        query: async () => ({ rows: [], rowCount: 0, command: '', oid: 0, fields: [] }),
-        connect: async () => ({
-          query: async () => ({ rows: [], rowCount: 0, command: '', oid: 0, fields: [] }),
-          release: () => {}
-        }),
-        end: async () => {},
-        on: () => this.pool
-      } as unknown as Pool;
-    }
+    this.pool = new Pool({
+      ...config,
+      max: config.max ?? 15,
+      idleTimeoutMillis: config.idleTimeoutMillis ?? 30_000,
+      connectionTimeoutMillis: config.connectionTimeoutMillis ?? 5_000,
+      application_name: 'qke-api'
+    });
+    this.pool.on('error', (error) => {
+      // Do not log connection strings, query values, or Quran content.
+      process.stderr.write(`[qke-db] idle client error: ${error.name}\\n`);
+    });
   }
 
   async query<T extends QueryResultRow = QueryResultRow>(
@@ -208,7 +181,6 @@ export class PostgresDatabase implements QkeDatabase {
   }
 
   async health(): Promise<boolean> {
-    if (this.isMock) return false;
     const result = await this.pool.query('SELECT 1 AS ok');
     return result.rows[0]?.ok === 1;
   }
