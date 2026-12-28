@@ -812,7 +812,6 @@ export function mergeQulSqlite(sqlitePath, bundlePath = DEFAULT_BUNDLE, opts = {
   const now = new Date().toISOString();
 
   try {
-    const resourcesRoot = path.dirname(bundlePath || DEFAULT_BUNDLE);
     ensureSqliteSchema(db);
     if (!opts.force && fs.existsSync(bundlePath)) {
       const existingDatasets = Number(db.prepare('SELECT COUNT(*) AS c FROM qke_qul_datasets').get()?.c ?? 0);
