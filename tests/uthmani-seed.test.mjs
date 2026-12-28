@@ -15,12 +15,15 @@ test('legacy Quran dumps are absent and the QUL bundle is the retained source', 
   assert.equal(fs.existsSync(path.join(resources, 'qul-bundle.zip')), true);
 });
 
-test('QUL seeding is the configured immutable dataset import path', () => {
+test('QUL seeding uses the cross-database importer and retains the explicit PostgreSQL importer', () => {
   const packageJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(packageJson.scripts['data:seed:qul'], 'node scripts/seed-qul.mjs');
+  assert.equal(packageJson.scripts['data:seed:qul'], 'node scripts/merge-qul-to-midad.mjs');
+  assert.equal(packageJson.scripts['data:seed:qul:postgres'], 'node scripts/seed-qul.mjs');
   const migration = fs.readFileSync(path.join(ROOT, 'database/migrations/015_qul_unified_datasets.sql'), 'utf8');
   assert.match(migration, /CREATE TABLE IF NOT EXISTS qke_qul_datasets/);
   assert.match(migration, /CREATE TABLE IF NOT EXISTS qke_qul_records/);
   const seeder = fs.readFileSync(path.join(ROOT, 'scripts/seed-qul.mjs'), 'utf8');
   assert.match(seeder, /qke_qul_records/);
+  const importer = fs.readFileSync(path.join(ROOT, 'scripts/merge-qul-to-midad.mjs'), 'utf8');
+  assert.match(importer, /qke_qul_records/);
 });
