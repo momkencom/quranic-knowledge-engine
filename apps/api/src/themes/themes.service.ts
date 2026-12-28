@@ -328,6 +328,47 @@ export class ThemesService {
     } finally { client.release(); }
   }
 
+  async adminListAssignments(status?: string) {
+    const allowed = new Set(['draft','under_review','approved','rejected','superseded']);
+    const selected = status && allowed.has(status) ? status : null;
+    const result = await this.database.query<Record<string, unknown>>(
+      `SELECT a.id,a.theme_id,a.verse_id,a.span_start_word,a.span_end_word,a.assertion_kind,
+              a.evidence_note,a.annotation_method,a.confidence,a.created_by,a.created_at,
+              c.review_status,c.id AS claim_id,v.surah_number,v.ayah_number,
+              n.slug,n.status AS theme_status,
+              COALESCE((SELECT l.label FROM qke_theme_labels l WHERE l.theme_id=n.id
+                AND l.locale='ar' AND l.label_type='preferred' LIMIT 1),n.slug) AS theme_label,
+              (SELECT count(*)::int FROM claim_sources cs
+                WHERE cs.claim_id=c.id AND cs.support_type IN ('supports','quotes')) AS supporting_sources
+       FROM qke_theme_assignments a
+       JOIN knowledge_claims c ON c.id=a.claim_id
+       JOIN quran_verses v ON v.id=a.verse_id
+       JOIN qke_theme_nodes n ON n.id=a.theme_id
+       WHERE ($1::text IS NULL OR c.review_status=$1)
+       ORDER BY CASE c.review_status WHEN 'under_review' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END,
+                a.created_at DESC
+       LIMIT 500`,
+      [selected]
+    );
+    return { assignments: result.rows, total: result.rows.length };
+  }
+
+  async listSourceReferences(search = '') {
+    const term = search.trim();
+    const result = await this.database.query<Record<string, unknown>>(
+      `SELECT sr.id,s.title,s.author_or_organization,s.source_url,s.license_identifier,
+              sr.volume,sr.page,sr.chapter,sr.section,sr.locator,sr.quotation
+       FROM source_references sr JOIN sources s ON s.id=sr.source_id
+       WHERE ($1::text = '' OR LOWER(s.title) LIKE '%' || LOWER($1) || '%'
+          OR LOWER(COALESCE(sr.locator,'')) LIKE '%' || LOWER($1) || '%'
+          OR LOWER(COALESCE(sr.quotation,'')) LIKE '%' || LOWER($1) || '%')
+       ORDER BY s.title,sr.volume NULLS FIRST,sr.page NULLS FIRST
+       LIMIT 200`,
+      [term]
+    );
+    return { sourceReferences: result.rows, total: result.rows.length };
+  }
+
   async listThemeVerses(themeId: string, limit = 50, offset = 0) {
     const safeLimit = Number.isFinite(limit) ? Math.min(100, Math.max(1, Math.floor(limit))) : 50;
     const safeOffset = Number.isFinite(offset) ? Math.max(0, Math.floor(offset)) : 0;
