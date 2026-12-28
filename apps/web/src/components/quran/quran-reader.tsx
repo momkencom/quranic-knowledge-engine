@@ -773,7 +773,7 @@ export function QuranReader({
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="size-9 text-muted-foreground hover:text-foreground sm:size-7"
+                          className="size-11 text-muted-foreground hover:text-foreground sm:size-7"
                           onClick={() => setKnowledgeVerse(v)}
                           aria-label={t('Topics, Mutashabihat & Similar Ayahs', 'الموضوعات والمتشابهات والآيات المماثلة')}
                           title={t('Topics & Cross-references', 'الموضوعات والمتشابهات')}
@@ -784,7 +784,7 @@ export function QuranReader({
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="size-9 text-muted-foreground hover:text-foreground sm:size-7"
+                          className="size-11 text-muted-foreground hover:text-foreground sm:size-7"
                           onClick={() => void copyVerseText(v)}
                           aria-label={t('Copy clean verse text', 'نسخ نص الآية')}
                           title={
@@ -813,7 +813,7 @@ export function QuranReader({
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="size-9 text-muted-foreground hover:text-foreground sm:size-7"
+                          className="size-11 text-muted-foreground hover:text-foreground sm:size-7"
                           onClick={() => void copyAyahLink(v.surah, v.ayah)}
                           aria-label={t('Copy link to ayah', 'نسخ رابط الآية')}
                           title={isCopied ? t('Link copied', 'تم النسخ') : t('Copy link to ayah', 'نسخ رابط الآية')}
@@ -825,7 +825,7 @@ export function QuranReader({
                           variant="ghost"
                           size="icon"
                           disabled={isBusy}
-                          className={`size-9 sm:size-7 ${isBookmarked ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}
+                          className={`size-11 sm:size-7 ${isBookmarked ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}
                           onClick={() => void toggleBookmark(v.surah, v.ayah)}
                           aria-pressed={isBookmarked}
                           aria-label={
