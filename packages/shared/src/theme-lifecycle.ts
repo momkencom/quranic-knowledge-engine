@@ -323,3 +323,84 @@ export async function supersedeThemeRelation(db: ThemeSqlClient, relationId: str
     VALUES($1,$2,'request_changes',$3)`,[row.claim_id,actorId,rationale]);
   return {relationId,claimId:row.claim_id,reviewStatus:'superseded' as const};
 }
+
+
+export async function updateThemeDraft(
+  db: ThemeSqlClient, themeId: string,
+  input: Partial<import('./quranic-themes.js').CreateThemeInput>, actorId: string
+) {
+  const current=await db.query<{id:string;status:string}>('SELECT id,status FROM qke_theme_nodes WHERE id=$1 FOR UPDATE',[themeId]);
+  if(!current.rows[0]||current.rows[0].status!=='draft') throw new Error('Draft theme not found or not editable.');
+  const fields:string[]=[],values:unknown[]=[];
+  const set=(column:string,value:unknown)=>{values.push(value);fields.push(`${column}=$${values.length}`);};
+  if(input.slug!==undefined)set('slug',input.slug);
+  if(input.nodeKind!==undefined)set('node_kind',input.nodeKind);
+  if(input.definition!==undefined)set('definition',input.definition);
+  if(input.scopeNote!==undefined)set('scope_note',input.scopeNote);
+  if(input.sortOrder!==undefined)set('sort_order',input.sortOrder);
+  if(input.parentId!==undefined){
+    if(input.parentId===themeId) throw new Error('A theme cannot be its own parent.');
+    if(input.parentId){
+      const parent=await db.query<{id:string}>("SELECT id FROM qke_theme_nodes WHERE id=$1 AND status IN ('draft','under_review','published') FOR UPDATE",[input.parentId]);
+      if(!parent.rows[0]) throw new Error('Parent theme not found.');
+    }
+    set('parent_id',input.parentId);
+  }
+  if(!fields.length) throw new Error('No editable fields supplied.');
+  values.push(actorId,themeId);
+  const result=await db.query(`UPDATE qke_theme_nodes SET ${fields.join(',')},updated_by=$${values.length-1},updated_at=now()
+    WHERE id=$${values.length} AND status='draft' RETURNING id,status`,values);
+  if(!result.rows[0]) throw new Error('Draft theme not found or not editable.');
+  return result.rows[0];
+}
+
+export async function createThemeRelation(
+  db: ThemeSqlClient,
+  input: {subjectThemeId:string;objectThemeId:string;relationType:string;evidenceNote:string;sources:Array<{sourceReferenceId:string;supportType:string;note:string|null}>},
+  actorId: string
+) {
+  if(input.subjectThemeId===input.objectThemeId) throw new Error('A theme cannot be related to itself.');
+  const allowed=['related_to','overlaps_with','contrasts_with','prerequisite_for','part_of','manifestation_of','cause_of','result_of'];
+  if(!allowed.includes(input.relationType)||!input.evidenceNote.trim()||input.evidenceNote.length>8000) throw new Error('Invalid theme relation or missing evidence note.');
+  if(!input.sources.length||input.sources.length>20) throw new Error('At least one supporting source is required for a semantic relation.');
+  const themes=await db.query<{id:string}>(`SELECT id FROM qke_theme_nodes WHERE id IN ($1,$2)
+    AND status IN ('draft','under_review','published') FOR SHARE`,[input.subjectThemeId,input.objectThemeId]);
+  if(themes.rows.length!==2) throw new Error('Both related themes must exist.');
+  const claim=await db.query<{id:string}>(`INSERT INTO knowledge_claims(subject_type,subject_id,predicate,object_type,object_id,
+    claim_kind,methodology,review_status) VALUES('qke_theme',$1,$2,'qke_theme',$3,'semantic_relation','editorial_review','draft') RETURNING id`,
+    [input.subjectThemeId,input.relationType,input.objectThemeId]);
+  const claimId=claim.rows[0]!.id;
+  for(const source of input.sources){
+    if(!['supports','contradicts','contextualizes','quotes'].includes(source.supportType)) throw new Error('Invalid source support type.');
+    await db.query('INSERT INTO claim_sources(claim_id,source_reference_id,support_type,note) VALUES($1,$2,$3,$4)',
+      [claimId,source.sourceReferenceId,source.supportType,source.note]);
+  }
+  const relation=await db.query<{id:string}>(`INSERT INTO qke_theme_relations(subject_theme_id,relation_type,object_theme_id,evidence_note,claim_id)
+    VALUES($1,$2,$3,$4,$5) RETURNING id`,[input.subjectThemeId,input.relationType,input.objectThemeId,input.evidenceNote,claimId]);
+  return {relationId:relation.rows[0]!.id,claimId,reviewStatus:'draft' as const,createdBy:actorId};
+}
+
+export async function updateThemeRelation(
+  db: ThemeSqlClient, relationId: string,
+  input: {objectThemeId:string;relationType:string;evidenceNote:string;sources:Array<{sourceReferenceId:string;supportType:string;note:string|null}>},
+  actorId: string
+) {
+  const selected=await db.query<{claim_id:string;subject_theme_id:string;review_status:string}>(
+    `SELECT r.claim_id,r.subject_theme_id,c.review_status FROM qke_theme_relations r
+     JOIN knowledge_claims c ON c.id=r.claim_id WHERE r.id=$1 FOR UPDATE OF r,c`,[relationId]);
+  const row=selected.rows[0];
+  if(!row) throw new Error('Theme relation not found.');
+  if(!['draft','rejected'].includes(row.review_status)) throw new Error('Only draft or rejected relations can be edited.');
+  const allowed=['related_to','overlaps_with','contrasts_with','prerequisite_for','part_of','manifestation_of','cause_of','result_of'];
+  if(row.subject_theme_id===input.objectThemeId||!allowed.includes(input.relationType)||!input.evidenceNote.trim()||input.evidenceNote.length>8000) throw new Error('Invalid theme relation.');
+  const object=await db.query<{id:string}>("SELECT id FROM qke_theme_nodes WHERE id=$1 AND status IN ('draft','under_review','published') FOR SHARE",[input.objectThemeId]);
+  if(!object.rows[0]) throw new Error('Related theme not found.');
+  await db.query('UPDATE knowledge_claims SET predicate=$2,object_id=$3 WHERE id=$1',[row.claim_id,input.relationType,input.objectThemeId]);
+  await db.query('UPDATE qke_theme_relations SET relation_type=$2,object_theme_id=$3,evidence_note=$4 WHERE id=$1',
+    [relationId,input.relationType,input.objectThemeId,input.evidenceNote]);
+  await db.query('DELETE FROM claim_sources WHERE claim_id=$1',[row.claim_id]);
+  for(const source of input.sources) await db.query(
+    'INSERT INTO claim_sources(claim_id,source_reference_id,support_type,note) VALUES($1,$2,$3,$4)',
+    [row.claim_id,source.sourceReferenceId,source.supportType,source.note]);
+  return {relationId,claimId:row.claim_id,reviewStatus:row.review_status,updatedBy:actorId};
+}
