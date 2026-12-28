@@ -1,35 +1,58 @@
 name: Build & Deploy to Coolify
 
 on:
-  push:
-    branches: [main]
+  # Deploy only after the GHCR publishing workflow has completed successfully.
+  workflow_run:
+    workflows:
+      - Build and publish Docker image
+    types:
+      - completed
+    branches:
+      - main
+  # Allows an intentional manual deployment of the current main branch.
   workflow_dispatch:
 
 permissions:
   contents: read
 
-jobs:
-  verify:
-    name: Build, Test & Lint
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci --no-audit --no-fund
-      - run: npm run mcp:build
-      - run: npm run build --workspace=@qke/database
-      - run: node --test tests/*.test.mjs
-      - run: npm run lint
-      - run: env -u NODE_ENV npm run build
+concurrency:
+  group: coolify-production-deploy
+  cancel-in-progress: false
 
+jobs:
   deploy-coolify:
-    name: Coolify GitHub integration
-    needs: verify
-    if: github.ref == 'refs/heads/main'
+    name: Trigger Coolify deployment
+    if: >-
+      (github.event_name == 'workflow_dispatch' &&
+       github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     steps:
-      - name: Confirm automatic deployment trigger
-        run: echo "Coolify's connected GitHub integration deploys this main-branch commit automatically."
+      - name: Trigger authenticated Coolify deployment
+        env:
+          COOLIFY_WEBHOOK_URL: ${{ secrets.COOLIFY_WEBHOOK_URL }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          : "${COOLIFY_WEBHOOK_URL:?Missing GitHub Actions secret COOLIFY_WEBHOOK_URL}"
+          : "${COOLIFY_TOKEN:?Missing GitHub Actions secret COOLIFY_TOKEN}"
+
+          response="$(
+            curl --fail-with-body --silent --show-error \
+              --connect-timeout 15 \
+              --max-time 60 \
+              --request POST "$COOLIFY_WEBHOOK_URL" \
+              --header "Authorization: Bearer $COOLIFY_TOKEN"
+          )"
+
+          if ! jq -e '.deployments | type == "array" and length > 0' <<<"$response" >/dev/null; then
+            echo "::error::Coolify did not return a deployment record."
+            exit 1
+          fi
+
+          jq -r '.deployments[] | "Coolify accepted deployment: resource=\(.resource_uuid), deployment=\(.deployment_uuid)"' <<<"$response"
