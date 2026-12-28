@@ -117,3 +117,46 @@ test('shared assignment rejection requires rationale and records review decision
   assert.deepEqual(await rejectThemeAssignment(db,'assignment-1','reviewer-1','Reviewer','Insufficient evidence.'),{assignmentId:'assignment-1',reviewStatus:'rejected'});
   assert.ok(calls.some(x=>x.sql.includes("'reject'")&&x.values.includes('Insufficient evidence.')));
 });
+
+test('shared assignment creation persists claim, sources, assignment and audit event', async () => {
+  const calls=[];
+  const db={async query(sql,values=[]){calls.push({sql,values});
+    if(sql.includes('SELECT id FROM quran_verses')) return {rows:[{id:'verse-1'}]};
+    if(sql.includes('SELECT id FROM qke_theme_nodes')) return {rows:[{id:'theme-1'}]};
+    if(sql.includes('SELECT a.span_start_word')) return {rows:[]};
+    if(sql.includes('SELECT max(w.position)')) return {rows:[{count:'7'}]};
+    if(sql.includes('INSERT INTO knowledge_claims')) return {rows:[{id:'claim-1'}]};
+    if(sql.includes('INSERT INTO qke_theme_assignments')) return {rows:[{id:'assignment-1'}]};
+    return {rows:[]};
+  }};
+  const {createThemeAssignment}=await import('../packages/shared/dist/theme-lifecycle.js');
+  const input={
+    themeId:'theme-1',surahNumber:2,ayahNumber:3,spanStartWord:2,spanEndWord:4,
+    assertionKind:'explicit',evidenceNote:'Clear textual evidence.',
+    annotationMethod:'human',confidence:0.95,
+    sources:[{sourceReferenceId:'source-1',supportType:'supports',note:'Primary source'}]
+  };
+  assert.deepEqual(await createThemeAssignment(db,input,'author-1'),{
+    assignmentId:'assignment-1',claimId:'claim-1',reviewStatus:'draft'
+  });
+  assert.ok(calls.some(x=>x.sql.includes('pg_advisory_xact_lock')));
+  assert.ok(calls.some(x=>x.sql.includes('INSERT INTO claim_sources')));
+  assert.ok(calls.some(x=>x.sql.includes('INSERT INTO qke_theme_assignment_events')));
+  assert.equal(calls.find(x=>x.sql.includes('INSERT INTO qke_theme_assignments')).values[9],'author-1');
+});
+
+test('shared assignment creation rejects spans beyond canonical word occurrences', async () => {
+  const db={async query(sql){
+    if(sql.includes('SELECT id FROM quran_verses')) return {rows:[{id:'verse-1'}]};
+    if(sql.includes('SELECT id FROM qke_theme_nodes')) return {rows:[{id:'theme-1'}]};
+    if(sql.includes('SELECT a.span_start_word')) return {rows:[]};
+    if(sql.includes('SELECT max(w.position)')) return {rows:[{count:'3'}]};
+    return {rows:[]};
+  }};
+  const {createThemeAssignment}=await import('../packages/shared/dist/theme-lifecycle.js');
+  await assert.rejects(()=>createThemeAssignment(db,{
+    themeId:'theme-1',surahNumber:2,ayahNumber:3,spanStartWord:2,spanEndWord:4,
+    assertionKind:'explicit',evidenceNote:'Evidence',annotationMethod:'human',
+    confidence:null,sources:[]
+  },'author-1'),/exceeds the canonical word-occurrence range/);
+});
