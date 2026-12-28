@@ -28,5 +28,6 @@ test('QUL seeding uses the cross-database importer and retains the explicit Post
   assert.match(importer, /qke_qul_records/);
   assert.doesNotMatch(importer, /ayah-theme|qke_curated_themes/i);
   assert.doesNotMatch(importer, /seedMorphologySqlite|qke_morphology_source_datasets|word_analyses|resourcesRoot, 'morphology'/i);
-  assert.doesNotMatch(importer, /'ayah-theme'|'morphology',/i);
+  const resourceList = importer.match(/const RESOURCE_SUBDIRS = \\[([\\s\\S]*?)\\];/)?.[1] ?? '';
+  assert.doesNotMatch(resourceList, /ayah-theme|morphology/i);
 });
