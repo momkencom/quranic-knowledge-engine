@@ -139,7 +139,7 @@ export function WordOccurrenceDrawer({
       return;
     }
 
-    let active = true;
+    const controller = new AbortController();
     setLoading(true);
     setError(null);
     setFilterQuery('');
@@ -156,13 +156,13 @@ export function WordOccurrenceDrawer({
       params.set('occurrenceId', selectedWord.word.occurrenceId);
     }
 
-    fetch(`/v1/words/context?${params.toString()}`)
+    fetch(`/v1/words/context?${params.toString()}`, { signal: controller.signal })
       .then(async (res) => {
         if (!res.ok) throw new Error('Failed to load word analysis.');
         return (await res.json()) as WordContextData;
       })
       .then((json) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setData(json);
         // Default to word tab, or root if word has 1 occurrence
         if (json.sameWord.totalOccurrences <= 1 && json.sameRoot?.rootText) {
@@ -172,16 +172,14 @@ export function WordOccurrenceDrawer({
         }
       })
       .catch((err) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setError(err instanceof Error ? err.message : 'Network error');
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [selectedWord]);
 
   // Load more verses for same word
