@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { validateCreateThemeInput, validateThemeAssignmentInput } from '@qke/shared/quranic-themes';
-import { createThemeDraft, createThemeAssignment, updateThemeAssignment, supersedeThemeAssignment, updateThemeLabel, deleteThemeLabel, createThemeRelation, updateThemeRelation, supersedeThemeRelation, submitTheme, approveTheme, retireTheme, submitThemeAssignment, approveThemeAssignment, rejectThemeAssignment } from '@qke/shared/theme-lifecycle';
+import { validateCreateThemeInput, validateThemeAssignmentInput, validateThemePatchInput } from '@qke/shared/quranic-themes';
+import { createThemeDraft, updateThemeDraft, createThemeAssignment, updateThemeAssignment, supersedeThemeAssignment, updateThemeLabel, deleteThemeLabel, createThemeRelation, updateThemeRelation, supersedeThemeRelation, submitTheme, approveTheme, retireTheme, submitThemeAssignment, approveThemeAssignment, rejectThemeAssignment } from '@qke/shared/theme-lifecycle';
 import type { McpToolDefinition } from './types.js';
 
 async function withThemeTransaction<T>(ctx: Parameters<NonNullable<McpToolDefinition['execute']>>[1], work: (db: import('./types.js').McpDbClient) => Promise<T>): Promise<T> {
@@ -161,5 +161,18 @@ export const QURANIC_THEME_WRITE_TOOLS: McpToolDefinition[] = [
     const result=await withThemeTransaction(c,db=>supersedeThemeRelation(db,uuid(a,'relationId'),c.principal.userId,text(a,'rationale')));
     return{text:'Quranic theme relation superseded; claim history retained.',data:{relation:result}};
   },true),
+,
+
+  tool('quran_update_theme','Update draft Quranic theme node','themes:write',{
+    themeId:{type:'string',format:'uuid'},slug:{type:'string',maxLength:120},
+    nodeKind:{type:'string',enum:['domain','category','theme','concept','other']},
+    parentId:{type:['string','null'],format:'uuid'},definition:{type:['string','null'],maxLength:8000},
+    scopeNote:{type:['string','null'],maxLength:8000},sortOrder:{type:'integer',minimum:0,maximum:1000000}
+  },['themeId'],async(a,c)=>{
+    const id=uuid(a,'themeId');
+    const patch=validateThemePatchInput(a);
+    const result=await withThemeTransaction(c,db=>updateThemeDraft(db,id,patch,c.principal.userId));
+    return{text:'Draft Quranic theme updated.',data:{theme:result}};
+  }),
 
 ];
