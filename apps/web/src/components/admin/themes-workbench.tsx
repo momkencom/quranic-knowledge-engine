@@ -54,19 +54,23 @@ export function ThemesWorkbench({ locale }: { locale: string }) {
     setLoading(true); setError('');
     try {
       const query = status === 'all' ? '' : '?status=' + encodeURIComponent(status);
-      const response = await fetch('/api/admin/themes' + query,{cache:'no-store'});
-      const data = await response.json();
+      const [response, queueResponse, sourceResponse] = await Promise.all([
+        fetch('/api/admin/themes' + query, { cache: 'no-store' }),
+        fetch('/api/admin/theme-assignments', { cache: 'no-store' }),
+        fetch('/api/admin/themes/source-references', { cache: 'no-store' })
+      ]);
+      const [data, queueData, sourceData] = await Promise.all([
+        response.json(),
+        queueResponse.json(),
+        sourceResponse.json()
+      ]);
       if (!response.ok) throw new Error(data.error || t('Could not load themes.','تعذر تحميل الموضوعات.'));
       setThemes(data.themes || []);
-      const [queueResponse,sourceResponse] = await Promise.all([fetch('/api/admin/theme-assignments',{cache:'no-store'}),fetch('/api/admin/themes/source-references',{cache:'no-store'})]);
-      const queueData = await queueResponse.json();
-      const sourceData = await sourceResponse.json();
       if (!queueResponse.ok) throw new Error(queueData.error || t('Could not load annotation queue.','تعذر تحميل قائمة الإسنادات.'));
       if (!sourceResponse.ok) throw new Error(sourceData.error || t('Could not load evidence sources.','تعذر تحميل المراجع.'));
       setAssignments((queueData.assignments || []).filter((x:Assignment)=>x.review_status==='draft' || x.review_status==='under_review' || x.review_status==='rejected' || x.review_status==='approved'));
       setSources(sourceData.sourceReferences || []);
       if (!selectedTheme && (data.themes || []).length) setSelectedTheme(data.themes.find((x:Theme)=>x.status==='published')?.id || data.themes[0].id);
-      if (selectedTheme) await refreshAudit(selectedTheme);
     } catch (e) { setError(e instanceof Error ? e.message : t('Request failed.','فشل الطلب.')); }
     finally { setLoading(false); }
   }
@@ -78,7 +82,7 @@ export function ThemesWorkbench({ locale }: { locale: string }) {
 
   async function refreshRelations(themeId=selectedTheme) {
     if(!themeId) { setRelations([]); return; }
-    try { const response=await fetch('/api/admin/themes/'+encodeURIComponent(themeId)+'/relations',{cache:'no-store'}); const data=await response.json(); if(response.ok) setRelations(data.relations||[]); await refreshAudit(themeId); }
+    try { const response=await fetch('/api/admin/themes/'+encodeURIComponent(themeId)+'/relations',{cache:'no-store'}); const data=await response.json(); if(response.ok) setRelations(data.relations||[]); }
     catch { /* Keep the primary workbench usable if the optional relation list is unavailable. */ }
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
