@@ -169,7 +169,7 @@ export class PostgresDatabase implements QkeDatabase {
     });
     this.pool.on('error', (error) => {
       // Do not log connection strings, query values, or Quran content.
-      process.stderr.write(`[qke-db] idle client error: ${error.name}\\n`);
+      process.stderr.write(`[qke-db] idle client error: ${error.name}\n`);
     });
   }
 
