@@ -739,7 +739,6 @@ export function mergeQulSqlite(sqlitePath, bundlePath = DEFAULT_BUNDLE, opts = {
   const now = new Date().toISOString();
 
   try {
-    const resourcesRoot = path.dirname(bundlePath || DEFAULT_BUNDLE);
     ensureSqliteSchema(db);
     if (!opts.force && fs.existsSync(bundlePath)) {
       const existingDatasets = Number(db.prepare('SELECT COUNT(*) AS c FROM qke_qul_datasets').get()?.c ?? 0);
@@ -758,7 +757,6 @@ export function mergeQulSqlite(sqlitePath, bundlePath = DEFAULT_BUNDLE, opts = {
         const sampleMeta = db.prepare('SELECT metadata FROM qke_qul_datasets LIMIT 1').get();
         const parsedMeta = safeJsonParse(sampleMeta?.metadata, {});
         if (parsedMeta?.bundleSha256 === bundleSha256) {
-          const resourcesRoot = path.dirname(bundlePath || DEFAULT_BUNDLE);
           return {
             driver: 'sqlite',
             sqlitePath,
