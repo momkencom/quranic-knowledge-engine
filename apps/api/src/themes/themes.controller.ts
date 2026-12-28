@@ -6,7 +6,7 @@ import { ThemesAdminGuard, ThemesEditorGuard, ThemesReviewerGuard } from './them
 import { ThemesService } from './themes.service.js';
 
 interface ThemesAuthenticatedRequest { reviewer: AuthenticatedReviewer; requestId?: string }
-const actor = (request: ThemesAuthenticatedRequest) => ({ ...actor(request), requestId: request.requestId });
+const actor = (request: ThemesAuthenticatedRequest) => ({ ...request.reviewer, requestId: request.requestId });
 
 @Controller('v1')
 export class ThemesController {
@@ -69,8 +69,8 @@ export class ThemesController {
 
   @Post('admin/themes/:id/labels')
   @UseGuards(ThemesEditorGuard)
-  addLabel(@Param('id', new ParseUUIDPipe()) id: string, @Body() body: unknown) {
-    return this.themes.addLabel(id, body);
+  addLabel(@Param('id', new ParseUUIDPipe()) id: string, @Body() body: unknown, @Req() request: ThemesAuthenticatedRequest) {
+    return this.themes.addLabel(id, body, actor(request));
   }
 
 
