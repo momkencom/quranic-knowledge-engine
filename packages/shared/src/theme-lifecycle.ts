@@ -95,7 +95,7 @@ export async function retireTheme(db: ThemeSqlClient, themeId: string, actorId: 
   const descendants = await db.query<{count:string}>(
     `WITH RECURSIVE tree(id,status) AS (
        SELECT id,status FROM qke_theme_nodes WHERE parent_id=$1
-       UNION ALL
+       UNION
        SELECT child.id,child.status FROM qke_theme_nodes child JOIN tree parent ON child.parent_id=parent.id
      )
      SELECT count(*)::text AS count FROM tree WHERE status IN ('under_review','published')`,[themeId]
@@ -107,6 +107,11 @@ export async function retireTheme(db: ThemeSqlClient, themeId: string, actorId: 
      WHERE a.theme_id=$1 AND c.review_status IN ('under_review','approved')`,[themeId]
   );
   if(Number(activeAssignments.rows[0]?.count??0)>0) throw new Error('Supersede active reviewed annotations before retiring this theme.');
+  const activeRelations=await db.query<{count:string}>(
+    `SELECT count(*)::text AS count FROM qke_theme_relations r JOIN knowledge_claims c ON c.id=r.claim_id
+     WHERE (r.subject_theme_id=$1 OR r.object_theme_id=$1) AND c.review_status IN ('under_review','approved')`,[themeId]
+  );
+  if(Number(activeRelations.rows[0]?.count??0)>0) throw new Error('Supersede active reviewed semantic relations before retiring this theme.');
   const result = await db.query(
     "UPDATE qke_theme_nodes SET status='retired',updated_by=$2,updated_at=now() WHERE id=$1 AND status IN ('draft','under_review','published') RETURNING id,status",
     [themeId, actorId]
