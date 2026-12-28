@@ -4,7 +4,7 @@ import { PostgresDatabase } from '@qke/database';
 import { DATABASE } from '../database/database.token.js';
 import type { AuthenticatedReviewer } from '../auth/auth.service.js';
 import { validateCreateThemeInput, validateThemeAssignmentInput, validateThemePatchInput } from './themes.validation.js';
-import { createThemeDraft, updateThemeDraft, createThemeAssignment, createThemeRelation, updateThemeRelation, updateThemeAssignment, supersedeThemeAssignment, updateThemeLabel, deleteThemeLabel, submitThemeRelation, approveThemeRelation, rejectThemeRelation, supersedeThemeRelation, submitThemeAssignment, approveThemeAssignment, rejectThemeAssignment, submitTheme as submitThemeShared, approveTheme as approveThemeShared, retireTheme as retireThemeShared } from '@qke/shared/theme-lifecycle';
+import { createThemeDraft, updateThemeDraft, createThemeLabel, createThemeAssignment, createThemeRelation, updateThemeRelation, updateThemeAssignment, supersedeThemeAssignment, updateThemeLabel, deleteThemeLabel, submitThemeRelation, approveThemeRelation, rejectThemeRelation, supersedeThemeRelation, submitThemeAssignment, approveThemeAssignment, rejectThemeAssignment, submitTheme as submitThemeShared, approveTheme as approveThemeShared, retireTheme as retireThemeShared } from '@qke/shared/theme-lifecycle';
 
 type ThemeActor = AuthenticatedReviewer & { requestId?: string | undefined };
 
@@ -113,32 +113,19 @@ export class ThemesService {
   }
 
   async addLabel(themeId: string, input: unknown, actor: ThemeActor) {
-    const body = input as Record<string, unknown>;
-    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new BadRequestException('Request body must be an object.');
-    const locale = typeof body.locale === 'string' ? body.locale.trim().toLowerCase() : '';
-    const label = typeof body.label === 'string' ? body.label.trim() : '';
-    const labelType = typeof body.labelType === 'string' ? body.labelType : 'alternate';
-    if (!/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(locale) || !label || label.length > 240 ||
-        !['preferred','alternate','transliteration','keyword'].includes(labelType)) {
-      throw new BadRequestException('Invalid localized label.');
-    }
-    const normalized = label.normalize('NFKC').replace(/\s+/g,' ').trim();
-    const client = await this.database.pool.connect();
+    const body=input as Record<string,unknown>;
+    if(!body||typeof body!=='object'||Array.isArray(body)) throw new BadRequestException('Request body must be an object.');
+    const locale=typeof body.locale==='string'?body.locale.trim().toLowerCase():'';
+    const label=typeof body.label==='string'?body.label.trim():'';
+    const labelType=typeof body.labelType==='string'?body.labelType:'alternate';
+    if(!/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(locale)||!label||label.length>240||
+      !['preferred','alternate','transliteration','keyword'].includes(labelType)) throw new BadRequestException('Invalid localized label.');
     try {
-      await client.query('BEGIN');
-      await this.setRequestContext(client, actor.requestId, actor.id);
-      const theme = await client.query("SELECT id FROM qke_theme_nodes WHERE id=$1 AND status='draft' FOR UPDATE",[themeId]);
-      if (!theme.rows[0]) throw new NotFoundException('Draft theme not found.');
-      const result = await client.query(
-        `INSERT INTO qke_theme_labels(theme_id,locale,label,normalized_label,label_type)
-         VALUES($1,$2,$3,$4,$5) RETURNING id,theme_id,locale,label,label_type`,
-        [themeId,locale,label,normalized,labelType]
-      );
-      await client.query('UPDATE qke_theme_nodes SET updated_by=$2,updated_at=now() WHERE id=$1',[themeId,actor.id]);
-      await client.query('COMMIT');
-      return { label: result.rows[0] };
-    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
-    finally { client.release(); }
+      const result=await this.runThemeLifecycle(db=>createThemeLabel(db,themeId,{
+        locale,label,labelType:labelType as 'preferred'|'alternate'|'transliteration'|'keyword'
+      },actor.id),actor.requestId,actor.id);
+      return {label:result};
+    } catch(error) { throw this.mapThemeError(error); }
   }
 
   async addRelation(themeId: string, input: unknown, actor: ThemeActor) {
