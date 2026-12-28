@@ -38,7 +38,7 @@ test('MCP theme approval rejects self-approval before writing', async () => {
     db: db as never,
     principal: { userId: 'author-1', displayName: 'Author' } as never,
     publicBaseUrl: '', policy: {} as never
-  }), /authors cannot approve their own themes/i);
+  }), //author cannot approve their own theme/i);
   assert.equal(calls.length, 1);
 });
 
