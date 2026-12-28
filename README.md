@@ -27,6 +27,10 @@ npm run data:merge:qul     # Merge approved QUL datasets from resources/qul-bund
 npm run dev                # Start Next.js web app on http://localhost:3000
 ```
 
+## Database Configuration
+
+SQLite is the default database for development and production. Set `DATABASE_DRIVER=sqlite` and `SQLITE_PATH` to the persistent database file. A `DATABASE_URL` value does not switch the database engine. PostgreSQL is opt-in: set `DATABASE_DRIVER=postgres` and provide `DATABASE_URL`. For Coolify, `docker-compose.coolify.yml` uses one shared persistent SQLite volume for the web, API, and MCP services; operators choosing PostgreSQL can use `docker-compose.coolify.postgres.yml`. Switching an existing production deployment between engines requires a separately planned backup and data migration; changing the Compose file alone does not migrate existing data.
+
 ## Verification
 
 ```bash
