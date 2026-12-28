@@ -50,10 +50,6 @@ export function resolveDbDriver(env: NodeJS.ProcessEnv = process.env): DbDriver 
   const explicit = env.DATABASE_DRIVER?.trim().toLowerCase();
   if (explicit === 'sqlite') return 'sqlite';
   if (explicit === 'postgres' || explicit === 'postgresql') return 'postgres';
-  const url = env.DATABASE_URL?.trim() ?? '';
-  if (env.NODE_ENV === 'production' && (url.startsWith('postgres://') || url.startsWith('postgresql://'))) {
-    return 'postgres';
-  }
   return 'sqlite';
 }
 
