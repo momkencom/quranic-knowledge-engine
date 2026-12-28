@@ -20,8 +20,8 @@ export function PageHeader({
   icon?: ReactNode;
 }) {
   return (
-    <header className={cn('space-y-4', className)}>
-      <div className="flex flex-wrap items-start justify-between gap-4">
+    <header className={cn('space-y-3 sm:space-y-4', className)}>
+      <div className="flex flex-wrap items-start justify-between gap-3 sm:gap-4">
         <div className="min-w-0 max-w-2xl">
           {eyebrow && (
             <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
@@ -31,14 +31,14 @@ export function PageHeader({
           )}
           <h1
             className={cn(
-              'mt-1 text-2xl font-semibold tracking-tight text-foreground md:text-3xl',
+              'mt-1 text-xl font-semibold tracking-tight text-foreground sm:text-2xl md:text-3xl',
               titleClassName
             )}
           >
             {title}
           </h1>
           {description && (
-            <p className="mt-1.5 text-sm leading-6 text-muted-foreground">{description}</p>
+            <p className="mt-1 text-sm leading-6 text-muted-foreground sm:mt-1.5">{description}</p>
           )}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

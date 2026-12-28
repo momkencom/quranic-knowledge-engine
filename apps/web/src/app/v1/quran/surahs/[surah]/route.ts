@@ -212,7 +212,7 @@ export async function GET(
           });
 
     return NextResponse.json(
-      { surah: meta, verses, hasMushafDisplay: displayByAyah.size > 0, knowledge },
+      { surah: meta, verses, knowledge },
       { headers: { 'Cache-Control': 'no-store' } }
     );
   } catch {

@@ -113,7 +113,7 @@ export async function PATCH(
       }
     }
     const res = await db.query(
-      `UPDATE qke_pattern_collections SET ${sets.join(', ')} WHERE id = ${params.length}`,
+      `UPDATE qke_pattern_collections SET ${sets.join(', ')} WHERE id = $${params.length}`,
       params
     );
     if (res.rowCount === 0) {

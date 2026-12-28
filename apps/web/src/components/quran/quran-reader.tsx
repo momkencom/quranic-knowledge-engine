@@ -7,7 +7,6 @@ import {
   ArrowRight,
   Bookmark,
   BookmarkCheck,
-  BookOpen,
   BookOpenText,
   Check,
   ChevronDown,
@@ -40,10 +39,12 @@ import {
 } from '@/components/ui/sheet';
 import { Slider } from '@/components/ui/slider';
 import { Spinner } from '@/components/ui/spinner';
-import { EmptyState, PageHeader, StatusAlert } from '@/components/shared';
+import { CiteVerseMenu, EmptyState, PageHeader, StatusAlert } from '@/components/shared';
 import { formatNumber } from '@/lib/format';
 import type { AyahKnowledgeEntry, SurahKnowledgeContext } from '@/lib/qke-qul-knowledge';
 import type { SurahMeta } from '@/lib/qke-surahs';
+import { WordOccurrenceDrawer } from '@/components/quran/word-occurrence-drawer';
+import { loadLastRead, saveLastRead, type LastReadPosition } from '@/lib/reading-position';
 
 export type SurahWithCount = SurahMeta & { indexedAyahs: number };
 
@@ -54,7 +55,7 @@ export type ReaderWord = {
   occurrenceId: string | null;
 };
 
-export type MushafDisplayInfo = {
+export type VersePageInfo = {
   jozz: number;
   page: number;
   lineStart: number;
@@ -71,7 +72,7 @@ export type ReaderVerse = {
   ayah: number;
   text: string;
   words: ReaderWord[];
-  display?: MushafDisplayInfo;
+  display?: VersePageInfo;
   displayOnly?: boolean;
 };
 
@@ -141,7 +142,7 @@ export function QuranReader({
   const [copiedTextAyah, setCopiedTextAyah] = useState<number | null>(null);
 
   const [fontSize, setFontSize] = useState<number>(28);
-  const [viewMode, setViewMode] = useState<'list' | 'continuous' | 'mushaf'>('list');
+  const [viewMode, setViewMode] = useState<'list' | 'continuous'>('list');
 
   const [bookmarks, setBookmarks] = useState<ReaderBookmark[]>(initialBookmarks);
   const [bookmarksOpen, setBookmarksOpen] = useState(false);
@@ -160,6 +161,7 @@ export function QuranReader({
   const [knowledge, setKnowledge] = useState<SurahKnowledgeContext | null>(initialKnowledge);
   const [knowledgeVerse, setKnowledgeVerse] = useState<ReaderVerse | null>(null);
   const [mobileSurahsOpen, setMobileSurahsOpen] = useState(false);
+  const [lastRead, setLastRead] = useState<LastReadPosition | null>(null);
 
   const bookmarksMap = useMemo(() => {
     const map = new Map<string, ReaderBookmark>();
@@ -181,13 +183,30 @@ export function QuranReader({
         setFontSize(savedSize);
       }
       const savedView = localStorage.getItem(VIEW_MODE_KEY);
-      if (savedView === 'continuous' || savedView === 'list' || savedView === 'mushaf') {
+      if (savedView === 'continuous' || savedView === 'list') {
         setViewMode(savedView);
       }
+      setLastRead(loadLastRead());
     } catch {
       // ignore storage errors
     }
   }, []);
+
+  // Persist current reading position when viewing a surah in the reader
+  useEffect(() => {
+    if (loadingSurah || verses.length === 0) return;
+    const match = highlightedAyah ? verses.find((v) => v.ayah === highlightedAyah) : verses[0];
+    const resolvedPage = match?.display?.page ?? 1;
+    const clampedPage = Math.max(1, Math.min(604, resolvedPage));
+    saveLastRead({
+      surah: selectedSurah.number,
+      ayah: highlightedAyah ?? verses[0]?.ayah ?? null,
+      page: clampedPage,
+      view: 'reading',
+      nameAr: selectedSurah.nameAr,
+      nameEn: selectedSurah.nameEn
+    });
+  }, [highlightedAyah, loadingSurah, selectedSurah.nameAr, selectedSurah.nameEn, selectedSurah.number, verses]);
 
   // Scroll to deep-linked ayah when verses are rendered
   useEffect(() => {
@@ -226,7 +245,7 @@ export function QuranReader({
     }
   }
 
-  function handleViewModeChange(next: 'list' | 'continuous' | 'mushaf') {
+  function handleViewModeChange(next: 'list' | 'continuous') {
     setViewMode(next);
     try {
       localStorage.setItem(VIEW_MODE_KEY, next);
@@ -249,47 +268,25 @@ export function QuranReader({
     }
   }
 
-  const hasMushafDisplay = useMemo(
-    () => verses.some((v) => Boolean(v.display?.glyphText)),
-    [verses]
-  );
+  function safeVerseTextForCitation(verse: ReaderVerse): string {
+    return verse.displayOnly ? (verse.display?.emlaeyText ?? verse.text) : verse.text;
+  }
+
+  function verseEditionLabel(verse: ReaderVerse): string {
+    if (verse.displayOnly) {
+      return ar
+        ? 'حفص الذكي v8 (النص الإملائي)'
+        : 'KFGQPC Hafs Smart v8 (Imla’i fallback)';
+    }
+    return ar
+      ? 'الطبعة العثمانية (تنزيل عبر QUL)'
+      : 'Tanzil Uthmani Edition via QUL';
+  }
 
   const hasDisplayOnlyVerses = useMemo(
     () => verses.length > 0 && verses.every((v) => Boolean(v.displayOnly)),
     [verses]
   );
-
-  const mushafPages = useMemo(() => {
-    const groups: Array<{
-      page: number;
-      jozz: number;
-      lineStart: number;
-      lineEnd: number;
-      verses: ReaderVerse[];
-    }> = [];
-    const byPage = new Map<number, (typeof groups)[number]>();
-
-    for (const v of verses) {
-      if (!v.display) continue;
-      let group = byPage.get(v.display.page);
-      if (!group) {
-        group = {
-          page: v.display.page,
-          jozz: v.display.jozz,
-          lineStart: v.display.lineStart,
-          lineEnd: v.display.lineEnd,
-          verses: []
-        };
-        byPage.set(v.display.page, group);
-        groups.push(group);
-      } else {
-        if (v.display.lineStart < group.lineStart) group.lineStart = v.display.lineStart;
-        if (v.display.lineEnd > group.lineEnd) group.lineEnd = v.display.lineEnd;
-      }
-      group.verses.push(v);
-    }
-    return groups;
-  }, [verses]);
 
   async function selectSurah(meta: SurahWithCount, targetAyah: number | null = null) {
     setSelectedSurah(meta);
@@ -430,22 +427,8 @@ export function QuranReader({
     }
   }
 
-  async function openWord(surah: number, ayah: number, word: ReaderWord) {
+  function openWord(surah: number, ayah: number, word: ReaderWord) {
     setSelectedWord({ surah, ayah, word });
-    setAnalyses([]);
-    setAnalysesError('');
-    if (!word.occurrenceId) return;
-    setLoadingAnalyses(true);
-    try {
-      const res = await fetch(`/v1/words/${encodeURIComponent(word.occurrenceId)}/analyses`, { cache: 'no-store' });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? t('Could not load analyses.', 'تعذر تحميل التحليلات.'));
-      setAnalyses(data.analyses ?? []);
-    } catch (e) {
-      setAnalysesError(e instanceof Error ? e.message : t('Could not load analyses.', 'تعذر تحميل التحليلات.'));
-    } finally {
-      setLoadingAnalyses(false);
-    }
   }
 
   const reviewLabel = (status: string) => {
@@ -466,15 +449,35 @@ export function QuranReader({
         )}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline" className="font-mono text-xs tabular-nums">
+            <Badge variant="outline" className="hidden font-mono text-xs tabular-nums sm:inline-flex">
               {formatNumber(totalIndexed)} {t('indexed verses', 'آية مفهرسة')}
             </Badge>
+            {lastRead && lastRead.surah !== selectedSurah.number && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const meta = surahByNumber.get(lastRead.surah);
+                  if (meta) void selectSurah(meta, lastRead.ayah);
+                }}
+                className="h-10 gap-1.5 sm:h-9"
+              >
+                <Arrow className="size-3.5" />
+                <span className="tabular-nums">
+                  {t(
+                    `Resume ${lastRead.nameEn || `Surah ${lastRead.surah}`}`,
+                    `متابعة ${lastRead.nameAr || `سورة ${lastRead.surah}`}`
+                  )}
+                </span>
+              </Button>
+            )}
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={() => setBookmarksOpen(true)}
-              className="gap-1.5"
+              className="h-10 gap-1.5 sm:h-9"
             >
               <Bookmark className="size-3.5" />
               <span>{t('Bookmarks', 'العلامات المرجعية')}</span>
@@ -535,8 +538,8 @@ export function QuranReader({
           </ScrollArea>
         </Card>
 
-        <Card className="min-h-[420px] gap-0 p-5 md:p-8">
-          <div className="mb-5 flex flex-wrap items-start justify-between gap-4 border-b border-border pb-4">
+        <Card className="min-h-[420px] gap-0 p-4 sm:p-5 md:p-8">
+          <div className="mb-4 flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4 sm:mb-5 sm:gap-4">
             <div className="min-w-0 space-y-1">
               <div className="flex items-center gap-2">
                 <Button
@@ -544,7 +547,7 @@ export function QuranReader({
                   variant="outline"
                   size="sm"
                   onClick={() => setMobileSurahsOpen(true)}
-                  className="h-9 gap-1.5 whitespace-nowrap shrink-0 lg:hidden"
+                  className="h-10 gap-1.5 whitespace-nowrap shrink-0 lg:hidden"
                   aria-label={t('Select surah', 'اختيار السورة')}
                 >
                   <List className="size-3.5" />
@@ -586,8 +589,8 @@ export function QuranReader({
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-4">
-              <div className="flex items-center gap-2.5" aria-label={t('Font size', 'حجم الخط')}>
+            <div className="flex w-full flex-wrap items-center justify-between gap-3 sm:w-auto sm:justify-end sm:gap-4">
+              <div className="flex items-center gap-2" aria-label={t('Font size', 'حجم الخط')}>
                 <Type className="size-3.5 text-muted-foreground" />
                 <Slider
                   value={[fontSize]}
@@ -595,7 +598,7 @@ export function QuranReader({
                   max={44}
                   step={2}
                   onValueChange={handleFontSizeChange}
-                  className="w-24 sm:w-28"
+                  className="w-20 sm:w-28"
                   aria-label={t('Quran text font size', 'حجم خط النص القرآني')}
                 />
                 <span className="w-9 font-mono text-[11px] tabular-nums text-muted-foreground" dir="ltr">
@@ -626,17 +629,6 @@ export function QuranReader({
                   <AlignJustify className="size-3.5" />
                   <span className="hidden sm:inline">{t('Continuous', 'متصل')}</span>
                 </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={viewMode === 'mushaf' ? 'secondary' : 'ghost'}
-                  onClick={() => handleViewModeChange('mushaf')}
-                  aria-pressed={viewMode === 'mushaf'}
-                  className="h-9 shrink-0 gap-1 whitespace-nowrap px-2.5 text-xs sm:h-7"
-                >
-                  <BookOpen className="size-3.5" />
-                  <span>{t('Mushaf', 'مصحف')}</span>
-                </Button>
               </div>
             </div>
           </div>
@@ -646,16 +638,8 @@ export function QuranReader({
           {hasDisplayOnlyVerses && (
             <StatusAlert tone="info" className="mb-4">
               {t(
-                'Showing KFGQPC Hafs Smart display layer while canonical QUL text and word indexing are not yet seeded in this database.',
-                'يُعرض النص من طبقة العرض (حفص الذكي - مجمع الملك فهد) ريثما تُحمَّل بيانات النص العثماني المفهرس في قاعدة البيانات.'
-              )}
-            </StatusAlert>
-          )}
-          {viewMode === 'mushaf' && verses.length > 0 && !hasMushafDisplay && (
-            <StatusAlert tone="info" className="mb-4">
-              {t(
-                'Mushaf glyph display data is not seeded for this surah yet. Falling back to canonical text.',
-                'بيانات عرض المصحف (حفص الذكي) غير متاحة لهذه السورة حالياً. يتم العرض بالنص القياسي.'
+                'Showing clean fallback text while canonical QUL text and word indexing are not yet seeded in this database.',
+                'يُعرض النص الإملائي البديل ريثما تُحمَّل بيانات النص العثماني المفهرس في قاعدة البيانات.'
               )}
             </StatusAlert>
           )}
@@ -683,130 +667,6 @@ export function QuranReader({
                 </Button>
               }
             />
-          ) : viewMode === 'mushaf' && hasMushafDisplay ? (
-            <div className="space-y-8">
-              {mushafPages.map((pg, idx) => (
-                <section
-                  key={`page-${pg.page}`}
-                  aria-label={`${t('Page', 'صفحة')} ${pg.page}`}
-                  className={idx > 0 ? 'border-t border-border pt-6' : ''}
-                >
-                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-2 text-xs text-muted-foreground tabular-nums">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <span className="font-medium text-foreground">
-                        {t('Page', 'صفحة')} {pg.page}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>
-                        {t('Juz', 'الجزء')} {pg.jozz}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>
-                        {pg.lineStart === pg.lineEnd
-                          ? `${t('Line', 'سطر')} ${pg.lineStart}`
-                          : `${t('Lines', 'أسطر')} ${pg.lineStart}–${pg.lineEnd}`}
-                      </span>
-                    </div>
-                    <span className="font-mono text-[11px]" dir="ltr">
-                      {pg.verses[0]?.surah}:{pg.verses[0]?.ayah}
-                      {pg.verses.length > 1 ? `–${pg.verses[pg.verses.length - 1]?.ayah}` : ''}
-                    </span>
-                  </div>
-
-                  <div
-                    className="mushaf-smart-text text-justify leading-[2.3] text-foreground"
-                    dir="rtl"
-                    style={{ fontSize: `${fontSize}px` }}
-                  >
-                    {pg.verses.map((v) => {
-                      const key = bookmarkKey(v.surah, v.ayah);
-                      const isTarget = highlightedAyah === v.ayah;
-                      const isBookmarked = bookmarksMap.has(key);
-                      const isTextCopied = copiedTextAyah === v.ayah;
-                      return (
-                        <span
-                          key={v.sourceRecordKey}
-                          id={`ayah-${v.ayah}`}
-                          className={`group rounded-[var(--radius)] transition-colors ${
-                            isTarget ? 'bg-accent/80 ring-1 ring-primary/35' : ''
-                          }`}
-                        >
-                          <span>{v.display?.glyphText ?? v.text}</span>
-                          <span className="mx-1.5 inline-flex items-center gap-0.5 align-middle font-sans text-xs tabular-nums text-muted-foreground">
-                            <button
-                              type="button"
-                              onClick={() => void copyAyahLink(v.surah, v.ayah)}
-                              title={t('Copy link to ayah', 'نسخ رابط الآية')}
-                              className={`cursor-pointer px-0.5 transition-colors hover:text-primary ${
-                                isBookmarked ? 'font-semibold text-primary' : ''
-                              }`}
-                            >
-                              ﴿{v.ayah}﴾
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void copyVerseText(v)}
-                              aria-label={t('Copy clean verse text', 'نسخ نص الآية')}
-                              title={
-                                isTextCopied
-                                  ? t('Clean text copied', 'تم نسخ النص')
-                                  : t('Copy clean verse text', 'نسخ نص الآية')
-                              }
-                              className="cursor-pointer opacity-70 transition-opacity hover:text-primary hover:opacity-100"
-                            >
-                              {isTextCopied ? (
-                                <Check className="size-3 text-primary" />
-                              ) : (
-                                <Copy className="size-3" />
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void toggleBookmark(v.surah, v.ayah)}
-                              aria-label={
-                                isBookmarked
-                                  ? t('Remove bookmark', 'إزالة العلامة المرجعية')
-                                  : t('Bookmark ayah', 'حفظ علامة مرجعية')
-                              }
-                              title={
-                                isBookmarked
-                                  ? t('Remove bookmark', 'إزالة العلامة المرجعية')
-                                  : t('Bookmark ayah', 'حفظ علامة مرجعية')
-                              }
-                              className={`cursor-pointer transition-opacity hover:text-primary ${
-                                isBookmarked ? 'text-primary opacity-100' : 'opacity-70 hover:opacity-100'
-                              }`}
-                            >
-                              {isBookmarked ? (
-                                <BookmarkCheck className="size-3" />
-                              ) : (
-                                <Bookmark className="size-3" />
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setKnowledgeVerse(v)}
-                              aria-label={t('Topics, Mutashabihat & Similar Ayahs', 'الموضوعات والمتشابهات والآيات المماثلة')}
-                              title={t('Topics & Cross-references', 'الموضوعات والمتشابهات')}
-                              className="cursor-pointer opacity-70 transition-opacity hover:text-primary hover:opacity-100"
-                            >
-                              <Sparkles className="size-3" />
-                            </button>
-                          </span>
-                        </span>
-                      );
-                    })}
-                  </div>
-                </section>
-              ))}
-
-              <p className="border-t border-border pt-4 text-[11px] leading-5 text-muted-foreground">
-                {t(
-                  'Mushaf glyph display powered by the unmodified KFGQPC Hafs Smart v8 font (King Fahd Glorious Quran Printing Complex, ISBN 978-603-8187-46-3). Search, morphology, and clipboard copy strictly use clean canonical/imla’i text.',
-                  'يعتمد عرض المصحف على خط حفص الذكي (الإصدار 8) غير المعدّل من مجمع الملك فهد لطباعة المصحف الشريف (ردمك 978-603-8187-46-3). يستخدم البحث والتحليل الصرفي والنسخ النص القياسي النظيف حصراً.'
-                )}
-              </p>
-            </div>
           ) : viewMode === 'continuous' ? (
             <div
               className="quran-text text-justify leading-[2.35] text-foreground"
@@ -866,6 +726,17 @@ export function QuranReader({
                       >
                         <Sparkles className="size-3" />
                       </button>
+                      <CiteVerseMenu
+                        variant="inline"
+                        surah={v.surah}
+                        ayah={v.ayah}
+                        text={safeVerseTextForCitation(v)}
+                        locale={locale}
+                        page={v.display?.page ?? null}
+                        jozz={v.display?.jozz ?? null}
+                        editionLabel={verseEditionLabel(v)}
+                        className="text-muted-foreground"
+                      />
                     </span>
                   </span>
                 );
@@ -928,6 +799,16 @@ export function QuranReader({
                             <Copy className="size-3.5" />
                           )}
                         </Button>
+                        <CiteVerseMenu
+                          variant="icon"
+                          surah={v.surah}
+                          ayah={v.ayah}
+                          text={safeVerseTextForCitation(v)}
+                          locale={locale}
+                          page={v.display?.page ?? null}
+                          jozz={v.display?.jozz ?? null}
+                          editionLabel={verseEditionLabel(v)}
+                        />
                         <Button
                           type="button"
                           variant="ghost"
@@ -1063,137 +944,19 @@ export function QuranReader({
         </Card>
       </div>
 
-      {/* Word analysis drawer */}
-      <Sheet open={Boolean(selectedWord)} onOpenChange={(open) => { if (!open) setSelectedWord(null); }}>
-        <SheetContent
-          side={ar ? 'left' : 'right'}
-          className="flex w-full max-w-md flex-col gap-0 bg-card p-0 sm:max-w-md"
-        >
-          {selectedWord && (
-            <>
-              <SheetHeader className="border-b border-border px-5 py-4">
-                <SheetDescription className="text-[11px] font-medium">
-                  {t('Word provenance & analysis', 'موضع الكلمة وتحليلها')}
-                </SheetDescription>
-                <SheetTitle className="font-mono text-xs tabular-nums" dir="ltr">
-                  {selectedWord.surah}:{selectedWord.ayah}:{selectedWord.word.position}
-                </SheetTitle>
-              </SheetHeader>
-
-              <ScrollArea className="flex-1" dir={ar ? 'rtl' : 'ltr'}>
-                <div className="space-y-5 p-5">
-                  <Card className="bg-muted/40 py-6 text-center shadow-none">
-                    <p className="quran-text text-4xl leading-relaxed text-foreground" dir="rtl">
-                      {selectedWord.word.text}
-                    </p>
-                  </Card>
-
-                  <div className="grid gap-2">
-                    <Button asChild className="w-full gap-2">
-                      <Link
-                        href={`/search?q=${encodeURIComponent(selectedWord.word.text)}&scope=words&mode=word&normalize=true`}
-                      >
-                        <Search className="size-4" />
-                        {t('Search all occurrences in Quran', 'البحث عن جميع مواضع الكلمة')}
-                      </Link>
-                    </Button>
-                    <Button variant="outline" asChild className="w-full gap-2">
-                      <Link
-                        href={`/search?q=${encodeURIComponent(selectedWord.word.text)}&scope=verses&mode=word&normalize=true`}
-                      >
-                        <BookOpenText className="size-4" />
-                        {t('Find verses containing this word', 'عرض الآيات المحتوية على الكلمة')}
-                      </Link>
-                    </Button>
-                  </div>
-
-                  {selectedWord.word.occurrenceId && (
-                    <>
-                      <Separator />
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-muted-foreground">{t('Occurrence record', 'سجل الموضع')}</span>
-                        <Button variant="link" size="sm" asChild className="h-auto px-0 text-xs">
-                          <Link href={`/words/${selectedWord.word.occurrenceId}`}>
-                            {t('Full word page', 'صفحة الكلمة')}
-                            <ExternalLink className="size-3.5" />
-                          </Link>
-                        </Button>
-                      </div>
-                    </>
-                  )}
-
-                  <Separator />
-
-                  <div className="space-y-3">
-                    <h3 className="text-xs font-semibold text-foreground">
-                      {t('Documented morphology analyses', 'التحليلات الصرفية الموثقة')}
-                    </h3>
-
-                    {loadingAnalyses ? (
-                      <div className="flex items-center gap-2 py-6 text-xs text-muted-foreground">
-                        <Spinner className="size-3.5" />
-                        <span>{t('Loading analyses…', 'جارٍ تحميل التحليلات…')}</span>
-                      </div>
-                    ) : analysesError ? (
-                      <StatusAlert tone="error">{analysesError}</StatusAlert>
-                    ) : analyses.length === 0 ? (
-                      <Card className="bg-muted/30 p-4 text-xs leading-6 text-muted-foreground shadow-none">
-                        {t(
-                          'No morphology analyses are attached to this word yet. This system never infers roots or lemmas automatically.',
-                          'لا توجد تحليلات صرفية مرتبطة بهذه الكلمة حالياً. لا يستنتج النظام الجذور أو الأصول الصرفية تلقائياً.'
-                        )}
-                      </Card>
-                    ) : (
-                      <Card className="divide-y divide-border p-0 shadow-none">
-                        {analyses.map((a) => (
-                          <div key={a.analysis_id} className="space-y-2 p-4 text-xs">
-                            <div className="flex items-center justify-between gap-2">
-                              <Badge variant={a.review_status === 'reviewed' ? 'default' : 'outline'}>
-                                {reviewLabel(a.review_status)}
-                              </Badge>
-                              <span className="font-mono text-[11px] text-muted-foreground">
-                                {a.part_of_speech ?? '—'}
-                              </span>
-                            </div>
-                            <dl className="grid grid-cols-2 gap-2">
-                              <div>
-                                <dt className="text-muted-foreground">{t('Lemma', 'الأصل')}</dt>
-                                <dd className="quran-text text-base text-foreground">{a.lemma_text ?? '—'}</dd>
-                              </div>
-                              <div>
-                                <dt className="text-muted-foreground">{t('Root', 'الجذر')}</dt>
-                                <dd className="quran-text text-base text-foreground">
-                                  {a.root_id && a.root_text ? (
-                                    <Link href={`/roots/${a.root_id}`} className="text-primary hover:underline">
-                                      {a.root_text}
-                                    </Link>
-                                  ) : (
-                                    a.root_text ?? '—'
-                                  )}
-                                </dd>
-                              </div>
-                            </dl>
-                            {(a.source_title || a.dataset_key) && (
-                              <p className="text-[11px] text-muted-foreground">
-                                {t('Source', 'المصدر')}: {a.source_title ?? a.dataset_key}
-                                {a.dataset_version ? ` · v${a.dataset_version}` : ''}
-                                {a.license_status ? ` · ${a.license_status}` : ''}
-                              </p>
-                            )}
-                            {a.review_rationale && (
-                              <p className="text-[11px] leading-5 text-muted-foreground">{a.review_rationale}</p>
-                            )}
-                          </div>
-                        ))}
-                      </Card>
-                    )}
-                  </div>
-                </div>
-              </ScrollArea>
-            </>
-          )}
-        </SheetContent>
-      </Sheet>
+      {/* Enhanced Word Occurrence & Morphology Drawer */}
+      <WordOccurrenceDrawer
+        selectedWord={selectedWord}
+        currentSurahNumber={selectedSurah.number}
+        onClose={() => setSelectedWord(null)}
+        onSelectVerse={(s, a) => {
+          setSelectedWord(null);
+          if (s === selectedSurah.number) {
+            const el = document.getElementById(`ayah-${a}`);
+            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        }}
+      />
 
       {/* Reading bookmarks drawer */}
       <Sheet open={bookmarksOpen} onOpenChange={setBookmarksOpen}>
@@ -1388,6 +1151,18 @@ export function QuranReader({
                           ? (knowledgeVerse.display?.emlaeyText ?? knowledgeVerse.text)
                           : knowledgeVerse.text}
                       </p>
+                      <div className="mt-3 flex justify-end border-t border-border/60 pt-2.5">
+                        <CiteVerseMenu
+                          variant="link"
+                          surah={knowledgeVerse.surah}
+                          ayah={knowledgeVerse.ayah}
+                          text={safeVerseTextForCitation(knowledgeVerse)}
+                          locale={locale}
+                          page={knowledgeVerse.display?.page ?? null}
+                          jozz={knowledgeVerse.display?.jozz ?? null}
+                          editionLabel={verseEditionLabel(knowledgeVerse)}
+                        />
+                      </div>
                     </Card>
 
                     {/* Topics */}

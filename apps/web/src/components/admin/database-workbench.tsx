@@ -117,6 +117,17 @@ export function DatabaseWorkbench({
   } | null>(null);
   const [confirmVacuumOpen, setConfirmVacuumOpen] = useState(false);
 
+  // Seeds state
+  const [runningSeedTarget, setRunningSeedTarget] = useState<string | null>(null);
+  const [confirmForceSeedsOpen, setConfirmForceSeedsOpen] = useState(false);
+  const [seedReport, setSeedReport] = useState<{
+    target: string;
+    force: boolean;
+    ok: boolean;
+    durationMs: number;
+    steps: Array<{ id: string; label: string; ok: boolean; durationMs: number; output: string }>;
+  } | null>(null);
+
   const filteredTables = useMemo(() => {
     const q = tableFilter.trim().toLowerCase();
     if (!q) return overview.tables;
@@ -306,6 +317,42 @@ export function DatabaseWorkbench({
       setErrorMsg(msg);
       toast.error(msg);
     } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRunSeeds(target: 'all' | 'hafs' | 'qul', force = false) {
+    const key = `${target}:${force ? 'force' : 'normal'}`;
+    setBusy(true);
+    setRunningSeedTarget(key);
+    setErrorMsg(null);
+    setSeedReport(null);
+    try {
+      const res = await fetch('/api/admin/database', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'run_seeds', target, force })
+      });
+      const payload = await res.json();
+      if (payload.seedReport) {
+        setSeedReport(payload.seedReport);
+      }
+      if (!res.ok) throw new Error(payload.error || (ar ? 'فشل تشغيل البذور' : 'Seed execution failed'));
+      toast.success(
+        ar
+          ? `تم تشغيل البذور بنجاح (${formatNumber(payload.durationMs ?? 0)} مللي ثانية)`
+          : `Seeds completed (${formatNumber(payload.durationMs ?? 0)} ms)`
+      );
+      await refreshOverview();
+      if (selectedTable) {
+        void loadTable(selectedTable, inspection?.page ?? 1, rowSearch);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : ar ? 'فشل تشغيل البذور' : 'Seed execution failed';
+      setErrorMsg(msg);
+      toast.error(msg);
+    } finally {
+      setRunningSeedTarget(null);
       setBusy(false);
     }
   }
@@ -972,7 +1019,105 @@ export function DatabaseWorkbench({
                 </Button>
               </CardContent>
             </Card>
+
+            <Card className="border-primary/30 bg-primary/5 md:col-span-2">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Play className="size-4 text-primary" />
+                  <span>{ar ? 'تشغيل وتحديث البذور المعرفية' : 'Corpus & knowledge seeds'}</span>
+                </CardTitle>
+                <CardDescription>
+                  {ar
+                    ? 'تشغيل سكربتات البذور بشكل آمن ومُتكرر (idempotent) لتعبئة نص المصحف حفص سمارت، وحزم QUL، والموضوعات، والمتشابهات، والتحليلات الصرفية.'
+                    : 'Safely run idempotent seed scripts for Hafs Smart Mushaf display verses, QUL corpus records, topics, mutashabihat, and morphology roots/lemmas.'}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-wrap items-center gap-2.5">
+                <Button
+                  disabled={busy}
+                  onClick={() => void handleRunSeeds('all', false)}
+                  className="gap-2"
+                >
+                  {runningSeedTarget === 'all:normal' ? (
+                    <RefreshCw className="size-4 animate-spin" />
+                  ) : (
+                    <Play className="size-4" />
+                  )}
+                  <span>{ar ? 'تشغيل جميع البذور' : 'Run all seeds'}</span>
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => void handleRunSeeds('hafs', false)}
+                  className="gap-2 bg-background"
+                >
+                  {runningSeedTarget === 'hafs:normal' ? (
+                    <RefreshCw className="size-4 animate-spin" />
+                  ) : (
+                    <Database className="size-4" />
+                  )}
+                  <span>{ar ? 'مصحف حفص سمارت' : 'Hafs Smart Mushaf'}</span>
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => void handleRunSeeds('qul', false)}
+                  className="gap-2 bg-background"
+                >
+                  {runningSeedTarget === 'qul:normal' ? (
+                    <RefreshCw className="size-4 animate-spin" />
+                  ) : (
+                    <RefreshCw className="size-4" />
+                  )}
+                  <span>{ar ? 'حزم QUL والصرف' : 'QUL & Morphology'}</span>
+                </Button>
+                <Button
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => setConfirmForceSeedsOpen(true)}
+                  className="gap-2 text-muted-foreground hover:text-foreground"
+                >
+                  {runningSeedTarget === 'qul:force' ? (
+                    <RefreshCw className="size-4 animate-spin" />
+                  ) : (
+                    <Wrench className="size-4" />
+                  )}
+                  <span>{ar ? 'إعادة دمج QUL قسرياً' : 'Force re-merge QUL'}</span>
+                </Button>
+              </CardContent>
+            </Card>
           </div>
+
+          {seedReport && (
+            <StatusAlert
+              tone={seedReport.ok ? 'success' : 'error'}
+              title={
+                ar
+                  ? `نتيجة تشغيل البذور (${seedReport.durationMs}ms)`
+                  : `Seed execution report (${seedReport.durationMs}ms)`
+              }
+            >
+              <div className="mt-2 space-y-2">
+                {seedReport.steps.map((step) => (
+                  <div key={step.id} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs font-medium">
+                      <span>
+                        {step.label} · {step.ok ? (ar ? 'ناجح' : 'OK') : (ar ? 'فشل' : 'Failed')}
+                      </span>
+                      <span className="font-mono text-[11px] text-muted-foreground tabular-nums" dir="ltr">
+                        {step.durationMs}ms
+                      </span>
+                    </div>
+                    {step.output && (
+                      <pre className="max-h-60 overflow-auto rounded border border-border/60 bg-background/70 p-2 font-mono text-[11px] whitespace-pre-wrap" dir="ltr">
+                        {step.output}
+                      </pre>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </StatusAlert>
+          )}
 
           {maintenanceReport && (
             <StatusAlert
@@ -1099,6 +1244,33 @@ export function DatabaseWorkbench({
               }}
             >
               {ar ? 'متابعة التنفيذ' : 'Run VACUUM'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Confirm Force QUL Re-merge */}
+      <AlertDialog open={confirmForceSeedsOpen} onOpenChange={setConfirmForceSeedsOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {ar ? 'تأكيد إعادة دمج حزم QUL قسرياً' : 'Confirm forced QUL re-merge'}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {ar
+                ? 'سيتم تخطي فحص بصمة الحزمة وإعادة معالجة جميع ملفات QUL والصرف (عملية قد تستغرق بضع ثوانٍ وتُحافظ على البيانات الحالية).'
+                : 'This bypasses the bundle checksum fast-path and re-runs the full QUL corpus and morphology merge.'}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{ar ? 'إلغاء' : 'Cancel'}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setConfirmForceSeedsOpen(false);
+                void handleRunSeeds('qul', true);
+              }}
+            >
+              {ar ? 'متابعة إعادة الدمج' : 'Force re-merge'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

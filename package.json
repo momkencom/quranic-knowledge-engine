@@ -8,10 +8,10 @@
   },
   "packageManager": "npm@10.9.4",
   "scripts": {
-    "predev": "node scripts/seed-hafs-smart.mjs && node scripts/merge-qul-to-midad.mjs",
+    "predev": "npm run mcp:build && node scripts/seed-hafs-smart.mjs && node scripts/merge-qul-to-midad.mjs",
     "dev": "npm run dev --workspace=apps/web",
-    "build": "npm run build --workspace=apps/web",
-    "prestart": "node scripts/seed-hafs-smart.mjs && node scripts/merge-qul-to-midad.mjs",
+    "build": "npm run mcp:build && npm run build --workspace=apps/web",
+    "prestart": "npm run mcp:build && node scripts/seed-hafs-smart.mjs && node scripts/merge-qul-to-midad.mjs",
     "start": "npm run start --workspace=apps/web",
     "test": "node --test",
     "lint": "eslint .",

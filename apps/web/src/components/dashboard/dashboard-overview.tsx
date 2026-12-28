@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -13,6 +14,7 @@ import {
   LogIn,
   Scale,
   Search,
+  Settings,
   Shapes,
   Tags,
   Upload,
@@ -39,6 +41,7 @@ import {
 } from '@/components/dashboard/corpus-coverage-chart';
 import { formatDateTimeUtc, formatNumber } from '@/lib/format';
 import type { CurrentUserSummary } from '@/lib/qke-current-user';
+import { loadLastRead, type LastReadPosition } from '@/lib/reading-position';
 
 export type DashboardActivityItem = {
   id: string;
@@ -80,7 +83,6 @@ export type DashboardStats = {
   qulDatasetsApproved?: number;
   qulDatasetsHeld?: number;
   scriptEditionsCount?: number;
-  mushafDisplayVerses?: number;
   topicsCount?: number;
   similarAyahsCount?: number;
   mutashabihatCount?: number;
@@ -113,10 +115,17 @@ export function DashboardOverview({
 }) {
   const ar = locale === 'ar';
   const Arrow = ar ? ArrowLeft : ArrowRight;
+  const [lastRead, setLastRead] = useState<LastReadPosition | null>(null);
+
+  useEffect(() => {
+    setLastRead(loadLastRead());
+  }, []);
+
   const perms = new Set(currentUser?.permissions ?? []);
   const canReview = perms.has('qke.morphology.review.read');
   const canLicenses = perms.has('qke.morphology.license.review');
   const canUsers = perms.has('qke.users.manage');
+  const canSettings = perms.has('qke.mcp.manage') || perms.has('qke.users.manage');
   const canManageDatasets =
     perms.has('qke.quran.import') ||
     perms.has('qke.morphology.review.decide') ||
@@ -146,10 +155,10 @@ export function DashboardOverview({
     },
     {
       icon: BookOpenText,
-      title: ar ? 'قارئ المصحف الشريف' : 'Quran reader',
+      title: ar ? 'قارئ القرآن الكريم' : 'Quran reader',
       description: ar
-        ? 'تصفح السور الـ 114 بالوضع المتصل أو آية بآية أو المصحف مع روابط الموضوعات والمتشابهات.'
-        : 'Read all 114 surahs in verse, continuous, or Mushaf view with linked topics and mutashabihat.',
+        ? 'تصفح السور الـ 114 بالوضع المتصل أو آية بآية مع روابط الموضوعات والمتشابهات.'
+        : 'Read all 114 surahs in verse or continuous view with linked topics and mutashabihat.',
       href: '/quran',
       action: ar ? 'فتح القارئ' : 'Open reader',
       disablePrefetch: false
@@ -213,6 +222,16 @@ export function DashboardOverview({
       href: '/admin/users',
       action: ar ? 'إدارة المستخدمين' : 'Manage users',
       disablePrefetch: true
+    },
+    canSettings && {
+      icon: Settings,
+      title: ar ? 'الإعدادات والتهيئة' : 'Settings & configurations',
+      description: ar
+        ? 'ضبط سياسات المنصة، وضع الصيانة، مفاتيح التهيئة المخصصة، وتشخيص البيئة.'
+        : 'Configure workspace defaults, maintenance notices, custom keys, and runtime diagnostics.',
+      href: '/admin/settings',
+      action: ar ? 'فتح الإعدادات' : 'Open settings',
+      disablePrefetch: true
     }
   ].filter(Boolean) as Array<{
     icon: typeof Search;
@@ -224,7 +243,7 @@ export function DashboardOverview({
   }>;
 
   return (
-    <div className="container-shell space-y-6 py-6 md:py-8">
+    <div className="container-shell space-y-5 py-4 sm:space-y-6 sm:py-6 md:py-8">
       <PageHeader
         eyebrow={
           ar
@@ -252,7 +271,7 @@ export function DashboardOverview({
             <Button variant="outline" asChild size="sm">
               <Link href="/quran">
                 <BookOpenText className="size-4" />
-                {ar ? 'المصحف' : 'Reader'}
+                {ar ? 'القارئ' : 'Reader'}
               </Link>
             </Button>
             {!currentUser ? (
@@ -268,15 +287,15 @@ export function DashboardOverview({
       />
 
       <Tabs defaultValue="overview" dir={ar ? 'rtl' : 'ltr'} className="space-y-5">
-        <TabsList>
+        <TabsList variant="line" className="w-full justify-start sm:w-auto">
           <TabsTrigger value="overview">{ar ? 'نظرة عامة' : 'Overview'}</TabsTrigger>
           <TabsTrigger value="coverage">{ar ? 'تغطية المصحف' : 'Corpus coverage'}</TabsTrigger>
           <TabsTrigger value="activity">{ar ? 'النشاط الأخير' : 'Activity'}</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="overview" className="space-y-6">
-          {/* 4-column shadcn-admin KPI grid */}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <TabsContent value="overview" className="space-y-5 sm:space-y-6">
+          {/* 4-column Fluent 2 KPI grid (2-col on mobile for crisp thumb scanning) */}
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             <KpiCard
               title={ar ? 'الآيات المفهرسة' : 'Indexed verses'}
               value={stats ? formatNumber(stats.verses) : '—'}
@@ -333,7 +352,7 @@ export function DashboardOverview({
               subtitle={
                 stats
                   ? ar
-                    ? `${formatNumber(stats.approvedDatasets)} مجازاً · ${formatNumber(stats.qulDatasetsHeld ?? 0)} بانتظار الترخيص · ${formatNumber(stats.scriptEditionsCount ?? 0)} مصاحف`
+                    ? `${formatNumber(stats.approvedDatasets)} مجازاً · ${formatNumber(stats.qulDatasetsHeld ?? 0)} بانتظار الترخيص · ${formatNumber(stats.scriptEditionsCount ?? 0)} إصدارات`
                     : `${formatNumber(stats.approvedDatasets)} imported · ${formatNumber(stats.qulDatasetsHeld ?? 0)} license-held · ${formatNumber(stats.scriptEditionsCount ?? 0)} scripts`
                   : undefined
               }
@@ -343,7 +362,7 @@ export function DashboardOverview({
 
           {/* Live QUL knowledge & script editions row */}
           {stats ? (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
               <Card className="flex flex-col justify-between gap-2 p-4">
                 <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                   <span>{ar ? 'الموضوعات القرآنية' : 'Quranic topics'}</span>
@@ -377,7 +396,7 @@ export function DashboardOverview({
 
               <Card className="flex flex-col justify-between gap-2 p-4">
                 <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                  <span>{ar ? 'تقسيمات المصحف' : 'Quran divisions'}</span>
+                  <span>{ar ? 'تقسيمات القرآن' : 'Quran divisions'}</span>
                   <Compass className="size-3.5 text-primary" />
                 </div>
                 <div className="flex items-baseline justify-between gap-2">
@@ -390,18 +409,15 @@ export function DashboardOverview({
 
               <Card className="flex flex-col justify-between gap-2 p-4">
                 <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                  <span>{ar ? 'إصدارات الرسم والمصحف' : 'Script & Mushaf editions'}</span>
+                  <span>{ar ? 'إصدارات الرسم النصي' : 'Script editions'}</span>
                   <Layers className="size-3.5 text-primary" />
                 </div>
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="text-xl font-semibold tabular-nums">
                     {formatNumber(stats.scriptEditionsCount ?? 0)}
-                    <span className="ms-1.5 text-xs font-normal text-muted-foreground">
-                      · {formatNumber(stats.mushafDisplayVerses ?? 0)} {ar ? 'حفص' : 'Hafs'}
-                    </span>
                   </span>
                   <Link href="/quran" className="text-xs font-medium text-primary hover:underline">
-                    {ar ? 'المصحف' : 'Mushaf'}
+                    {ar ? 'القارئ' : 'Reader'}
                   </Link>
                 </div>
               </Card>
@@ -491,22 +507,63 @@ export function DashboardOverview({
           <div className="grid gap-4 lg:grid-cols-7">
             <Card className="flex flex-col justify-between gap-4 p-6 lg:col-span-3">
               <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span>{ar ? 'سورة الفاتحة' : 'Al-Fatihah'}</span>
-                <span className="font-mono tabular-nums">01:01</span>
+                <span>
+                  {lastRead
+                    ? ar
+                      ? 'متابعة القراءة'
+                      : 'Continue reading'
+                    : ar
+                      ? 'سورة الفاتحة'
+                      : 'Al-Fatihah'}
+                </span>
+                <span className="font-mono tabular-nums" dir="ltr">
+                  {lastRead
+                    ? `${String(lastRead.surah).padStart(2, '0')}:${String(lastRead.ayah ?? 1).padStart(2, '0')}`
+                    : '01:01'}
+                </span>
               </div>
-              <p className="quran-text my-4 text-center text-3xl leading-[2.2] text-foreground">
-                بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ
-              </p>
+              {lastRead ? (
+                <div className="my-3 space-y-2 text-center">
+                  <p className="font-arabic text-3xl font-semibold text-foreground" dir="rtl">
+                    {lastRead.nameAr ? `سورة ${lastRead.nameAr}` : `${ar ? 'سورة' : 'Surah'} ${lastRead.surah}`}
+                  </p>
+                  <p className="text-xs text-muted-foreground tabular-nums">
+                    {ar
+                      ? `الآية ${formatNumber(lastRead.ayah ?? 1)}`
+                      : `${lastRead.nameEn ? `${lastRead.nameEn} · ` : ''}Ayah ${formatNumber(lastRead.ayah ?? 1)}`}
+                  </p>
+                </div>
+              ) : (
+                <p className="quran-text my-4 text-center text-3xl leading-[2.2] text-foreground">
+                  بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ
+                </p>
+              )}
               <div>
                 <Separator className="mb-3" />
-                <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span>{ar ? 'نقطة انطلاق القارئ الموثق' : 'Reference opening verse'}</span>
-                  <Button variant="link" size="sm" asChild className="h-auto px-0 text-xs">
-                    <Link href="/quran?surah=1&ayah=1">
-                      {ar ? 'افتح في القارئ' : 'Open in reader'}
-                      <Arrow className="size-3.5" />
-                    </Link>
-                  </Button>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                  {lastRead ? (
+                    <>
+                      <span>{ar ? 'متابعة من آخر موضع' : 'Last opened position'}</span>
+                      <Button variant="link" size="sm" asChild className="h-auto px-0 text-xs">
+                        <Link
+                          href={`/quran?surah=${lastRead.surah}${lastRead.ayah ? `&ayah=${lastRead.ayah}` : ''}`}
+                        >
+                          {ar ? 'متابعة القراءة' : 'Continue reading'}
+                          <Arrow className="size-3.5" />
+                        </Link>
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <span>{ar ? 'نقطة انطلاق القارئ الموثق' : 'Reference opening verse'}</span>
+                      <Button variant="link" size="sm" asChild className="h-auto px-0 text-xs">
+                        <Link href="/quran?surah=1&ayah=1">
+                          {ar ? 'افتح في القارئ' : 'Open in reader'}
+                          <Arrow className="size-3.5" />
+                        </Link>
+                      </Button>
+                    </>
+                  )}
                 </div>
               </div>
             </Card>

@@ -1,8 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { BookOpenText, BookText, ChevronLeft, ChevronRight, Search, SlidersHorizontal } from 'lucide-react';
+import { BookOpenText, BookText, ChevronDown, ChevronLeft, ChevronRight, RotateCcw, Search, SlidersHorizontal, X } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { Badge } from '@/components/ui/badge';
@@ -20,7 +20,7 @@ import {
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { Spinner } from '@/components/ui/spinner';
-import { EmptyState, HighlightedText, LabeledField, StatusAlert } from '@/components/shared';
+import { CiteVerseMenu, EmptyState, HighlightedText, LabeledField, StatusAlert } from '@/components/shared';
 import { formatNumber } from '@/lib/format';
 
 type SearchResult = {
@@ -43,6 +43,7 @@ type SearchResponse = {
 
 const apiBase = process.env.NEXT_PUBLIC_QKE_API_URL ?? '';
 const PAGE_SIZE = 25;
+const EXAMPLE_QUERIES = ['الرحمن', 'الصبر', 'التقوى', 'الهدى', 'العلم'];
 
 export function SearchPanel() {
   const t = useTranslations('search');
@@ -59,6 +60,9 @@ export function SearchPanel() {
   const [surah, setSurah] = useState(searchParams.get('surah') ?? '');
   const [fromAyah, setFromAyah] = useState(searchParams.get('fromAyah') ?? '');
   const [toAyah, setToAyah] = useState(searchParams.get('toAyah') ?? '');
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const resultsTopRef = useRef<HTMLElement | null>(null);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -168,6 +172,38 @@ export function SearchPanel() {
     );
   }, [initialQ, initialScope, initialMode, initialNormalize, initialSurah, initialFrom, initialTo, runSearch]);
 
+  // Press "/" to jump straight to the search input
+  useEffect(() => {
+    function handleSlash(e: KeyboardEvent) {
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      e.preventDefault();
+      inputRef.current?.focus();
+    }
+    window.addEventListener('keydown', handleSlash);
+    return () => window.removeEventListener('keydown', handleSlash);
+  }, []);
+
+  async function runExampleQuery(sample: string) {
+    setQuery(sample);
+    const urlParams = new URLSearchParams({ q: sample, scope, mode, normalize: String(normalize) });
+    if (surah) urlParams.set('surah', surah);
+    if (fromAyah) urlParams.set('fromAyah', fromAyah);
+    if (toAyah) urlParams.set('toAyah', toAyah);
+    window.history.replaceState(null, '', `/${locale}/search?${urlParams.toString()}`);
+    await runSearch({ query: sample, mode, scope, normalize, surah, fromAyah, toAyah }, 0);
+  }
+
+  function resetFilters() {
+    setScope('verses');
+    setMode('contains');
+    setNormalize(true);
+    setSurah('');
+    setFromAyah('');
+    setToAyah('');
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!query.trim()) return;
@@ -184,109 +220,182 @@ export function SearchPanel() {
   const hasPrev = offset > 0;
   const hasNext = offset + PAGE_SIZE < total;
 
+  const activeFilterCount =
+    (scope !== 'verses' ? 1 : 0) +
+    (mode !== 'contains' ? 1 : 0) +
+    (!normalize ? 1 : 0) +
+    (surah ? 1 : 0) +
+    (fromAyah ? 1 : 0) +
+    (toAyah ? 1 : 0);
+
   return (
-    <div className="grid gap-6 lg:grid-cols-[296px_1fr]">
-      <Card className="h-fit p-5">
+    <div className="grid gap-4 sm:gap-6 lg:grid-cols-[296px_1fr]">
+      <Card className="h-fit p-4 sm:p-5">
         <CardContent className="p-0">
-          <form onSubmit={submit} className="space-y-4">
+          <form onSubmit={submit} className="space-y-3.5 sm:space-y-4">
             <LabeledField htmlFor="q" label={t('query')}>
-              <Input
-                id="q"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={t('placeholder')}
-                required
-                autoComplete="off"
-              />
-            </LabeledField>
-
-            <LabeledField htmlFor="scope" label={ar ? 'نطاق البحث' : 'Search scope'}>
-              <Select
-                dir={ar ? 'rtl' : 'ltr'}
-                value={scope}
-                onValueChange={(value) => {
-                  setScope(value as 'verses' | 'words');
-                  setMode('contains');
-                }}
-              >
-                <SelectTrigger id="scope" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="verses">{t('verses')}</SelectItem>
-                  <SelectItem value="words">{t('words')}</SelectItem>
-                </SelectContent>
-              </Select>
-            </LabeledField>
-
-            <LabeledField htmlFor="mode" label={t('mode')}>
-              <Select dir={ar ? 'rtl' : 'ltr'} value={mode} onValueChange={setMode}>
-                <SelectTrigger id="mode" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="contains">{t('contains')}</SelectItem>
-                  <SelectItem value="exact">{t('exact')}</SelectItem>
-                  <SelectItem value="phrase">{t('phrase')}</SelectItem>
-                  <SelectItem value="word">{t('word')}</SelectItem>
-                </SelectContent>
-              </Select>
-            </LabeledField>
-
-            <div className="flex items-center gap-2.5">
-              <Checkbox
-                id="normalize"
-                checked={normalize}
-                onCheckedChange={(checked) => setNormalize(checked === true)}
-              />
-              <Label htmlFor="normalize" className="cursor-pointer text-xs font-normal text-foreground">
-                {t('normalize')}
-              </Label>
-            </div>
-
-            <Separator />
-
-            <div className="space-y-3">
-              <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                <SlidersHorizontal className="size-3.5" />
-                {ar ? 'تصفية حسب الموضع' : 'Filter by location'}
-              </div>
-              <LabeledField htmlFor="surah" label={t('surah')}>
+              <div className="relative">
                 <Input
-                  id="surah"
-                  type="number"
-                  min="1"
-                  max="114"
-                  className="tabular-nums"
-                  value={surah}
-                  onChange={(e) => setSurah(e.target.value)}
+                  ref={inputRef}
+                  id="q"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={t('placeholder')}
+                  required
+                  autoComplete="off"
+                  className={query ? 'pe-9' : undefined}
                 />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuery('');
+                      inputRef.current?.focus();
+                    }}
+                    aria-label={ar ? 'مسح عبارة البحث' : 'Clear query'}
+                    className="absolute end-1.5 top-1/2 -translate-y-1/2 cursor-pointer rounded p-1.5 text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                )}
+              </div>
+            </LabeledField>
+
+            <div className="flex items-center gap-2 lg:hidden">
+              <Button type="submit" className="h-10 flex-1" disabled={loading || !query.trim()}>
+                {loading ? (
+                  <>
+                    <Spinner className="size-4" />
+                    {t('loading')}
+                  </>
+                ) : (
+                  <>
+                    <Search className="size-4" />
+                    {t('submit')}
+                  </>
+                )}
+              </Button>
+              <Button
+                type="button"
+                variant={filtersOpen || activeFilterCount > 0 ? 'secondary' : 'outline'}
+                onClick={() => setFiltersOpen((prev) => !prev)}
+                aria-expanded={filtersOpen}
+                className="h-10 shrink-0 gap-1.5 px-3"
+              >
+                <SlidersHorizontal className="size-4" />
+                <span>
+                  {ar ? 'خيارات التصفية' : 'Filters'}
+                  {activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+                </span>
+                <ChevronDown
+                  className={`size-3.5 transition-transform duration-150 ${filtersOpen ? 'rotate-180' : ''}`}
+                />
+              </Button>
+            </div>
+
+            <div
+              className={`${filtersOpen ? 'block' : 'hidden'} space-y-4 pt-1 lg:block lg:pt-0`}
+            >
+              <LabeledField htmlFor="scope" label={ar ? 'نطاق البحث' : 'Search scope'}>
+                <Select
+                  dir={ar ? 'rtl' : 'ltr'}
+                  value={scope}
+                  onValueChange={(value) => {
+                    setScope(value as 'verses' | 'words');
+                    setMode('contains');
+                  }}
+                >
+                  <SelectTrigger id="scope" className="h-10 w-full md:h-9">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="verses">{t('verses')}</SelectItem>
+                    <SelectItem value="words">{t('words')}</SelectItem>
+                  </SelectContent>
+                </Select>
               </LabeledField>
-              <div className="grid grid-cols-2 gap-2.5">
-                <LabeledField htmlFor="from" label={t('from')}>
+
+              <LabeledField htmlFor="mode" label={t('mode')}>
+                <Select dir={ar ? 'rtl' : 'ltr'} value={mode} onValueChange={setMode}>
+                  <SelectTrigger id="mode" className="h-10 w-full md:h-9">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="contains">{t('contains')}</SelectItem>
+                    <SelectItem value="exact">{t('exact')}</SelectItem>
+                    <SelectItem value="phrase">{t('phrase')}</SelectItem>
+                    <SelectItem value="word">{t('word')}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </LabeledField>
+
+              <div className="flex min-h-[36px] items-center gap-2.5 lg:min-h-0">
+                <Checkbox
+                  id="normalize"
+                  checked={normalize}
+                  onCheckedChange={(checked) => setNormalize(checked === true)}
+                />
+                <Label htmlFor="normalize" className="cursor-pointer text-xs font-normal text-foreground">
+                  {t('normalize')}
+                </Label>
+              </div>
+
+              <Separator />
+
+              <div className="space-y-3">
+                <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                  <SlidersHorizontal className="size-3.5" />
+                  {ar ? 'تصفية حسب الموضع' : 'Filter by location'}
+                </div>
+                <LabeledField htmlFor="surah" label={t('surah')}>
                   <Input
-                    id="from"
+                    id="surah"
                     type="number"
                     min="1"
+                    max="114"
                     className="tabular-nums"
-                    value={fromAyah}
-                    onChange={(e) => setFromAyah(e.target.value)}
+                    value={surah}
+                    onChange={(e) => setSurah(e.target.value)}
                   />
                 </LabeledField>
-                <LabeledField htmlFor="to" label={t('to')}>
-                  <Input
-                    id="to"
-                    type="number"
-                    min="1"
-                    className="tabular-nums"
-                    value={toAyah}
-                    onChange={(e) => setToAyah(e.target.value)}
-                  />
-                </LabeledField>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <LabeledField htmlFor="from" label={t('from')}>
+                    <Input
+                      id="from"
+                      type="number"
+                      min="1"
+                      className="tabular-nums"
+                      value={fromAyah}
+                      onChange={(e) => setFromAyah(e.target.value)}
+                    />
+                  </LabeledField>
+                  <LabeledField htmlFor="to" label={t('to')}>
+                    <Input
+                      id="to"
+                      type="number"
+                      min="1"
+                      className="tabular-nums"
+                      value={toAyah}
+                      onChange={(e) => setToAyah(e.target.value)}
+                    />
+                  </LabeledField>
+                </div>
+                {activeFilterCount > 0 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={resetFilters}
+                    className="h-8 w-full justify-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                  >
+                    <RotateCcw className="size-3.5" />
+                    <span>{ar ? 'إعادة تعيين المرشحات' : 'Reset filters'}</span>
+                  </Button>
+                )}
               </div>
             </div>
 
-            <Button type="submit" className="w-full" disabled={loading || !query.trim()}>
+            <Button type="submit" className="hidden w-full lg:inline-flex" disabled={loading || !query.trim()}>
               {loading ? (
                 <>
                   <Spinner className="size-4" />
@@ -303,7 +412,7 @@ export function SearchPanel() {
         </CardContent>
       </Card>
 
-      <section aria-live="polite" className="min-w-0 space-y-3">
+      <section ref={resultsTopRef} aria-live="polite" className="min-w-0 space-y-3 scroll-mt-16">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-1">
           <h2 className="text-sm font-semibold text-foreground">{t('results')}</h2>
           {results && (
@@ -348,11 +457,11 @@ export function SearchPanel() {
 
         {!loading && results && results.length > 0 && activeSearch && (
           <>
-            <Card className="divide-y divide-border overflow-hidden p-0">
+            <Card className="gap-0 divide-y divide-border overflow-hidden p-0">
               {results.map((item, index) => (
                 <article
                   key={`${item.source_record_key}-${index}`}
-                  className="p-5 transition-colors duration-150 hover:bg-muted/60"
+                  className="p-4 transition-colors duration-150 hover:bg-muted/60 sm:p-5"
                 >
                   <div className="mb-2 flex items-center justify-between gap-3 text-xs text-muted-foreground">
                     <span className="tabular-nums">
@@ -373,21 +482,29 @@ export function SearchPanel() {
                       mode={activeSearch.mode}
                     />
                   </p>
-                  <div className="mt-3 flex flex-wrap items-center gap-4">
-                    <Button variant="link" size="sm" asChild className="h-auto px-0 text-xs">
+                  <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <Button variant="link" size="sm" asChild className="h-auto min-h-[32px] px-0 text-xs sm:min-h-0">
                       <Link href={`/quran?surah=${item.surah_number}&ayah=${item.ayah_number}`}>
                         <BookOpenText className="size-3.5" />
                         {ar ? 'افتح في القارئ' : 'Open in reader'}
                       </Link>
                     </Button>
                     {item.word_occurrence_id && (
-                      <Button variant="link" size="sm" asChild className="h-auto px-0 text-xs">
+                      <Button variant="link" size="sm" asChild className="h-auto min-h-[32px] px-0 text-xs sm:min-h-0">
                         <Link href={`/words/${item.word_occurrence_id}`}>
                           <BookText className="size-3.5" />
                           {ar ? 'استكشاف التحليل الصرفي' : 'Explore morphology'}
                         </Link>
                       </Button>
                     )}
+                    <CiteVerseMenu
+                      variant="link"
+                      surah={item.surah_number}
+                      ayah={item.ayah_number}
+                      text={item.text_original}
+                      locale={locale}
+                      wordPosition={item.word_position ?? null}
+                    />
                   </div>
                 </article>
               ))}
@@ -400,7 +517,10 @@ export function SearchPanel() {
                   variant="outline"
                   size="sm"
                   disabled={!hasPrev || loading}
-                  onClick={() => void runSearch(activeSearch, Math.max(0, offset - PAGE_SIZE))}
+                  onClick={() => {
+                    void runSearch(activeSearch, Math.max(0, offset - PAGE_SIZE));
+                    resultsTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }}
                 >
                   <PrevIcon className="size-4" />
                   {ar ? 'السابق' : 'Previous'}
@@ -413,7 +533,10 @@ export function SearchPanel() {
                   variant="outline"
                   size="sm"
                   disabled={!hasNext || loading}
-                  onClick={() => void runSearch(activeSearch, offset + PAGE_SIZE)}
+                  onClick={() => {
+                    void runSearch(activeSearch, offset + PAGE_SIZE);
+                    resultsTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }}
                 >
                   {ar ? 'التالي' : 'Next'}
                   <NextIcon className="size-4" />
@@ -430,8 +553,25 @@ export function SearchPanel() {
               title={ar ? 'ابدأ بالبحث في النص القرآني' : 'Start searching the Quranic text'}
               description={
                 ar
-                  ? 'أدخل كلمة أو عبارة للبحث في نصوص الآيات أو كلمات المصحف بصورة مستقلة مع خيارات التطبيع والتصفية.'
-                  : 'Enter a word or phrase to search verse text or individual Quranic words independently with normalization and range filters.'
+                  ? 'أدخل كلمة أو عبارة للبحث في نصوص الآيات أو كلمات المصحف، أو اختر أحد الأمثلة السريعة أدناه.'
+                  : 'Enter a word or phrase to search verse text or individual Quranic words, or try a quick example below.'
+              }
+              actions={
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                  {EXAMPLE_QUERIES.map((sample) => (
+                    <Button
+                      key={sample}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void runExampleQuery(sample)}
+                      className="quran-text h-9 rounded-full px-4 text-sm font-normal"
+                      dir="rtl"
+                    >
+                      {sample}
+                    </Button>
+                  ))}
+                </div>
               }
             />
           </Card>

@@ -1,4 +1,5 @@
 export { AccessDeniedCard } from './access-denied-card';
+export { CiteVerseMenu } from './cite-verse-menu';
 export { EmptyState } from './empty-state';
 export { HighlightedText } from './highlighted-text';
 export { KpiCard } from './kpi-card';

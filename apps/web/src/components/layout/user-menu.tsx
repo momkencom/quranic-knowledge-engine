@@ -7,6 +7,7 @@ import {
   LogOut,
   Plug,
   Scale,
+  Settings,
   Shapes,
   Users
 } from 'lucide-react';
@@ -78,6 +79,11 @@ export function UserMenu({ user }: { user: CurrentUserSummary | null }) {
       href: '/admin/mcp',
       label: ar ? 'خادم MCP والوكلاء' : 'MCP server',
       icon: Plug
+    },
+    (perms.has('qke.mcp.manage') || perms.has('qke.users.manage')) && {
+      href: '/admin/settings',
+      label: ar ? 'الإعدادات والتهيئة' : 'Settings & config',
+      icon: Settings
     },
     perms.has('qke.users.manage') && {
       href: '/admin/users',

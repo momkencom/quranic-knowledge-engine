@@ -6,17 +6,17 @@ import {
   ArrowRight,
   BookOpenText,
   ExternalLink,
+  Maximize2,
   Search,
   Sparkles,
   Tag,
   X
 } from 'lucide-react';
 import { Link } from '@/i18n/navigation';
-import { EmptyState, PageHeader, StatStrip, StatusAlert } from '@/components/shared';
+import { CiteVerseMenu, EmptyState, PageHeader, StatStrip, StatusAlert } from '@/components/shared';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
 import {
   Sheet,
@@ -27,6 +27,11 @@ import {
 } from '@/components/ui/sheet';
 import { Spinner } from '@/components/ui/spinner';
 import { formatNumber } from '@/lib/format';
+import type {
+  PublicTopicDetailResult,
+  PublicTopicSummaryRef,
+  ResolvedTopicVerseGroup
+} from '@/lib/qke-qul-knowledge';
 import { getSurahMeta } from '@/lib/qke-surahs';
 import { cn } from '@/lib/utils';
 
@@ -50,17 +55,6 @@ export type PublicTopicItem = {
 type TopicKind = 'all' | 'thematic' | 'ontology';
 
 const PAGE_SIZE = 24;
-
-function parseVerseHref(raw: string): { href: string; label: string } | null {
-  const first = raw.split('-')[0]?.trim();
-  if (!first) return null;
-  const match = first.match(/^(\d{1,3}):(\d{1,3})$/);
-  if (!match) return null;
-  const surah = Number(match[1]);
-  const ayah = Number(match[2]);
-  if (surah < 1 || surah > 114 || ayah < 1) return null;
-  return { href: `/quran?surah=${surah}&ayah=${ayah}`, label: raw.trim() };
-}
 
 function safeWikiHref(raw: string | null): string | null {
   if (!raw) return null;
@@ -94,6 +88,14 @@ export function TopicsExplorer({
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<PublicTopicItem | null>(null);
   const [initialized, setInitialized] = useState(false);
+
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [verseGroups, setVerseGroups] = useState<ResolvedTopicVerseGroup[]>([]);
+  const [hasMoreVerses, setHasMoreVerses] = useState(false);
+  const [loadingMoreVerses, setLoadingMoreVerses] = useState(false);
+  const [relatedTopics, setRelatedTopics] = useState<PublicTopicSummaryRef[]>([]);
+  const [parentTopic, setParentTopic] = useState<PublicTopicSummaryRef | null>(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -137,6 +139,72 @@ export function TopicsExplorer({
     return () => controller.abort();
   }, [query, kind, page, ar, initialized]);
 
+  useEffect(() => {
+    if (!selected) {
+      setVerseGroups([]);
+      setHasMoreVerses(false);
+      setRelatedTopics([]);
+      setParentTopic(null);
+      setDetailError(null);
+      return;
+    }
+
+    const topicId = selected.id;
+    const controller = new AbortController();
+    setDetailLoading(true);
+    setDetailError(null);
+    setVerseGroups([]);
+    setRelatedTopics([]);
+    setParentTopic(null);
+    setHasMoreVerses(false);
+
+    async function loadDetail() {
+      try {
+        const res = await fetch(
+          `/v1/knowledge/topics/${encodeURIComponent(topicId)}?offset=0&limit=24`,
+          { signal: controller.signal, cache: 'no-store' }
+        );
+        if (!res.ok) throw new Error('Failed');
+        const data = (await res.json()) as PublicTopicDetailResult;
+        setVerseGroups(data.verseGroups ?? []);
+        setHasMoreVerses(Boolean(data.hasMore));
+        setRelatedTopics(data.relatedTopics ?? []);
+        setParentTopic(data.parentTopic ?? null);
+      } catch (err) {
+        if ((err as { name?: string }).name === 'AbortError') return;
+        setDetailError(ar ? 'تعذر تحميل نص الآيات المرتبطة.' : 'Could not load linked verse texts.');
+      } finally {
+        setDetailLoading(false);
+      }
+    }
+
+    void loadDetail();
+    return () => controller.abort();
+  }, [selected, ar]);
+
+  async function loadMoreVersesInSheet() {
+    if (!selected || loadingMoreVerses || !hasMoreVerses) return;
+    setLoadingMoreVerses(true);
+    try {
+      const res = await fetch(
+        `/v1/knowledge/topics/${encodeURIComponent(selected.id)}?offset=${verseGroups.length}&limit=24`,
+        { cache: 'no-store' }
+      );
+      if (!res.ok) throw new Error('Failed');
+      const data = (await res.json()) as PublicTopicDetailResult;
+      setVerseGroups((prev) => {
+        const seen = new Set(prev.map((g) => g.ref));
+        const next = (data.verseGroups ?? []).filter((g) => !seen.has(g.ref));
+        return [...prev, ...next];
+      });
+      setHasMoreVerses(Boolean(data.hasMore));
+    } catch {
+      setDetailError(ar ? 'تعذر تحميل المزيد من الآيات.' : 'Could not load additional verses.');
+    } finally {
+      setLoadingMoreVerses(false);
+    }
+  }
+
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const PrevIcon = ar ? ArrowRight : ArrowLeft;
   const NextIcon = ar ? ArrowLeft : ArrowRight;
@@ -150,22 +218,22 @@ export function TopicsExplorer({
   const selectedWiki = safeWikiHref(selected?.wikiLink ?? null);
 
   return (
-    <main className="container-shell space-y-6 py-8">
+    <main className="container-shell space-y-5 py-4 sm:space-y-6 sm:py-6 md:py-8">
       <PageHeader
         eyebrow={ar ? 'المعرفة القرآنية · QUL' : 'Quranic Knowledge · QUL'}
         icon={<Tag className="size-3.5" />}
         title={ar ? 'فهرس الموضوعات والأنطولوجيا' : 'Topics & Ontology Index'}
         description={
           ar
-            ? 'تصفح الموضوعات القرآنية والمفاهيم الأنطولوجية المستوردة من مجموعة QUL المعتمدة، مع روابط مباشرة للآيات في المصحف.'
-            : 'Explore thematic and ontological Quranic topics merged from the approved QUL dataset, linked directly to verses in the Mushaf reader.'
+            ? 'تصفح الموضوعات القرآنية والمفاهيم الأنطولوجية المستوردة من مجموعة QUL المعتمدة، مع عرض نص الآيات وروابط القارئ.'
+            : 'Explore thematic and ontological Quranic topics merged from the approved QUL dataset, complete with full verse text and reader links.'
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" asChild className="h-9 whitespace-nowrap shrink-0">
+            <Button variant="outline" size="sm" asChild className="h-10 whitespace-nowrap shrink-0 sm:h-9">
               <Link href="/mutashabihat">{ar ? 'المتشابهات' : 'Mutashabihat'}</Link>
             </Button>
-            <Button variant="outline" size="sm" asChild className="h-9 whitespace-nowrap shrink-0">
+            <Button variant="outline" size="sm" asChild className="h-10 whitespace-nowrap shrink-0 sm:h-9">
               <Link href="/divisions">{ar ? 'التقسيمات' : 'Divisions'}</Link>
             </Button>
           </div>
@@ -214,7 +282,7 @@ export function TopicsExplorer({
 
         <div
           dir={ar ? 'rtl' : 'ltr'}
-          className="inline-flex w-fit items-center rounded-[var(--radius)] border border-border bg-muted/40 p-1"
+          className="no-scrollbar inline-flex max-w-full items-center overflow-x-auto rounded-[var(--radius)] border border-border bg-muted/40 p-1"
           role="tablist"
           aria-label={ar ? 'تصفية نوع الموضوع' : 'Filter topic kind'}
         >
@@ -309,7 +377,7 @@ export function TopicsExplorer({
                         )}
                       </div>
                       {topic.descriptionClean && (
-                        <p className="line-clamp-2 text-xs leading-5 text-muted-foreground">
+                        <p dir="auto" className="line-clamp-2 text-xs leading-5 text-muted-foreground">
                           {topic.descriptionClean}
                         </p>
                       )}
@@ -362,11 +430,12 @@ export function TopicsExplorer({
       <Sheet open={selected !== null} onOpenChange={(open) => !open && setSelected(null)}>
         <SheetContent
           side={ar ? 'left' : 'right'}
-          className="flex w-full flex-col gap-0 p-0 sm:max-w-lg"
+          dir={ar ? 'rtl' : 'ltr'}
+          className="flex h-dvh max-h-dvh w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-xl"
         >
           {selected && (
             <>
-              <SheetHeader className="border-b border-border px-5 py-4 text-start">
+              <SheetHeader className="shrink-0 border-b border-border ps-5 pe-14 py-4 text-start">
                 <SheetTitle className="text-lg font-semibold leading-snug text-foreground">
                   {ar && selected.nameAr ? selected.nameAr : selected.nameEn}
                 </SheetTitle>
@@ -380,16 +449,42 @@ export function TopicsExplorer({
                     .filter(Boolean)
                     .join(' · ')}
                 </SheetDescription>
+                <div className="flex flex-wrap items-center gap-2 pt-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    asChild
+                    className="h-9 gap-1.5 whitespace-nowrap shrink-0 text-xs sm:h-8"
+                  >
+                    <Link href={`/topics/${encodeURIComponent(selected.id)}`}>
+                      <Maximize2 className="size-3.5" />
+                      <span>{ar ? 'فتح الصفحة الكاملة' : 'Open full page'}</span>
+                    </Link>
+                  </Button>
+                  {selectedWiki && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      asChild
+                      className="h-9 gap-1.5 whitespace-nowrap shrink-0 text-xs sm:h-8"
+                    >
+                      <a href={selectedWiki} target="_blank" rel="noopener noreferrer">
+                        <ExternalLink className="size-3.5" />
+                        <span>{ar ? 'مرجع خارجي' : 'External reference'}</span>
+                      </a>
+                    </Button>
+                  )}
+                </div>
               </SheetHeader>
 
-              <ScrollArea className="flex-1 px-5 py-4">
-                <div className="space-y-5">
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-5 py-4">
+                <div className="space-y-5 pb-4">
                   <section className="space-y-2">
                     <h3 className="text-xs font-medium text-muted-foreground">
                       {ar ? 'التعريف والوصف' : 'Description'}
                     </h3>
                     {selected.descriptionClean ? (
-                      <p className="whitespace-pre-line text-sm leading-6 text-foreground">
+                      <p dir="auto" className="whitespace-pre-line text-sm leading-6 text-foreground">
                         {selected.descriptionClean}
                       </p>
                     ) : (
@@ -401,20 +496,50 @@ export function TopicsExplorer({
                     )}
                   </section>
 
-                  {selectedWiki && (
-                    <div>
-                      <Button variant="outline" size="sm" asChild className="h-9 gap-1.5">
-                        <a href={selectedWiki} target="_blank" rel="noopener noreferrer">
-                          <ExternalLink className="size-3.5" />
-                          <span>{ar ? 'مرجع خارجي' : 'External reference'}</span>
-                        </a>
-                      </Button>
-                    </div>
+                  {(parentTopic || relatedTopics.length > 0) && (
+                    <>
+                      <Separator />
+                      <section className="space-y-2.5">
+                        <h3 className="text-xs font-medium text-muted-foreground">
+                          {ar ? 'موضوعات مرتبطة' : 'Connected topics'}
+                        </h3>
+                        <div className="flex flex-wrap gap-1.5">
+                          {parentTopic && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              asChild
+                              className="h-8 gap-1.5 whitespace-nowrap shrink-0 text-xs"
+                            >
+                              <Link href={`/topics/${encodeURIComponent(parentTopic.id)}`}>
+                                <span>
+                                  {ar ? 'الأصل:' : 'Parent:'}{' '}
+                                  {ar && parentTopic.nameAr ? parentTopic.nameAr : parentTopic.nameEn}
+                                </span>
+                              </Link>
+                            </Button>
+                          )}
+                          {relatedTopics.map((rel) => (
+                            <Button
+                              key={rel.id}
+                              variant="outline"
+                              size="sm"
+                              asChild
+                              className="h-8 whitespace-nowrap shrink-0 text-xs"
+                            >
+                              <Link href={`/topics/${encodeURIComponent(rel.id)}`}>
+                                <span>{ar && rel.nameAr ? rel.nameAr : rel.nameEn}</span>
+                              </Link>
+                            </Button>
+                          ))}
+                        </div>
+                      </section>
+                    </>
                   )}
 
                   <Separator />
 
-                  <section className="space-y-2.5">
+                  <section className="space-y-3">
                     <div className="flex items-center justify-between text-xs">
                       <h3 className="font-medium text-muted-foreground">
                         {ar ? 'الآيات المرتبطة' : 'Linked verses'}
@@ -423,57 +548,117 @@ export function TopicsExplorer({
                         {formatNumber(selected.ayahs.length)}
                       </span>
                     </div>
-                    {selected.ayahs.length === 0 ? (
+
+                    {detailError && <StatusAlert tone="error" title={detailError} />}
+
+                    {detailLoading ? (
+                      <div className="flex items-center justify-center gap-2 py-8 text-xs text-muted-foreground">
+                        <Spinner className="size-4" />
+                        <span>{ar ? 'جاري تحميل نص الآيات...' : 'Loading Quranic verses...'}</span>
+                      </div>
+                    ) : selected.ayahs.length === 0 ? (
                       <p className="text-xs text-muted-foreground">
                         {ar ? 'لا توجد آيات مسجّلة.' : 'No verses linked yet.'}
                       </p>
                     ) : (
-                      <ul className="divide-y divide-border rounded-[var(--radius)] border border-border">
-                        {selected.ayahs.slice(0, 80).map((raw) => {
-                          const parsed = parseVerseHref(raw);
-                          const surahNum = parsed ? Number(raw.split(':')[0]) : NaN;
-                          const surahMeta = Number.isFinite(surahNum) ? getSurahMeta(surahNum) : null;
-                          if (!parsed) {
-                            return (
-                              <li key={raw} className="px-3 py-2 text-xs text-muted-foreground tabular-nums">
-                                {raw}
-                              </li>
-                            );
-                          }
+                      <div className="divide-y divide-border rounded-[var(--radius)] border border-border">
+                        {verseGroups.map((group) => {
+                          const surahMeta = group.surahNumber ? getSurahMeta(group.surahNumber) : null;
+                          const targetHref = group.surahNumber
+                            ? `/quran?surah=${group.surahNumber}&ayah=${group.ayahFrom ?? 1}`
+                            : null;
+
                           return (
-                            <li key={raw}>
-                              <Link
-                                href={parsed.href}
-                                className="flex items-center justify-between gap-3 px-3 py-2.5 text-xs transition-colors hover:bg-muted/40"
-                              >
-                                <span className="flex items-center gap-2 text-foreground">
-                                  <BookOpenText className="size-3.5 text-muted-foreground" />
-                                  <span className="font-mono tabular-nums">{parsed.label}</span>
+                            <article key={group.ref} className="space-y-2.5 p-3.5">
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                                <span className="flex items-center gap-2">
                                   {surahMeta && (
-                                    <span className="text-muted-foreground">
-                                      {ar ? surahMeta.nameAr : surahMeta.nameEn}
+                                    <span className="font-medium text-foreground">
+                                      {ar ? `سورة ${surahMeta.nameAr}` : `Surah ${surahMeta.nameEn}`}
                                     </span>
                                   )}
+                                  {surahMeta && <span aria-hidden="true">·</span>}
+                                  <span className="font-mono tabular-nums" dir="ltr">
+                                    {group.ref}
+                                  </span>
                                 </span>
-                                <span className="text-primary">
-                                  {ar ? 'فتح الآية' : 'Open'}
-                                </span>
-                              </Link>
-                            </li>
+
+                                <div className="flex items-center gap-1">
+                                  {group.verses.length === 1 && group.verses[0] && (
+                                    <CiteVerseMenu
+                                      surah={group.verses[0].surahNumber}
+                                      ayah={group.verses[0].ayahNumber}
+                                      text={group.verses[0].text}
+                                      locale={locale}
+                                      variant="icon"
+                                    />
+                                  )}
+                                  {targetHref && (
+                                    <Link
+                                      href={targetHref}
+                                      className="inline-flex h-8 items-center gap-1 whitespace-nowrap shrink-0 rounded px-2 font-medium text-primary hover:bg-muted/50"
+                                    >
+                                      <BookOpenText className="size-3.5" />
+                                      <span>{ar ? 'فتح الآية' : 'Open'}</span>
+                                    </Link>
+                                  )}
+                                </div>
+                              </div>
+
+                              {group.verses.length > 0 ? (
+                                <div className="space-y-2">
+                                  {group.verses.map((v) => (
+                                    <p
+                                      key={`${v.surahNumber}:${v.ayahNumber}`}
+                                      dir="rtl"
+                                      className="quran-text text-lg leading-[2.15] text-foreground sm:text-xl"
+                                    >
+                                      {v.text}{' '}
+                                      <span className="inline-block font-mono text-xs text-muted-foreground tabular-nums">
+                                        ﴿{formatNumber(v.ayahNumber)}﴾
+                                      </span>
+                                    </p>
+                                  ))}
+                                </div>
+                              ) : (
+                                <p className="text-xs text-muted-foreground">
+                                  {ar
+                                    ? 'افتح الآية في القارئ لعرض النص الكامل.'
+                                    : 'Open in reader to view full verse text.'}
+                                </p>
+                              )}
+                            </article>
                           );
                         })}
-                      </ul>
+                      </div>
                     )}
-                    {selected.ayahs.length > 80 && (
-                      <p className="text-xs text-muted-foreground tabular-nums">
-                        {ar
-                          ? `يُعرض أول 80 من أصل ${formatNumber(selected.ayahs.length)} آية.`
-                          : `Showing first 80 of ${formatNumber(selected.ayahs.length)} linked verses.`}
-                      </p>
+
+                    {hasMoreVerses && (
+                      <div className="flex justify-center pt-1">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={loadingMoreVerses}
+                          onClick={() => void loadMoreVersesInSheet()}
+                          className="h-10 w-full gap-2 whitespace-nowrap sm:h-9"
+                        >
+                          {loadingMoreVerses && <Spinner className="size-3.5" />}
+                          <span>
+                            {loadingMoreVerses
+                              ? ar
+                                ? 'جاري التحميل...'
+                                : 'Loading...'
+                              : ar
+                                ? `عرض المزيد (${formatNumber(selected.ayahs.length - verseGroups.length)} متبقية)`
+                                : `Load more (${formatNumber(selected.ayahs.length - verseGroups.length)} remaining)`}
+                          </span>
+                        </Button>
+                      </div>
                     )}
                   </section>
                 </div>
-              </ScrollArea>
+              </div>
             </>
           )}
         </SheetContent>

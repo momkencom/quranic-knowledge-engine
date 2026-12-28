@@ -57,11 +57,18 @@ export function resolveDbDriver(env: NodeJS.ProcessEnv = process.env): DbDriver 
   return 'sqlite';
 }
 
-function resolveSqliteFilePath(env: NodeJS.ProcessEnv = process.env): string {
+export function resolveSqliteFilePath(env: NodeJS.ProcessEnv = process.env): string {
   const configured = env.SQLITE_PATH?.trim();
   const cwd = process.cwd();
-  if (configured) return path.resolve(cwd, configured);
   const repoRoot = cwd.endsWith(path.join('apps', 'web')) ? path.resolve(cwd, '..', '..') : cwd;
+  if (configured) {
+    if (path.isAbsolute(configured)) return configured;
+    const fromRepoRoot = path.resolve(repoRoot, configured);
+    if (fs.existsSync(fromRepoRoot)) return fromRepoRoot;
+    const fromCwd = path.resolve(cwd, configured);
+    if (fs.existsSync(fromCwd)) return fromCwd;
+    return fromRepoRoot;
+  }
   const webDbPath = path.join(repoRoot, 'apps', 'web', 'data', 'qke-dev.sqlite');
   if (fs.existsSync(webDbPath)) return webDbPath;
   return path.join(repoRoot, 'data', 'qke-dev.sqlite');
@@ -604,6 +611,31 @@ CREATE TABLE IF NOT EXISTS qke_curated_themes (
   updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS qke_admin_settings (
+  setting_key TEXT PRIMARY KEY,
+  category TEXT NOT NULL CHECK (category IN ('general','reader','security','corpus','mcp','custom')),
+  value_type TEXT NOT NULL CHECK (value_type IN ('string','number','boolean','json')),
+  value_json TEXT NOT NULL,
+  description_en TEXT NOT NULL DEFAULT '',
+  description_ar TEXT NOT NULL DEFAULT '',
+  is_builtin INTEGER NOT NULL DEFAULT 0 CHECK (is_builtin IN (0, 1)),
+  updated_by_user_id TEXT,
+  updated_by_label TEXT,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS qke_admin_setting_events (
+  id TEXT PRIMARY KEY,
+  setting_key TEXT NOT NULL,
+  action TEXT NOT NULL CHECK (action IN ('update','create_custom','update_custom','delete_custom','reset','import')),
+  previous_value_json TEXT,
+  new_value_json TEXT,
+  actor_user_id TEXT,
+  actor_label TEXT,
+  note TEXT,
+  created_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_login_attempts_email ON qke_auth_login_attempts(email_hash, attempted_at);
 CREATE INDEX IF NOT EXISTS idx_login_attempts_ip ON qke_auth_login_attempts(ip_hash, attempted_at);
 CREATE INDEX IF NOT EXISTS idx_license_events_dataset ON qke_morphology_license_events(dataset_id, created_at);
@@ -628,6 +660,8 @@ CREATE INDEX IF NOT EXISTS idx_qke_similar_verse ON qke_similar_ayahs(surah_numb
 CREATE INDEX IF NOT EXISTS idx_qke_mutashabihat_source ON qke_mutashabihat_phrases(source_verse_key, occurrences_count DESC);
 CREATE INDEX IF NOT EXISTS idx_qke_divisions_type ON qke_quran_divisions(division_type, division_number);
 CREATE INDEX IF NOT EXISTS idx_qke_curated_themes_surah ON qke_curated_themes(surah_number, ayah_from);
+CREATE INDEX IF NOT EXISTS idx_qke_admin_settings_category ON qke_admin_settings(category, setting_key);
+CREATE INDEX IF NOT EXISTS idx_qke_admin_setting_events_created ON qke_admin_setting_events(created_at DESC);
 `;
 
 function seedRbacSqlite(db: SqliteDbHandle) {

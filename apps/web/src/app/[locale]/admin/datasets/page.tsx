@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { AlertCircle, ShieldCheck } from 'lucide-react';
@@ -62,10 +63,12 @@ export default async function AdminDatasetsPage({
   }
 
   return (
-    <DatasetsCrudWorkbench
-      locale={locale}
-      initialSummary={summary}
-      initialDatasets={datasets}
-    />
+    <Suspense fallback={<div className="container-shell py-12 text-sm text-muted-foreground">{ar ? 'جاري التحميل…' : 'Loading…'}</div>}>
+      <DatasetsCrudWorkbench
+        locale={locale}
+        initialSummary={summary}
+        initialDatasets={datasets}
+      />
+    </Suspense>
   );
 }

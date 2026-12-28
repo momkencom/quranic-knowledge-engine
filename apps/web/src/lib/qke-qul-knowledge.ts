@@ -472,6 +472,140 @@ export async function listKnowledgeItems(
   };
 }
 
+export async function getKnowledgeItem(
+  resource: KnowledgeResource,
+  id: string
+): Promise<(Record<string, unknown> & { id: string }) | null> {
+  const db = getDb();
+  if (resource === 'topics') {
+    const res = await db.query<Record<string, unknown>>(
+      `SELECT id, topic_id, name_en, name_ar, parent_id, description_clean, wiki_link,
+              is_thematic, is_ontology, ayahs_json, related_topics_json,
+              source_dataset_key, status, created_at, updated_at
+       FROM qke_topics WHERE id = $1 LIMIT 1`,
+      [id]
+    );
+    const r = res.rows[0];
+    if (!r) return null;
+    return {
+      id: String(r.id),
+      topicId: r.topic_id == null ? null : Number(r.topic_id),
+      nameEn: String(r.name_en ?? ''),
+      nameAr: r.name_ar ? String(r.name_ar) : null,
+      parentId: r.parent_id == null ? null : Number(r.parent_id),
+      descriptionClean: r.description_clean ? String(r.description_clean) : null,
+      wikiLink: r.wiki_link ? String(r.wiki_link) : null,
+      isThematic: r.is_thematic === true || r.is_thematic === 1,
+      isOntology: r.is_ontology === true || r.is_ontology === 1,
+      ayahs: parseSafeJson<string[]>(r.ayahs_json, []),
+      relatedTopics: parseSafeJson<number[]>(r.related_topics_json, []),
+      sourceDatasetKey: r.source_dataset_key ? String(r.source_dataset_key) : null,
+      status: String(r.status ?? 'published'),
+      updatedAt: String(r.updated_at ?? '')
+    };
+  }
+  if (resource === 'similar') {
+    const res = await db.query<Record<string, unknown>>(
+      `SELECT id, verse_key, surah_number, ayah_number, matched_ayah_key, matched_surah_number,
+              matched_ayah_number, matched_words_count, coverage, score, match_words_json,
+              source_dataset_key, status, created_at, updated_at
+       FROM qke_similar_ayahs WHERE id = $1 LIMIT 1`,
+      [id]
+    );
+    const r = res.rows[0];
+    if (!r) return null;
+    return {
+      id: String(r.id),
+      verseKey: String(r.verse_key),
+      surahNumber: Number(r.surah_number),
+      ayahNumber: Number(r.ayah_number),
+      matchedAyahKey: String(r.matched_ayah_key),
+      matchedSurahNumber: Number(r.matched_surah_number),
+      matchedAyahNumber: Number(r.matched_ayah_number),
+      matchedWordsCount: Number(r.matched_words_count ?? 0),
+      coverage: Number(r.coverage ?? 0),
+      score: Number(r.score ?? 0),
+      matchWords: parseSafeJson<unknown[]>(r.match_words_json, []),
+      sourceDatasetKey: r.source_dataset_key ? String(r.source_dataset_key) : null,
+      status: String(r.status ?? 'published'),
+      updatedAt: String(r.updated_at ?? '')
+    };
+  }
+  if (resource === 'mutashabihat') {
+    const res = await db.query<Record<string, unknown>>(
+      `SELECT id, phrase_key, source_verse_key, word_from, word_to, surahs_count, ayahs_count,
+              occurrences_count, ayah_ranges_json, label_ar, notes, source_dataset_key, status,
+              created_at, updated_at
+       FROM qke_mutashabihat_phrases WHERE id = $1 LIMIT 1`,
+      [id]
+    );
+    const r = res.rows[0];
+    if (!r) return null;
+    return {
+      id: String(r.id),
+      phraseKey: String(r.phrase_key),
+      sourceVerseKey: String(r.source_verse_key),
+      wordFrom: Number(r.word_from ?? 1),
+      wordTo: Number(r.word_to ?? 1),
+      surahsCount: Number(r.surahs_count ?? 1),
+      ayahsCount: Number(r.ayahs_count ?? 1),
+      occurrencesCount: Number(r.occurrences_count ?? 1),
+      ayahRanges: parseSafeJson<Record<string, unknown>>(r.ayah_ranges_json, {}),
+      labelAr: r.label_ar ? String(r.label_ar) : null,
+      notes: r.notes ? String(r.notes) : null,
+      sourceDatasetKey: r.source_dataset_key ? String(r.source_dataset_key) : null,
+      status: String(r.status ?? 'published'),
+      updatedAt: String(r.updated_at ?? '')
+    };
+  }
+  if (resource === 'divisions') {
+    const res = await db.query<Record<string, unknown>>(
+      `SELECT id, division_type, division_number, surah_ruku_number, sajdah_type, verses_count,
+              first_verse_key, last_verse_key, verse_mapping_json, notes, source_dataset_key,
+              created_at, updated_at
+       FROM qke_quran_divisions WHERE id = $1 LIMIT 1`,
+      [id]
+    );
+    const r = res.rows[0];
+    if (!r) return null;
+    return {
+      id: String(r.id),
+      divisionType: String(r.division_type),
+      divisionNumber: Number(r.division_number),
+      surahRukuNumber: r.surah_ruku_number == null ? null : Number(r.surah_ruku_number),
+      sajdahType: r.sajdah_type ? String(r.sajdah_type) : null,
+      versesCount: Number(r.verses_count ?? 0),
+      firstVerseKey: String(r.first_verse_key),
+      lastVerseKey: String(r.last_verse_key),
+      verseMapping: parseSafeJson<Record<string, unknown>>(r.verse_mapping_json, {}),
+      notes: r.notes ? String(r.notes) : null,
+      sourceDatasetKey: r.source_dataset_key ? String(r.source_dataset_key) : null,
+      updatedAt: String(r.updated_at ?? '')
+    };
+  }
+  const res = await db.query<Record<string, unknown>>(
+    `SELECT id, theme_text, surah_number, ayah_from, ayah_to, keywords, total_ayahs,
+            notes, source_dataset_key, status, created_at, updated_at
+     FROM qke_curated_themes WHERE id = $1 LIMIT 1`,
+    [id]
+  );
+  const r = res.rows[0];
+  if (!r) return null;
+  return {
+    id: String(r.id),
+    themeText: String(r.theme_text),
+    surahNumber: Number(r.surah_number),
+    ayahFrom: Number(r.ayah_from),
+    ayahTo: Number(r.ayah_to),
+    keywords: String(r.keywords ?? ''),
+    totalAyahs: Number(r.total_ayahs ?? 1),
+    notes: r.notes ? String(r.notes) : null,
+    sourceDatasetKey: r.source_dataset_key ? String(r.source_dataset_key) : null,
+    status: String(r.status ?? 'draft'),
+    updatedAt: String(r.updated_at ?? '')
+  };
+}
+
 export async function createKnowledgeItem(
   resource: KnowledgeResource,
   body: unknown,
@@ -1005,5 +1139,303 @@ export async function getSurahKnowledgeContext(surahNumber: number): Promise<Sur
       sajdahAyahs: sajdahAyahs.sort((a, b) => a.ayah - b.ayah)
     },
     byAyah
+  };
+}
+
+export type ResolvedTopicVerseItem = {
+  surahNumber: number;
+  ayahNumber: number;
+  text: string;
+};
+
+export type ResolvedTopicVerseGroup = {
+  ref: string;
+  surahNumber: number | null;
+  ayahFrom: number | null;
+  ayahTo: number | null;
+  verses: ResolvedTopicVerseItem[];
+};
+
+export type PublicTopicSummaryRef = {
+  id: string;
+  topicId: number | null;
+  nameEn: string;
+  nameAr: string | null;
+};
+
+export type PublicTopicDetailResult = {
+  topic: {
+    id: string;
+    topicId: number | null;
+    nameEn: string;
+    nameAr: string | null;
+    parentId: number | null;
+    descriptionClean: string | null;
+    wikiLink: string | null;
+    isThematic: boolean;
+    isOntology: boolean;
+    ayahs: string[];
+    relatedTopics: number[];
+    sourceDatasetKey: string | null;
+    status: string;
+    updatedAt: string;
+  };
+  parentTopic: PublicTopicSummaryRef | null;
+  relatedTopics: PublicTopicSummaryRef[];
+  verseGroups: ResolvedTopicVerseGroup[];
+  totalRefs: number;
+  offset: number;
+  limit: number;
+  hasMore: boolean;
+};
+
+type ParsedRefSpan = {
+  ref: string;
+  surahNumber: number | null;
+  ayahFrom: number | null;
+  ayahTo: number | null;
+  pairs: Array<{ surah: number; ayah: number }>;
+};
+
+function parseRefSpan(raw: string): ParsedRefSpan {
+  const ref = raw.trim();
+  const single = ref.match(/^(\d{1,3}):(\d{1,3})$/);
+  if (single) {
+    const surah = Number(single[1]);
+    const ayah = Number(single[2]);
+    if (surah >= 1 && surah <= 114 && ayah >= 1 && ayah <= 286) {
+      return { ref, surahNumber: surah, ayahFrom: ayah, ayahTo: ayah, pairs: [{ surah, ayah }] };
+    }
+  }
+  const shortRange = ref.match(/^(\d{1,3}):(\d{1,3})-(\d{1,3})$/);
+  if (shortRange) {
+    const surah = Number(shortRange[1]);
+    const start = Number(shortRange[2]);
+    const end = Math.min(286, Number(shortRange[3]));
+    if (surah >= 1 && surah <= 114 && start >= 1 && end >= start) {
+      const cappedEnd = Math.min(end, start + 19);
+      const pairs: Array<{ surah: number; ayah: number }> = [];
+      for (let a = start; a <= cappedEnd; a += 1) pairs.push({ surah, ayah: a });
+      return { ref, surahNumber: surah, ayahFrom: start, ayahTo: end, pairs };
+    }
+  }
+  const fullRange = ref.match(/^(\d{1,3}):(\d{1,3})-(\d{1,3}):(\d{1,3})$/);
+  if (fullRange && Number(fullRange[1]) === Number(fullRange[3])) {
+    const surah = Number(fullRange[1]);
+    const start = Number(fullRange[2]);
+    const end = Math.min(286, Number(fullRange[4]));
+    if (surah >= 1 && surah <= 114 && start >= 1 && end >= start) {
+      const cappedEnd = Math.min(end, start + 19);
+      const pairs: Array<{ surah: number; ayah: number }> = [];
+      for (let a = start; a <= cappedEnd; a += 1) pairs.push({ surah, ayah: a });
+      return { ref, surahNumber: surah, ayahFrom: start, ayahTo: end, pairs };
+    }
+  }
+  return { ref, surahNumber: null, ayahFrom: null, ayahTo: null, pairs: [] };
+}
+
+export async function resolveTopicVerseGroups(
+  refs: string[],
+  offset = 0,
+  limit = 24
+): Promise<ResolvedTopicVerseGroup[]> {
+  const safeOffset = Math.max(0, offset);
+  const safeLimit = Math.min(100, Math.max(1, limit));
+  const slice = refs.slice(safeOffset, safeOffset + safeLimit);
+  if (slice.length === 0) return [];
+
+  const spans = slice.map(parseRefSpan);
+  const uniqueSurahs = Array.from(
+    new Set(spans.flatMap((s) => (s.surahNumber ? [s.surahNumber] : [])))
+  );
+  if (uniqueSurahs.length === 0) {
+    return spans.map((s) => ({
+      ref: s.ref,
+      surahNumber: s.surahNumber,
+      ayahFrom: s.ayahFrom,
+      ayahTo: s.ayahTo,
+      verses: []
+    }));
+  }
+
+  const db = getDb();
+  const placeholders = uniqueSurahs.map((_, i) => `$${i + 1}`).join(', ');
+  const textByKey = new Map<string, string>();
+
+  const qulRes = await db
+    .query<{ surah_number: number | string; ayah_number: number | string; text_original: string }>(
+      `SELECT r.surah_number, r.ayah_number, r.text_original
+       FROM qke_qul_records r
+       WHERE r.dataset_key = (
+         SELECT dataset_key FROM qke_qul_datasets
+         WHERE resource_path = 'quran-script/uthmani-ayah-by-ayah/uthmani.json.zip'
+           AND imported IN (1, true)
+         LIMIT 1
+       )
+         AND r.record_kind = 'verse_text'
+         AND r.surah_number IN (${placeholders})`,
+      uniqueSurahs
+    )
+    .catch(() => ({ rows: [] }));
+
+  for (const row of qulRes.rows) {
+    const key = `${Number(row.surah_number)}:${Number(row.ayah_number)}`;
+    if (row.text_original) textByKey.set(key, String(row.text_original));
+  }
+
+  if (textByKey.size === 0) {
+    const docRes = await db
+      .query<{ surah_number: number | string; ayah_number: number | string; text_original: string }>(
+        `SELECT surah_number, ayah_number, text_original
+         FROM qke_search_verse_documents
+         WHERE surah_number IN (${placeholders})`,
+        uniqueSurahs
+      )
+      .catch(() => ({ rows: [] }));
+    for (const row of docRes.rows) {
+      const key = `${Number(row.surah_number)}:${Number(row.ayah_number)}`;
+      if (!textByKey.has(key) && row.text_original) {
+        textByKey.set(key, String(row.text_original));
+      }
+    }
+  }
+
+  if (textByKey.size === 0) {
+    const hafsRes = await db
+      .query<{ surah_number: number | string; ayah_number: number | string; aya_text_emlaey: string }>(
+        `SELECT surah_number, ayah_number, aya_text_emlaey
+         FROM qke_mushaf_display_verses
+         WHERE surah_number IN (${placeholders})`,
+        uniqueSurahs
+      )
+      .catch(() => ({ rows: [] }));
+    for (const row of hafsRes.rows) {
+      const key = `${Number(row.surah_number)}:${Number(row.ayah_number)}`;
+      if (!textByKey.has(key) && row.aya_text_emlaey) {
+        textByKey.set(key, String(row.aya_text_emlaey));
+      }
+    }
+  }
+
+  return spans.map((s) => ({
+    ref: s.ref,
+    surahNumber: s.surahNumber,
+    ayahFrom: s.ayahFrom,
+    ayahTo: s.ayahTo,
+    verses: s.pairs
+      .map((pair) => {
+        const text = textByKey.get(`${pair.surah}:${pair.ayah}`);
+        return text
+          ? { surahNumber: pair.surah, ayahNumber: pair.ayah, text }
+          : null;
+      })
+      .filter((item): item is ResolvedTopicVerseItem => item !== null)
+  }));
+}
+
+export async function getPublicTopicDetail(
+  idOrTopicId: string,
+  opts: { verseOffset?: number; verseLimit?: number } = {}
+): Promise<PublicTopicDetailResult | null> {
+  const key = idOrTopicId.trim();
+  if (!key) return null;
+
+  const db = getDb();
+  const isNumeric = /^\d+$/.test(key);
+  const res = await db.query<Record<string, unknown>>(
+    isNumeric
+      ? `SELECT id, topic_id, name_en, name_ar, parent_id, description_clean, wiki_link,
+                is_thematic, is_ontology, ayahs_json, related_topics_json,
+                source_dataset_key, status, updated_at
+         FROM qke_topics
+         WHERE status = 'published' AND (id = $1 OR topic_id = $2)
+         LIMIT 1`
+      : `SELECT id, topic_id, name_en, name_ar, parent_id, description_clean, wiki_link,
+                is_thematic, is_ontology, ayahs_json, related_topics_json,
+                source_dataset_key, status, updated_at
+         FROM qke_topics
+         WHERE status = 'published' AND id = $1
+         LIMIT 1`,
+    isNumeric ? [key, Number(key)] : [key]
+  );
+
+  const row = res.rows[0];
+  if (!row) return null;
+
+  const ayahs = parseSafeJson<string[]>(row.ayahs_json, []);
+  const relatedIds = parseSafeJson<number[]>(row.related_topics_json, []).filter(
+    (n) => typeof n === 'number' && Number.isInteger(n)
+  );
+  const parentNumericId = row.parent_id == null ? null : Number(row.parent_id);
+
+  const verseOffset = Math.max(0, Number(opts.verseOffset ?? 0) || 0);
+  const verseLimit = Math.min(100, Math.max(1, Number(opts.verseLimit ?? 24) || 24));
+
+  const lookupNumericIds = Array.from(
+    new Set([
+      ...(parentNumericId ? [parentNumericId] : []),
+      ...relatedIds.slice(0, 40)
+    ])
+  );
+
+  const [verseGroups, relatedRowsRes] = await Promise.all([
+    resolveTopicVerseGroups(Array.isArray(ayahs) ? ayahs : [], verseOffset, verseLimit),
+    lookupNumericIds.length > 0
+      ? db
+          .query<{ id: string; topic_id: number | string; name_en: string; name_ar: string | null }>(
+            `SELECT id, topic_id, name_en, name_ar
+             FROM qke_topics
+             WHERE status = 'published'
+               AND topic_id IN (${lookupNumericIds.map((_, idx) => `$${idx + 1}`).join(', ')})`,
+            lookupNumericIds
+          )
+          .catch(() => ({ rows: [] }))
+      : Promise.resolve({ rows: [] })
+  ]);
+
+  const byTopicId = new Map<number, PublicTopicSummaryRef>();
+  for (const r of relatedRowsRes.rows) {
+    const tid = Number(r.topic_id);
+    if (Number.isInteger(tid)) {
+      byTopicId.set(tid, {
+        id: String(r.id),
+        topicId: tid,
+        nameEn: String(r.name_en ?? ''),
+        nameAr: r.name_ar ? String(r.name_ar) : null
+      });
+    }
+  }
+
+  const parentTopic = parentNumericId ? (byTopicId.get(parentNumericId) ?? null) : null;
+  const relatedTopics = relatedIds
+    .map((tid) => byTopicId.get(tid))
+    .filter((item): item is PublicTopicSummaryRef => Boolean(item));
+
+  const totalRefs = Array.isArray(ayahs) ? ayahs.length : 0;
+
+  return {
+    topic: {
+      id: String(row.id),
+      topicId: row.topic_id == null ? null : Number(row.topic_id),
+      nameEn: String(row.name_en ?? ''),
+      nameAr: row.name_ar ? String(row.name_ar) : null,
+      parentId: parentNumericId,
+      descriptionClean: row.description_clean ? String(row.description_clean) : null,
+      wikiLink: row.wiki_link ? String(row.wiki_link) : null,
+      isThematic: row.is_thematic === true || row.is_thematic === 1,
+      isOntology: row.is_ontology === true || row.is_ontology === 1,
+      ayahs: Array.isArray(ayahs) ? ayahs : [],
+      relatedTopics: relatedIds,
+      sourceDatasetKey: row.source_dataset_key ? String(row.source_dataset_key) : null,
+      status: String(row.status ?? 'published'),
+      updatedAt: String(row.updated_at ?? '')
+    },
+    parentTopic,
+    relatedTopics,
+    verseGroups,
+    totalRefs,
+    offset: verseOffset,
+    limit: verseLimit,
+    hasMore: verseOffset + verseGroups.length < totalRefs
   };
 }
