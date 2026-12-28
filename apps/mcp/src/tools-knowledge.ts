@@ -37,7 +37,7 @@ export const KNOWLEDGE_DOMAIN_TOOLS: McpToolDefinition[] = [
   {
     name: 'knowledge_sources_list', title: 'List Knowledge Sources', titleAr: 'قائمة مصادر المعرفة',
     description: 'Search and paginate bibliographic sources. Does not expose or modify imported source payloads.',
-    domain: 'knowledge', requiredScope: 'db:read', readOnly: true,
+    domain: 'knowledge', requiredScope: 'search:read', readOnly: true,
     inputSchema: { type: 'object', properties: { search: { type: 'string' }, page: { type: 'integer', minimum: 1 }, pageSize: { type: 'integer', minimum: 1, maximum: 100 } } },
     execute: async (args, ctx) => {
       const p = pageArgs(args); const result = await listRows(ctx, 'sources', ['title','author_or_organization','source_type','source_url'], textArg(args,'search'), p.page,p.pageSize,'created_at DESC');
@@ -47,7 +47,7 @@ export const KNOWLEDGE_DOMAIN_TOOLS: McpToolDefinition[] = [
   {
     name: 'knowledge_claims_list', title: 'List Knowledge Claims', titleAr: 'قائمة الادعاءات المعرفية',
     description: 'Search knowledge claims by subject, predicate, claim kind, or review status.',
-    domain: 'knowledge', requiredScope: 'db:read', readOnly: true,
+    domain: 'knowledge', requiredScope: 'search:read', readOnly: true,
     inputSchema: { type: 'object', properties: { search: { type: 'string' }, reviewStatus: { type: 'string', enum: ['draft','under_review','approved','rejected','superseded'] }, page: { type: 'integer', minimum: 1 }, pageSize: { type: 'integer', minimum: 1, maximum: 100 } } },
     execute: async (args, ctx) => {
       const p = pageArgs(args); const terms: string[] = []; const values: unknown[] = [];
@@ -62,7 +62,7 @@ export const KNOWLEDGE_DOMAIN_TOOLS: McpToolDefinition[] = [
   {
     name: 'knowledge_lexicon_search', title: 'Search Quranic Lexicon', titleAr: 'البحث في المعجم القرآني',
     description: 'Search roots, lemmas, and lexical entries. Results are stored scholarly records; no morphology is inferred.',
-    domain: 'knowledge', requiredScope: 'db:read', readOnly: true,
+    domain: 'knowledge', requiredScope: 'search:read', readOnly: true,
     inputSchema: { type: 'object', properties: { search: { type: 'string' }, page: { type: 'integer', minimum: 1 }, pageSize: { type: 'integer', minimum: 1, maximum: 100 } }, required: ['search'] },
     execute: async (args, ctx) => {
       const term = textArg(args,'search'); if (!term) throw Object.assign(new Error('search is required.'),{status:400});
@@ -70,7 +70,7 @@ export const KNOWLEDGE_DOMAIN_TOOLS: McpToolDefinition[] = [
       const [roots,lemmas,entries] = await Promise.all([
         ctx.db.query<Record<string,unknown>>(`SELECT id,root_text,root_length,language,source_claim_id FROM roots WHERE ${searchExpr(ctx.db.driver,['root_text','language'],1)} ORDER BY root_text LIMIT $2 OFFSET $3`,[pattern,p.pageSize,p.offset]),
         ctx.db.query<Record<string,unknown>>(`SELECT id,lemma_text,language,gloss,source_claim_id FROM lemmas WHERE ${searchExpr(ctx.db.driver,['lemma_text','language'],1)} ORDER BY lemma_text LIMIT $2 OFFSET $3`,[pattern,p.pageSize,p.offset]),
-        ctx.db.query<Record<string,unknown>>(`SELECT le.id,le.lemma_id,le.root_id,le.definition,le.source_claim_id FROM lexical_entries le WHERE ${searchExpr(ctx.db.driver,['definition'],1)} ORDER BY le.id LIMIT $2 OFFSET $3`,[pattern,p.pageSize,p.offset])
+        ctx.db.query<Record<string,unknown>>(`SELECT le.id,le.lemma_id,le.root_id,le.definition,le.source_claim_id,l.lemma_text,r.root_text FROM lexical_entries le LEFT JOIN lemmas l ON l.id=le.lemma_id LEFT JOIN roots r ON r.id=le.root_id WHERE ${searchExpr(ctx.db.driver,['le.definition','l.lemma_text','r.root_text'],1)} ORDER BY le.id LIMIT $2 OFFSET $3`,[pattern,p.pageSize,p.offset])
       ]);
       return { text:`Lexicon search returned ${roots.rows.length} roots, ${lemmas.rows.length} lemmas, and ${entries.rows.length} entries.`, data:{roots:roots.rows,lemmas:lemmas.rows,entries:entries.rows,page:p.page,pageSize:p.pageSize} };
     }
@@ -78,7 +78,7 @@ export const KNOWLEDGE_DOMAIN_TOOLS: McpToolDefinition[] = [
   {
     name: 'knowledge_topics_list', title: 'List Knowledge Topics', titleAr: 'قائمة الموضوعات',
     description: 'List topics with parent identifiers and lifecycle status for building hierarchical topic trees.',
-    domain: 'knowledge', requiredScope: 'db:read', readOnly: true,
+    domain: 'knowledge', requiredScope: 'search:read', readOnly: true,
     inputSchema: { type: 'object', properties: { search: { type: 'string' }, status: { type: 'string', enum: ['draft','active','retired'] }, page: { type: 'integer', minimum: 1 }, pageSize: { type: 'integer', minimum: 1, maximum: 100 } } },
     execute: async (args,ctx) => {
       const p=pageArgs(args); const terms:string[]=[]; const values:unknown[]=[];
@@ -93,7 +93,7 @@ export const KNOWLEDGE_DOMAIN_TOOLS: McpToolDefinition[] = [
   {
     name: 'knowledge_entities_search', title: 'Search Knowledge Entities', titleAr: 'البحث في الكيانات',
     description: 'Search entities by canonical name or description, optionally filtering by authority status.',
-    domain: 'knowledge', requiredScope: 'db:read', readOnly: true,
+    domain: 'knowledge', requiredScope: 'search:read', readOnly: true,
     inputSchema: { type: 'object', properties: { search: { type: 'string' }, authorityStatus: { type: 'string', enum: ['proposed','reviewed','approved','disputed','retired'] }, page: { type: 'integer', minimum: 1 }, pageSize: { type: 'integer', minimum: 1, maximum: 100 } } },
     execute: async(args,ctx)=>{
       const p=pageArgs(args);const terms:string[]=[];const values:unknown[]=[];
@@ -108,7 +108,7 @@ export const KNOWLEDGE_DOMAIN_TOOLS: McpToolDefinition[] = [
   {
     name: 'knowledge_chronology_list', title: 'List Chronology Schemes', titleAr: 'قائمة مخططات التسلسل الزمني',
     description: 'List chronology schemes and their sourced surah-order claims.',
-    domain: 'knowledge', requiredScope: 'db:read', readOnly: true,
+    domain: 'knowledge', requiredScope: 'search:read', readOnly: true,
     inputSchema: { type:'object',properties:{schemeId:{type:'string'},page:{type:'integer',minimum:1},pageSize:{type:'integer',minimum:1,maximum:100}} },
     execute: async(args,ctx)=>{
       const p=pageArgs(args);const scheme=textArg(args,'schemeId');
@@ -120,7 +120,7 @@ export const KNOWLEDGE_DOMAIN_TOOLS: McpToolDefinition[] = [
   {
     name: 'knowledge_reports_list', title: 'List Knowledge Reports', titleAr: 'قائمة التقارير العلمية',
     description: 'List research reports with source references and linked verse coordinates.',
-    domain: 'knowledge', requiredScope: 'db:read', readOnly: true,
+    domain: 'knowledge', requiredScope: 'search:read', readOnly: true,
     inputSchema: { type:'object',properties:{reportType:{type:'string'},page:{type:'integer',minimum:1},pageSize:{type:'integer',minimum:1,maximum:100}} },
     execute: async(args,ctx)=>{
       const p=pageArgs(args);const type=textArg(args,'reportType');const where=type?'WHERE r.report_type = $1':'';
