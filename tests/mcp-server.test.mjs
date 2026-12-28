@@ -6,6 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import {
   ALL_MCP_TOOLS,
+  ADMIN_MUTABLE_TABLES,
   analyzeOAuthConsentRequest,
   authenticateMcpRequest,
   buildCodexFallbackManifest,
@@ -314,6 +315,19 @@ test('MCP supports API keys, Bearer PATs, scope enforcement, tool disabling, con
   assert.match(buildPluginIconSvg(), /<svg /);
   assert.match(buildPluginReadme('https://midad.example'), /https:\/\/midad\.example\/mcp/);
   assert.ok(ALL_MCP_TOOLS.length >= 41);
+  const toolNames = ALL_MCP_TOOLS.map((tool) => tool.name);
+  assert.equal(new Set(toolNames).size, toolNames.length, 'MCP tool names must be unique');
+  for (const name of ['db_create_row', 'db_update_row', 'db_delete_record']) {
+    assert.equal(toolNames.filter((toolName) => toolName === name).length, 1, `${name} must be registered exactly once`);
+  }
+  assert.ok(ADMIN_MUTABLE_TABLES.has('sources'));
+  assert.ok(ADMIN_MUTABLE_TABLES.has('knowledge_claims'));
+  assert.ok(ADMIN_MUTABLE_TABLES.has('roots'));
+  assert.ok(ADMIN_MUTABLE_TABLES.has('topics'));
+  assert.ok(ADMIN_MUTABLE_TABLES.has('entities'));
+  assert.ok(ADMIN_MUTABLE_TABLES.has('chronology_claims'));
+  assert.ok(ADMIN_MUTABLE_TABLES.has('reports'));
+  assert.ok(ADMIN_MUTABLE_TABLES.has('qke_curated_themes'));
 });
 
 test('OAuth 2.1 full lifecycle: metadata, DCR, PKCE S256, refresh rotation, reuse detection, client_credentials, revoke', async (t) => {
