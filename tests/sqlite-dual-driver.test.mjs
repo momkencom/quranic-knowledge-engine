@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   SqliteDatabase,
+  PostgresDatabase,
   createDatabase,
   resolveDatabaseDriver,
   resolveSqlitePath
@@ -37,6 +38,10 @@ test('SQLite is the default in development and production; PostgreSQL requires e
     assert.equal(resolver({ NODE_ENV: 'production', DATABASE_DRIVER: 'postgres', DATABASE_URL: 'postgres://user:pass@localhost:5432/qke' }), 'postgres');
     assert.equal(resolver({ NODE_ENV: 'production', DATABASE_DRIVER: 'sqlite', DATABASE_URL: 'postgres://user:pass@localhost:5432/qke' }), 'sqlite');
   }
+});
+
+test('explicit PostgreSQL selection fails fast when DATABASE_URL is missing', () => {
+  assert.throws(() => new PostgresDatabase({}), /DATABASE_URL is required/);
 });
 
 test('resolveSqlitePath honors explicit SQLITE_PATH and defaults to :memory: in test mode', () => {
