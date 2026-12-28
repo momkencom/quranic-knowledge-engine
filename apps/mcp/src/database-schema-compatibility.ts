@@ -55,7 +55,7 @@ async function capturePostgres(client: McpDbClient): Promise<{ objects: SchemaOb
     SELECT table_name, column_name, data_type, udt_name, is_nullable, column_default, is_identity, is_generated, ordinal_position
     FROM information_schema.columns WHERE table_schema = 'public' ORDER BY table_name, ordinal_position`);
   const indexRows = await queryRows<Row>(client, `
-    SELECT t.relname AS table_name, i.relname AS index_name, ix.indisunique AS is_unique,
+    SELECT t.relname AS table_name, i.relname AS index_name, ix.indisunique AS is_unique, ix.indisprimary AS is_primary,
       pg_get_indexdef(ix.indexrelid) AS definition,
       ARRAY(SELECT a.attname FROM unnest(ix.indkey) WITH ORDINALITY AS k(attnum,ord)
         JOIN pg_attribute a ON a.attrelid=t.oid AND a.attnum=k.attnum
@@ -91,13 +91,13 @@ async function capturePostgres(client: McpDbClient): Promise<{ objects: SchemaOb
     const ownConstraints = constraintRows.filter((r) => str(r.table_name) === name);
     const pk = ownConstraints.find((r) => str(r.contype) === 'p');
     if (pk && Array.isArray(pk.columns)) (pk.columns as unknown[]).forEach((columnName, i) => { const c = columns.find((item) => item.name === String(columnName)); if (c) c.primaryKeyPosition = i + 1; });
-    const indexes: SchemaIndex[] = indexRows.filter((r) => str(r.table_name) === name).map((r) => ({
+    const indexes: SchemaIndex[] = indexRows.filter((r) => str(r.table_name) === name && !truthy(r.is_primary)).map((r) => ({
       name: str(r.index_name), unique: truthy(r.is_unique), columns: Array.isArray(r.columns) ? r.columns.map(String) : [], definition: str(r.definition) || null
     }));
     const foreignKeys: SchemaForeignKey[] = ownConstraints.filter((r) => str(r.contype) === 'f').map((r) => ({
       columns: Array.isArray(r.columns) ? r.columns.map(String) : [], referencedTable: str(r.referenced_table),
       referencedColumns: Array.isArray(r.referenced_columns) ? r.referenced_columns.map(String) : [],
-      onUpdate: 'NO ACTION', onDelete: /ON DELETE ([A-Z ]+)/i.exec(str(r.definition))?.[1]?.trim() ?? 'NO ACTION'
+      onUpdate: /ON UPDATE ([A-Z ]+)/i.exec(str(r.definition))?.[1]?.trim() ?? 'NO ACTION', onDelete: /ON DELETE ([A-Z ]+)/i.exec(str(r.definition))?.[1]?.trim() ?? 'NO ACTION'
     }));
     const constraints: SchemaConstraint[] = ownConstraints.filter((r) => str(r.contype) === 'c').map((r) => ({
       type: 'CHECK', columns: Array.isArray(r.columns) ? r.columns.map(String) : [], definition: str(r.definition),
@@ -125,6 +125,7 @@ async function captureSqlite(client: McpDbClient): Promise<{ objects: SchemaObje
       }));
       const indexRows = await queryRows<Row>(client, 'PRAGMA index_list(' + quoteIdentifier(name) + ')');
       for (const index of indexRows) {
+        if (str(index.origin) === 'pk') continue;
         const indexName = str(index.name);
         const info = await queryRows<Row>(client, 'PRAGMA index_info(' + quoteIdentifier(indexName) + ')');
         const definition = catalog.find((r) => str(r.name) === indexName)?.sql;
