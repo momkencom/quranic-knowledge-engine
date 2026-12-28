@@ -46,8 +46,9 @@ test('theme label update and deletion preserve preferred Arabic label invariant'
     if(sql.includes('UPDATE qke_theme_labels')) return {rows:[{id:'label-1',theme_id:'theme-1',locale:'ar',label:'الإيمان'}]};
     return {rows:[]};
   }};
-  const updated=await updateThemeLabel(updateDb,'theme-1','label-1',{locale:'ar',label:'الإيمان',labelType:'preferred'},'editor-1');
-  assert.equal(updated.label,'الإيمان');
+  const updated=await updateThemeLabel(updateDb,'theme-1','label-1',{locale:'ar',label:'الإيمان  بالله',labelType:'preferred'},'editor-1');
+  assert.equal(updated.label,'الإيمان  بالله');
+  assert.equal(updateCalls.find(x=>x.sql.includes('UPDATE qke_theme_labels')).values[4],'الإيمان بالله');
   assert.ok(updateCalls.some(x=>x.sql.includes('UPDATE qke_theme_nodes SET updated_by')));
 
   const deleteDb={async query(sql){
