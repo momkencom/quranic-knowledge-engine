@@ -1,0 +1,115 @@
+import type { McpToolDefinition } from './types.js';
+
+function stringArg(args: Record<string, unknown>, key: string): string {
+  return typeof args[key] === 'string' ? args[key].trim() : '';
+}
+
+function boundedInt(value: unknown, fallback: number, min: number, max: number): number {
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed)) return fallback;
+  return Math.min(max, Math.max(min, parsed));
+}
+
+/**
+ * Read-only access to Midad-authored, reviewed Quranic themes.
+ * Drafts, rejected annotations, and third-party theme datasets are never exposed.
+ */
+export const QURANIC_THEME_TOOLS: McpToolDefinition[] = [
+  {
+    name: 'quran_list_themes',
+    title: 'List Published Quranic Themes',
+    titleAr: 'قائمة الموضوعات القرآنية المنشورة',
+    description: 'List Midad-authored published theme taxonomy nodes. Supports parent, locale, and label search filters. Does not expose drafts or imported third-party theme datasets.',
+    domain: 'themes',
+    requiredScope: 'themes:read',
+    readOnly: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        parentId: { type: 'string', description: 'Optional parent theme UUID. Use null or omit for root themes.' },
+        locale: { type: 'string', description: 'Label locale, such as ar or en. Defaults to ar.' },
+        search: { type: 'string', description: 'Optional substring search over published labels and slugs.' },
+        limit: { type: 'integer', minimum: 1, maximum: 100 }
+      }
+    },
+    execute: async (args, ctx) => {
+      const parentId = stringArg(args, 'parentId');
+      const locale = stringArg(args, 'locale') || 'ar';
+      const search = stringArg(args, 'search');
+      const limit = boundedInt(args.limit, 50, 1, 100);
+      const values: unknown[] = [locale];
+      const clauses = ["n.status = 'published'"];
+      if (parentId) {
+        values.push(parentId);
+        clauses.push(`n.parent_id = $${values.length}`);
+      } else if (args.parentId === null) {
+        clauses.push('n.parent_id IS NULL');
+      }
+      if (search) {
+        values.push(`%${search.toLocaleLowerCase()}%`);
+        clauses.push(`(LOWER(n.slug) LIKE $${values.length} OR EXISTS (
+          SELECT 1 FROM qke_theme_labels sx
+          WHERE sx.theme_id = n.id AND sx.locale = $1 AND LOWER(sx.normalized_label) LIKE $${values.length}
+        ))`);
+      }
+      values.push(limit);
+      const result = await ctx.db.query<Record<string, unknown>>(
+        `SELECT n.id,n.parent_id,n.slug,n.node_kind,n.definition,n.scope_note,n.sort_order,
+                l.locale,l.label,l.label_type
+         FROM qke_theme_nodes n
+         LEFT JOIN qke_theme_labels l ON l.theme_id=n.id AND l.locale=$1
+         WHERE ${clauses.join(' AND ')}
+         ORDER BY n.parent_id NULLS FIRST,n.sort_order,n.slug,l.label_type
+         LIMIT $${values.length}`,
+        values
+      );
+      return {
+        text: `Returned ${result.rows.length} published Quranic theme rows.`,
+        data: { themes: result.rows, locale, total: result.rows.length }
+      };
+    }
+  },
+  {
+    name: 'quran_get_ayah_themes',
+    title: 'Get Themes for a Quran Ayah',
+    titleAr: 'موضوعات آية قرآنية',
+    description: 'Retrieve Midad-authored published theme annotations for a surah and ayah. Only approved claims are returned; word spans are inclusive.',
+    domain: 'themes',
+    requiredScope: 'themes:read',
+    readOnly: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        surah: { type: 'integer', minimum: 1, maximum: 114 },
+        ayah: { type: 'integer', minimum: 1 },
+        locale: { type: 'string', description: 'Label locale. Defaults to ar.' }
+      },
+      required: ['surah', 'ayah']
+    },
+    execute: async (args, ctx) => {
+      const surah = boundedInt(args.surah, 0, 1, 114);
+      const ayah = boundedInt(args.ayah, 0, 1, 286);
+      const locale = stringArg(args, 'locale') || 'ar';
+      if (!surah || !ayah) throw new Error('A valid surah and ayah are required.');
+      const result = await ctx.db.query<Record<string, unknown>>(
+        `SELECT v.surah_number,v.ayah_number,n.id AS theme_id,n.parent_id,n.slug,n.node_kind,
+                l.label,l.locale,a.span_start_word,a.span_end_word,a.assertion_kind,
+                a.evidence_note,a.annotation_method,a.confidence
+         FROM quran_verses v
+         JOIN qke_theme_assignments a ON a.verse_id=v.id
+         JOIN qke_theme_nodes n ON n.id=a.theme_id AND n.status='published'
+         JOIN knowledge_claims c ON c.id=a.claim_id AND c.review_status='approved'
+         LEFT JOIN qke_theme_labels l ON l.theme_id=n.id AND l.locale=$3 AND l.label_type='preferred'
+         WHERE v.surah_number=$1 AND v.ayah_number=$2
+         ORDER BY n.slug,a.span_start_word NULLS FIRST`,
+        [surah, ayah, locale]
+      );
+      return {
+        text: result.rows.length
+          ? `Found ${result.rows.length} approved theme annotations for ${surah}:${ayah}.`
+          : `No approved Midad theme annotations found for ${surah}:${ayah}.`,
+        data: { surah, ayah, annotations: result.rows, total: result.rows.length }
+      };
+    }
+  }
+];
