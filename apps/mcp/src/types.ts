@@ -187,7 +187,8 @@ export type ToolDomain =
   | 'bookmarks'
   | 'imports'
   | 'database'
-  | 'admin';
+  | 'admin'
+  | 'knowledge';
 
 export interface McpToolPolicy {
   toolName: string;
