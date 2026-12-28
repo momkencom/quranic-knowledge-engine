@@ -10,8 +10,8 @@ export const ADMIN_MUTABLE_TABLES = new Set([
   'entity_types', 'entities', 'entity_names', 'entity_mentions',
   'relation_predicates', 'entity_relationships', 'chronology_schemes', 'chronology_claims',
   'reports', 'report_verse_links', 'scholarly_assessments',
-  'qke_pattern_collections', 'qke_pattern_collection_verses', 'qke_pattern_collection_qul_verses',
-  'qke_reading_bookmarks'
+  'qke_pattern_collections', 'qke_pattern_collection_verses', 'qke_pattern_collection_qul_verses', 'qke_reading_bookmarks',
+  'qke_curated_themes'
 ]);
 
 export const IMMUTABLE_SYSTEM_TABLES = new Set([
@@ -63,6 +63,7 @@ export interface DbTableSummary {
   columnCount: number;
   indexCount: number;
   isImmutable: boolean;
+  isWritable: boolean;
 }
 
 export interface DbColumnInfo {
@@ -571,7 +572,8 @@ export async function listDatabaseTables(db: McpDb): Promise<DbTableSummary[]> {
       estimatedRows: Number(countRes.rows[0]?.c ?? 0),
       columnCount: cols.length,
       indexCount: idxs.length,
-      isImmutable: obj.tableType !== 'table' || !ADMIN_MUTABLE_TABLES.has(obj.name)
+      isImmutable: obj.tableType !== 'table' || !ADMIN_MUTABLE_TABLES.has(obj.name),
+      isWritable: obj.tableType === 'table' && ADMIN_MUTABLE_TABLES.has(obj.name)
     });
   }
 
