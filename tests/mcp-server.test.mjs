@@ -804,4 +804,45 @@ test('MCP HTTP rejects untrusted browser origins and supports an explicit origin
     })
   );
   assert.equal(opaqueOrigin.status, 403);
+
+  const pathOrigin = await handleMcpHttpRequest(
+    db,
+    new Request('https://midad.example/mcp', {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://chatgpt.com/untrusted-path' }
+    })
+  );
+  assert.equal(pathOrigin.status, 403);
+
+  const oauthOrigin = await handleOAuthIntrospectRequest(
+    db,
+    new Request('https://midad.example/oauth/introspect', {
+      method: 'POST',
+      headers: {
+        Origin: 'https://attacker.example',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ token: 'irrelevant' })
+    })
+  );
+  assert.equal(oauthOrigin.status, 403);
+
+  const previousLimit = process.env.QKE_MCP_MAX_BODY_BYTES;
+  t.after(() => {
+    if (previousLimit === undefined) delete process.env.QKE_MCP_MAX_BODY_BYTES;
+    else process.env.QKE_MCP_MAX_BODY_BYTES = previousLimit;
+  });
+  process.env.QKE_MCP_MAX_BODY_BYTES = '1024';
+  const oversized = await handleMcpHttpRequest(
+    db,
+    new Request('https://midad.example/mcp', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer invalid',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ padding: 'x'.repeat(2048) })
+    })
+  );
+  assert.equal(oversized.status, 401, 'authentication occurs before JSON body parsing');
 });
