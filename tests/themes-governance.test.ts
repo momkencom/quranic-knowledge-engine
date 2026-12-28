@@ -100,3 +100,16 @@ test('verse theme lookup returns only published themes with approved claims', as
   assert.match(calls[1]!.sql, /c\.review_status='approved'/);
   assert.deepEqual(calls[1]!.values, ['verse-id', 'ar']);
 });
+
+test('theme audit history is editor-accessible and bounded', async () => {
+  const calls: Array<{ sql: string; values: unknown[] }> = [];
+  const database = { query: async (sql: string, values: unknown[] = []) => {
+    calls.push({ sql, values });
+    return { rows: calls.length === 1 ? [{ id: 'theme-id' }] : [{ id: 'event-id', event_type: 'created', request_id: 'request-id' }] };
+  } };
+  const service = new ThemesService(database as never);
+  const result = await service.listThemeEvents('theme-id', 900);
+  assert.equal(result.total, 1);
+  assert.match(calls[1]!.sql, /before_state,after_state/);
+  assert.deepEqual(calls[1]!.values, ['theme-id', 500]);
+});

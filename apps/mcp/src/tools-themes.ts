@@ -114,6 +114,31 @@ const QURANIC_THEME_TOOLS_READ: McpToolDefinition[] = [
   }
 ];
 
-export { QURANIC_THEME_WRITE_TOOLS } from './tools-themes-write.js';
 import { QURANIC_THEME_WRITE_TOOLS } from './tools-themes-write.js';
-export const QURANIC_THEME_TOOLS: McpToolDefinition[] = [...QURANIC_THEME_TOOLS_READ, ...QURANIC_THEME_WRITE_TOOLS];
+
+const QURANIC_THEME_EVENT_TOOLS: McpToolDefinition[] = [{
+  name: 'quran_get_theme_events',
+  title: 'Get Quranic Theme Audit Events',
+  titleAr: 'سجل تدقيق الموضوع القرآني',
+  description: 'Read append-only lifecycle events for a Quranic theme, including actor, request ID, and before/after snapshots.',
+  domain: 'themes',
+  requiredScope: 'themes:review',
+  readOnly: true,
+  inputSchema: { type: 'object', properties: {
+    themeId: { type: 'string', format: 'uuid' },
+    limit: { type: 'integer', minimum: 1, maximum: 500 }
+  }, required: ['themeId'], additionalProperties: false },
+  execute: async (args, ctx) => {
+    const themeId = stringArg(args, 'themeId');
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(themeId)) throw new Error('themeId must be a UUID.');
+    const limit = boundedInt(args.limit, 100, 1, 500);
+    const result = await ctx.db.query<Record<string, unknown>>(
+      `SELECT id,event_type,actor_ref,request_id,before_state,after_state,created_at
+       FROM qke_theme_node_events WHERE theme_id=$1 ORDER BY created_at DESC,id DESC LIMIT $2`,
+      [themeId, limit]
+    );
+    return { text: `Returned ${result.rows.length} Quranic theme audit events.`, data: { themeId, events: result.rows, total: result.rows.length } };
+  }
+}];
+
+export const QURANIC_THEME_TOOLS: McpToolDefinition[] = [...QURANIC_THEME_TOOLS_READ, ...QURANIC_THEME_EVENT_TOOLS, ...QURANIC_THEME_WRITE_TOOLS];

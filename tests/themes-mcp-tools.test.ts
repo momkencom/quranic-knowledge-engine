@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { QURANIC_THEME_WRITE_TOOLS } from '../apps/mcp/src/tools-themes-write.ts';
+import { QURANIC_THEME_TOOLS } from '../apps/mcp/src/tools-themes.ts';
 
 const byName = (name: string) => {
   const tool = QURANIC_THEME_WRITE_TOOLS.find((item) => item.name === name);
@@ -10,6 +11,7 @@ const byName = (name: string) => {
 
 test('Quranic theme MCP mutations are scoped, non-readonly and confirmation-gated', () => {
   assert.equal(QURANIC_THEME_WRITE_TOOLS.length, 8);
+  assert.equal(QURANIC_THEME_TOOLS.some((tool) => tool.name === 'quran_get_theme_events' && tool.readOnly === true && tool.requiredScope === 'themes:review'), true);
   for (const tool of QURANIC_THEME_WRITE_TOOLS) {
     assert.equal(tool.domain, 'themes');
     assert.equal(tool.readOnly, false);

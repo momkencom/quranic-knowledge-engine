@@ -8,6 +8,19 @@ import { validateCreateThemeInput, validateThemeAssignmentInput } from './themes
 export class ThemesService {
   constructor(@Inject(DATABASE) private readonly database: PostgresDatabase) {}
 
+  async listThemeEvents(id: string, limit = 100) {
+    const theme = await this.database.query('SELECT id FROM qke_theme_nodes WHERE id=$1', [id]);
+    if (!theme.rows[0]) throw new NotFoundException('Theme not found.');
+    const boundedLimit = Number.isInteger(limit) ? Math.min(500, Math.max(1, limit)) : 100;
+    const result = await this.database.query<Record<string, unknown>>(
+      `SELECT id,event_type,actor_ref,request_id,before_state,after_state,created_at
+       FROM qke_theme_node_events WHERE theme_id=$1
+       ORDER BY created_at DESC,id DESC LIMIT $2`,
+      [id, boundedLimit]
+    );
+    return { events: result.rows, total: result.rows.length };
+  }
+
   async adminList(status?: string) {
     const allowed = new Set(['draft','under_review','published','retired']);
     const selected = status && allowed.has(status) ? status : null;
@@ -215,14 +228,14 @@ export class ThemesService {
     return { theme:result.rows[0] };
   }
 
-  async submit(id: string) {
+  async submit(id: string, actor: AuthenticatedReviewer) {
     const labels = await this.database.query<{ id:string }>(
       `SELECT id FROM qke_theme_labels WHERE theme_id=$1 AND label_type='preferred' AND locale='ar' LIMIT 1`, [id]
     );
     if (!labels.rows[0]) throw new ConflictException('A preferred Arabic label is required before review.');
     const result = await this.database.query(
-      `UPDATE qke_theme_nodes SET status='under_review',updated_at=now()
-       WHERE id=$1 AND status='draft' RETURNING id,status`, [id]
+      `UPDATE qke_theme_nodes SET status='under_review',updated_by=$2,updated_at=now()
+       WHERE id=$1 AND status='draft' RETURNING id,status`, [id,actor.id]
     );
     if (!result.rows[0]) throw new ConflictException('Only a draft theme can be submitted.');
     return { theme: result.rows[0] };

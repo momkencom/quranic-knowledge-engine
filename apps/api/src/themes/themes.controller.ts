@@ -35,6 +35,15 @@ export class ThemesController {
     return this.themes.listThemeVerses(id, Number(limit ?? 50), Number(offset ?? 0));
   }
 
+  @Get('admin/themes/:id/events')
+  @UseGuards(ThemesEditorGuard)
+  themeEvents(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Query('limit') limit?: string
+  ) {
+    return this.themes.listThemeEvents(id, Number(limit ?? 100));
+  }
+
   @Get('admin/themes')
   @UseGuards(ThemesEditorGuard)
   adminList(@Query('status') status?: string) {
@@ -81,8 +90,8 @@ export class ThemesController {
 
   @Post('admin/themes/:id/submit')
   @UseGuards(ThemesEditorGuard)
-  submitTheme(@Param('id', new ParseUUIDPipe()) id: string) {
-    return this.themes.submit(id);
+  submitTheme(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: ThemesAuthenticatedRequest) {
+    return this.themes.submit(id, request.reviewer);
   }
 
   @Post('admin/themes/:id/approve')

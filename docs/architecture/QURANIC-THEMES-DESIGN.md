@@ -59,6 +59,7 @@ Required gates:
 - LLM-suggested assignments always enter as drafts.
 - A reviewer cannot approve a theme node or assignment they authored; independent review is mandatory.
 - Every assignment workflow transition writes an append-only `qke_theme_assignment_events` event.
+- Every theme-node insert/update is captured by a PostgreSQL trigger in append-only `qke_theme_node_events`, including actor, request UUID, and before/after JSON snapshots.
 - Source license status is checked before source material can be attached or imported.
 
 The migration provides the storage primitives. API services must enforce these cross-table workflow rules transactionally.
@@ -80,6 +81,7 @@ Base path: `/v1/admin/themes` for editorial operations and `/v1/themes` for publ
 | POST | `/v1/admin/themes/:id/submit` | Submit node for review |
 | POST | `/v1/admin/themes/:id/approve` | Approve/publish node |
 | POST | `/v1/admin/themes/:id/retire` | Retire node without deleting history |
+| GET | `/v1/admin/themes/:id/events` | Read append-only lifecycle events with before/after snapshots |
 
 ### Verse annotations
 
@@ -137,7 +139,13 @@ Expose equivalent bounded tools, not unrestricted SQL:
 - `themes_add_label`
 - `themes_add_relation`
 - `themes_submit_for_review`
-- `themes_approve`
+- `quran_approve_theme`
+- `quran_retire_theme`
+- `quran_get_theme_events`
+- `quran_create_theme_assignment`
+- `quran_submit_theme_assignment`
+- `quran_approve_theme_assignment`
+- `quran_reject_theme_assignment`
 - `theme_assignments_list`
 - `theme_assignments_create_draft`
 - `theme_assignments_submit`
@@ -181,7 +189,7 @@ All write operations must be audited with actor identity, request ID, timestamp,
 
 ## 10. Implementation sequence
 
-1. Apply migration 021 in an isolated development database and test constraints, hierarchy-cycle rejection, and append-only event history.
+1. Apply migrations 021–023 in an isolated development database and test constraints, hierarchy-cycle rejection, and append-only assignment/theme-node event history.
 2. Implement a shared domain service in the existing topics/evidence bounded contexts.
 3. Add REST controllers and DTO validation in `apps/api`.
 4. Add scoped MCP tools that call the same service.
