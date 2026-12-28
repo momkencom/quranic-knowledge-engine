@@ -38,7 +38,11 @@ jobs:
       - run: npm run build --workspace=@qke/database
       - run: npm run api:build
       - run: npm run test:themes --workspace=@qke/api
-      - run: node --test tests/*.test.mjs
+      - name: Run unit and PostgreSQL integration tests
+        env:
+          DATABASE_DRIVER: postgres
+          DATABASE_URL: postgresql://qke:qke@localhost:5432/qke
+        run: node --test tests/*.test.mjs
       - name: Verify QUL PostgreSQL query paths
         env:
           DATABASE_DRIVER: postgres
