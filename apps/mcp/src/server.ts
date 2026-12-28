@@ -359,6 +359,12 @@ export async function handleMcpHttpRequest(db: McpDb, request: Request): Promise
 
 export async function handleOAuthTokenRequest(db: McpDb, request: Request): Promise<Response> {
   const cors = buildMcpCorsHeaders(request);
+  if (!isAllowedMcpOrigin(request)) {
+    return new Response(JSON.stringify({ error: 'forbidden', error_description: 'Origin is not allowed.' }), {
+      status: 403,
+      headers: { ...cors, 'Content-Type': 'application/json' }
+    });
+  }
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
 
   const ct = request.headers.get('content-type') ?? '';
@@ -435,6 +441,12 @@ export async function handleOAuthTokenRequest(db: McpDb, request: Request): Prom
 
 export async function handleOAuthRegisterRequest(db: McpDb, request: Request): Promise<Response> {
   const cors = buildMcpCorsHeaders(request);
+  if (!isAllowedMcpOrigin(request)) {
+    return new Response(JSON.stringify({ error: 'forbidden', error_description: 'Origin is not allowed.' }), {
+      status: 403,
+      headers: { ...cors, 'Content-Type': 'application/json' }
+    });
+  }
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   try {
     const body = (await request.json()) as Record<string, unknown>;
@@ -454,6 +466,12 @@ export async function handleOAuthRegisterRequest(db: McpDb, request: Request): P
 
 export async function handleOAuthRevokeRequest(db: McpDb, request: Request): Promise<Response> {
   const cors = buildMcpCorsHeaders(request);
+  if (!isAllowedMcpOrigin(request)) {
+    return new Response(JSON.stringify({ error: 'forbidden', error_description: 'Origin is not allowed.' }), {
+      status: 403,
+      headers: { ...cors, 'Content-Type': 'application/json' }
+    });
+  }
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   const ct = request.headers.get('content-type') ?? '';
   let token = '';
@@ -473,6 +491,12 @@ export async function handleOAuthRevokeRequest(db: McpDb, request: Request): Pro
 
 export async function handleOAuthIntrospectRequest(db: McpDb, request: Request): Promise<Response> {
   const cors = buildMcpCorsHeaders(request);
+  if (!isAllowedMcpOrigin(request)) {
+    return new Response(JSON.stringify({ error: 'forbidden', error_description: 'Origin is not allowed.' }), {
+      status: 403,
+      headers: { ...cors, 'Content-Type': 'application/json' }
+    });
+  }
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
 
   const ct = request.headers.get('content-type') ?? '';
