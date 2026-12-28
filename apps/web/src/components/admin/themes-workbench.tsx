@@ -99,6 +99,27 @@ export function ThemesWorkbench({ locale }: { locale: string }) {
     try { const response=await fetch('/api/admin/theme-relations/'+encodeURIComponent(item.id),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({objectThemeId:item.object_theme_id,relationType:item.relation_type,evidenceNote:next.trim(),sources:item.sources})}); const data=await response.json(); if(!response.ok) throw new Error(data.message||data.error||t('Could not update relation.','تعذر تحديث العلاقة.')); setSuccess(t('Relation updated.','تم تحديث العلاقة.')); await refreshRelations(); }
     catch(e){setError(e instanceof Error?e.message:t('Request failed.','فشل الطلب.'));} finally{setBusy(false);}
   }
+
+  async function relationAction(item:ThemeRelation, actionName:'submit'|'approve'|'reject') {
+    setBusy(true);setError('');setSuccess('');
+    try {
+      let body:string|undefined;
+      if(actionName==='reject'){
+        const rationale=window.prompt(t('Rejection rationale','مبرر الرفض'))?.trim()||'';
+        if(!rationale) return;
+        body=JSON.stringify({rationale});
+      }
+      const response=await fetch('/api/admin/theme-relations/'+encodeURIComponent(item.id)+'/'+actionName,{
+        method:'POST',headers:body?{'Content-Type':'application/json'}:undefined,body
+      });
+      const data=await response.json();
+      if(!response.ok) throw new Error(data.message||data.error||t('Relation review action failed.','تعذر تنفيذ قرار مراجعة العلاقة.'));
+      setSuccess(t('Relation workflow updated.','تم تحديث حالة العلاقة.'));
+      await refreshRelations();
+    } catch(e){setError(e instanceof Error?e.message:t('Request failed.','فشل الطلب.'));}
+    finally{setBusy(false);}
+  }
+
   async function supersedeRelation(id:string) {
     const rationale=window.prompt(t('Why should this relation be superseded?','ما سبب إيقاف هذه العلاقة؟'))?.trim()||''; if(!rationale) return;
     setBusy(true);setError('');setSuccess('');
@@ -236,7 +257,7 @@ export function ThemesWorkbench({ locale }: { locale: string }) {
           <div className="space-y-2 md:col-span-2"><label className="text-sm font-medium">{t('Relation evidence','دليل العلاقة')}</label><Textarea value={relationEvidence} onChange={e=>setRelationEvidence(e.target.value)} required rows={2}/></div>
           <div className="md:col-span-2"><Button type="submit" disabled={busy||!selectedTheme||!relationTarget||!sourceId}>{t('Create relation draft','إنشاء مسودة العلاقة')}</Button></div>
         </form>
-        {relations.length>0&&<div className="space-y-2">{relations.map(r=><div key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2 text-sm"><div><span className="font-medium">{r.relation_type}</span><span className="text-muted-foreground"> · {r.evidence_note} · {r.review_status} · {r.source_count} {t('sources','مراجع')}</span></div>{r.review_status==='draft'&&<Button size="sm" variant="outline" disabled={busy} onClick={()=>void editRelation(r)}>{t('Edit','تعديل')}</Button>}{r.review_status!=='superseded'&&<Button size="sm" variant="outline" disabled={busy} onClick={()=>void supersedeRelation(r.id)}>{t('Supersede','استبدال')}</Button>}</div>)}</div>}
+        {relations.length>0&&<div className="space-y-2">{relations.map(r=><div key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2 text-sm"><div><span className="font-medium">{r.relation_type}</span><span className="text-muted-foreground"> · {r.evidence_note} · {r.review_status} · {r.source_count} {t('sources','مراجع')}</span></div>{r.review_status==='draft'&&<><Button size="sm" variant="outline" disabled={busy} onClick={()=>void editRelation(r)}>{t('Edit','تعديل')}</Button><Button size="sm" disabled={busy} onClick={()=>void relationAction(r,'submit')}>{t('Submit','إرسال')}</Button></>}{r.review_status==='under_review'&&<><Button size="sm" variant="outline" disabled={busy} onClick={()=>void relationAction(r,'reject')}>{t('Reject','رفض')}</Button><Button size="sm" disabled={busy} onClick={()=>void relationAction(r,'approve')}>{t('Approve','اعتماد')}</Button></>}{r.review_status!=='superseded'&&<Button size="sm" variant="outline" disabled={busy} onClick={()=>void supersedeRelation(r.id)}>{t('Supersede','استبدال')}</Button>}</div>)}</div>}
       </CardContent>
     </Card>
     <Card><CardHeader><CardTitle>{t('Annotation review queue','قائمة مراجعة الإسنادات')}</CardTitle><CardDescription>{t('Independent reviewers approve only when a supporting source citation is attached.','لا يعتمد المراجع المستقل الإسناد إلا بوجود مرجع داعم.')}</CardDescription></CardHeader>
