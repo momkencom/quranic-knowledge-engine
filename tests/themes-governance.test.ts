@@ -24,10 +24,14 @@ function executionContext(authorization = 'Bearer valid-token') {
 test('theme author cannot approve their own submission', async () => {
   const calls: string[] = [];
   const database = {
-    query: async (sql: string) => {
-      calls.push(sql);
-      return { rows: [{ created_by: reviewer.id, parent_id: null, parent_status: null, status: 'under_review' }] };
-    }
+    pool: { connect: async () => ({
+      query: async (sql: string) => {
+        calls.push(sql);
+        if (sql.includes('SELECT id,parent_id,created_by,status')) return { rows: [{ id:'theme-id',created_by: reviewer.id, parent_id: null, status: 'under_review' }] };
+        return { rows: [] };
+      },
+      release: () => {}
+    }) }
   };
   const service = new ThemesService(database as never);
   await assert.rejects(
@@ -56,7 +60,12 @@ test('theme approval requires the reviewer permission at the service boundary', 
 });
 
 test('an administrator can retire a theme through the domain service', async () => {
-  const database = { query: async () => ({ rows: [{ id: 'theme-id', status: 'retired' }] }) };
+  const database = { pool: { connect: async () => ({
+    query: async (sql: string) => sql.includes('SELECT id,status FROM qke_theme_nodes')
+      ? { rows: [{ id:'theme-id',status:'published' }] }
+      : { rows: [{ id:'theme-id',status:'retired' }] },
+    release: () => {}
+  }) } };
   const service = new ThemesService(database as never);
   const result = await service.retireTheme('theme-id', { ...reviewer, permissions: ['qke.themes.admin'] });
   assert.equal(result.theme.status, 'retired');
