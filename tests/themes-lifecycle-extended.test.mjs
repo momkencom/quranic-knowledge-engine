@@ -66,7 +66,7 @@ test('semantic relation create, update and supersede retain claim provenance', a
     if(sql.includes('INSERT INTO knowledge_claims')) return {rows:[{id:'claim-1'}]};
     if(sql.includes('INSERT INTO qke_theme_relations')) return {rows:[{id:'relation-1'}]};
     if(sql.includes('SELECT r.claim_id,r.subject_theme_id,c.review_status')) return {rows:[{claim_id:'claim-1',subject_theme_id:'theme-a',review_status:'draft'}]};
-    if(sql.includes('SELECT r.claim_id,c.review_status')) return {rows:[{claim_id:'claim-1',review_status:'draft'}]};
+    if(sql.includes('SELECT r.claim_id,r.created_by,c.review_status')) return {rows:[{claim_id:'claim-1',created_by:'author-1',review_status:'draft'}]};
     return {rows:[]};
   }};
   const source=[{sourceReferenceId:'source-1',supportType:'supports',note:'Tafsir evidence'}];
