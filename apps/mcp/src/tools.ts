@@ -1,5 +1,6 @@
 import { checkRateLimit, recordAuditLog } from './audit.js';
 import {
+  claimConfirmationById,
   consumeConfirmationToken,
   createConfirmationChallengeWithArgs,
   getConfirmationById,
@@ -21,6 +22,16 @@ import {
   type McpToolPolicy,
   type McpToolResult
 } from './types.js';
+
+function asTransactionalDb(db: McpDb, client: Awaited<ReturnType<McpDb['connect']>>): McpDb {
+  return {
+    driver: db.driver,
+    query: client.query.bind(client),
+    connect: async () => client,
+    health: async () => true,
+    withTransaction: async <T>(fn: (txClient: Awaited<ReturnType<McpDb['connect']>>) => Promise<T>) => fn(client)
+  };
+}
 
 export async function getToolPolicies(db: McpDb): Promise<Map<string, McpToolPolicy>> {
   const res = await db.query<Record<string, unknown>>('SELECT * FROM qke_mcp_tool_policies');
@@ -125,27 +136,31 @@ export async function executeConfirmedRecord(
   };
 
   const started = Date.now();
-  const out = await tool.execute(rec.args, {
-    db,
-    principal: resolverPrincipal,
-    publicBaseUrl,
-    policy,
-    bypassConfirmation: true
+  return db.withTransaction(async (client) => {
+    const txDb = asTransactionalDb(db, client);
+    const claimed = await claimConfirmationById(txDb, confirmationId, resolverUserId);
+    const out = await tool.execute(claimed.args, {
+      db: txDb,
+      principal: resolverPrincipal,
+      publicBaseUrl,
+      policy,
+      bypassConfirmation: true
+    });
+    await markConfirmationExecuted(txDb, confirmationId, resolverUserId, out.data);
+    await recordAuditLog(txDb, {
+      actorUserId: resolverUserId,
+      actorLabel: resolver.displayName,
+      authMethod: resolverPrincipal.authMethod,
+      clientName: resolverPrincipal.clientName,
+      toolName: tool.name,
+      actionKind: 'confirmation_executed',
+      scopes: [tool.requiredScope],
+      inputSummary: claimed.args,
+      outcome: 'ok',
+      durationMs: Date.now() - started
+    });
+    return out.data;
   });
-  await markConfirmationExecuted(db, confirmationId, resolverUserId, out.data);
-  await recordAuditLog(db, {
-    actorUserId: resolverUserId,
-    actorLabel: resolver.displayName,
-    authMethod: resolverPrincipal.authMethod,
-    clientName: resolverPrincipal.clientName,
-    toolName: tool.name,
-    actionKind: 'confirmation_executed',
-    scopes: [tool.requiredScope],
-    inputSummary: rec.args,
-    outcome: 'ok',
-    durationMs: Date.now() - started
-  });
-  return out.data;
 }
 
 const ADMIN_TOOLS = buildAdminTools({
@@ -289,9 +304,7 @@ export async function invokeMcpTool(
   }
 
   try {
-    let execArgs = args;
-    let consumedId: string | null = null;
-
+    let result: Awaited<ReturnType<McpToolDefinition['execute']>>;
     if (policy.requiresConfirmation || dryRun) {
       if (!confirmationToken) {
         const preview = tool.buildPreview
@@ -321,12 +334,10 @@ export async function invokeMcpTool(
           durationMs: Date.now() - started
         });
         return {
-          content: [
-            {
-              type: 'text',
-              text: `Confirmation required for "${tool.name}".\nPreview: ${preview.summary}\nRe-call "${tool.name}" with confirmationToken="${challenge.confirmationToken}" before ${challenge.expiresAt} (or approve confirmation ${challenge.id} in /admin/mcp).`
-            }
-          ],
+          content: [{
+            type: 'text',
+            text: `Confirmation required for "${tool.name}".\\nPreview: ${preview.summary}\\nRe-call "${tool.name}" with confirmationToken="${challenge.confirmationToken}" before ${challenge.expiresAt} (or approve confirmation ${challenge.id} in /admin/mcp).`
+          }],
           structuredContent: {
             confirmationRequired: true,
             confirmationId: challenge.id,
@@ -334,12 +345,25 @@ export async function invokeMcpTool(
             expiresAt: challenge.expiresAt,
             toolName: tool.name,
             preview
-          },
+          }
         };
       }
 
-      const verified = await consumeConfirmationToken(db, confirmationToken, tool.name, principal.userId);
-      if (!verified.ok) {
+      const execution = await db.withTransaction(async (client) => {
+        const txDb = asTransactionalDb(db, client);
+        const verified = await consumeConfirmationToken(txDb, confirmationToken, tool.name, principal.userId);
+        if (!verified.ok) return { error: verified.error };
+        const out = await tool.execute(verified.record.args, {
+          db: txDb,
+          principal,
+          publicBaseUrl,
+          policy,
+          confirmationToken
+        });
+        await markConfirmationExecuted(txDb, verified.record.id, principal.userId, out.data);
+        return { out };
+      });
+      if ('error' in execution) {
         await recordAuditLog(db, {
           actorUserId: principal.userId,
           actorLabel: principal.displayName,
@@ -347,25 +371,20 @@ export async function invokeMcpTool(
           clientName: principal.clientName,
           toolName: tool.name,
           outcome: 'denied',
-          errorMessage: verified.error,
+          errorMessage: execution.error,
           durationMs: Date.now() - started
         });
-        return { content: [{ type: 'text', text: verified.error }], isError: true };
+        return { content: [{ type: 'text', text: execution.error }], isError: true };
       }
-      execArgs = verified.record.args;
-      consumedId = verified.record.id;
-    }
-
-    const result = await tool.execute(execArgs, {
-      db,
-      principal,
-      publicBaseUrl,
-      policy,
-      confirmationToken: confirmationToken || undefined
-    });
-
-    if (consumedId) {
-      await markConfirmationExecuted(db, consumedId, principal.userId, result.data);
+      result = execution.out;
+    } else {
+      result = await tool.execute(args, {
+        db,
+        principal,
+        publicBaseUrl,
+        policy,
+        confirmationToken: confirmationToken || undefined
+      });
     }
 
     await recordAuditLog(db, {
