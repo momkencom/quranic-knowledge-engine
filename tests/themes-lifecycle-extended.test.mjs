@@ -29,7 +29,7 @@ test('assignment update locks draft, revalidates span and replaces provenance at
 test('assignment supersede requires rationale and records immutable event', async () => {
   const calls=[];
   const db={async query(sql,values=[]){calls.push({sql,values});
-    if(sql.includes('SELECT a.claim_id,c.review_status')) return {rows:[{claim_id:'claim-1',review_status:'approved'}]};
+    if(sql.includes('SELECT a.claim_id,a.created_by,c.review_status')) return {rows:[{claim_id:'claim-1',created_by:'author-1',review_status:'approved'}]};
     if(sql.includes("UPDATE knowledge_claims SET review_status='superseded'")) return {rows:[{id:'claim-1'}]};
     return {rows:[]};
   }};
