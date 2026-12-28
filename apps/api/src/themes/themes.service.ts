@@ -397,6 +397,38 @@ export class ThemesService {
     return { assignments: result.rows, limit: safeLimit, offset: safeOffset };
   }
 
+  async listVerseThemes(surahNumber: number, ayahNumber: number, locale = 'ar') {
+    if (!Number.isInteger(surahNumber) || surahNumber < 1 || surahNumber > 114) {
+      throw new BadRequestException('surah must be an integer between 1 and 114.');
+    }
+    if (!Number.isInteger(ayahNumber) || ayahNumber < 1 || ayahNumber > 286) {
+      throw new BadRequestException('ayah must be a positive integer within the Quranic verse range.');
+    }
+    const normalizedLocale = locale.trim().toLowerCase();
+    if (!/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(normalizedLocale)) {
+      throw new BadRequestException('locale is invalid.');
+    }
+    const verse = await this.database.query<{ id: string }>(
+      'SELECT id FROM quran_verses WHERE surah_number=$1 AND ayah_number=$2',
+      [surahNumber, ayahNumber]
+    );
+    if (!verse.rows[0]) throw new NotFoundException('Canonical Quran verse not found.');
+    const result = await this.database.query<Record<string, unknown>>(
+      `SELECT v.surah_number,v.ayah_number,n.id AS theme_id,n.parent_id,n.slug,n.node_kind,
+              l.label,l.locale,a.span_start_word,a.span_end_word,a.assertion_kind,
+              a.evidence_note,a.annotation_method,a.confidence
+       FROM quran_verses v
+       JOIN qke_theme_assignments a ON a.verse_id=v.id
+       JOIN qke_theme_nodes n ON n.id=a.theme_id AND n.status='published'
+       JOIN knowledge_claims c ON c.id=a.claim_id AND c.review_status='approved'
+       LEFT JOIN qke_theme_labels l ON l.theme_id=n.id AND l.locale=$2 AND l.label_type='preferred'
+       WHERE v.id=$1
+       ORDER BY n.slug,a.span_start_word NULLS FIRST`,
+      [verse.rows[0].id, normalizedLocale]
+    );
+    return { surahNumber, ayahNumber, annotations: result.rows, total: result.rows.length };
+  }
+
   async rejectAssignment(id: string, actor: AuthenticatedReviewer, rationaleInput: unknown) {
     const body = rationaleInput as Record<string, unknown>;
     const rationale = body && typeof body.rationale === 'string' ? body.rationale.trim() : '';

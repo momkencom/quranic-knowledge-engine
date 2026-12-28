@@ -1,5 +1,5 @@
 import {
-  Body, Controller, Get, Inject, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards
+  Body, Controller, Get, Inject, Param, ParseIntPipe, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards
 } from '@nestjs/common';
 import type { AuthenticatedReviewer } from '../auth/auth.service.js';
 import { ThemesAdminGuard, ThemesEditorGuard, ThemesReviewerGuard } from './themes.guards.js';
@@ -16,6 +16,15 @@ export class ThemesController {
 
   @Get('themes/:id')
   get(@Param('id', new ParseUUIDPipe()) id: string) { return this.themes.get(id); }
+
+  @Get('verses/:surah/:ayah/themes')
+  verseThemes(
+    @Param('surah', ParseIntPipe) surah: number,
+    @Param('ayah', ParseIntPipe) ayah: number,
+    @Query('locale') locale?: string
+  ) {
+    return this.themes.listVerseThemes(surah, ayah, locale ?? 'ar');
+  }
 
   @Get('themes/:id/verses')
   verses(

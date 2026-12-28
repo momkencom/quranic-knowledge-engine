@@ -71,3 +71,32 @@ test('ThemesAdminGuard rejects senior reviewers and accepts administrators', asy
   permissions = ['qke.themes.review', 'qke.themes.admin'];
   assert.equal(await guard.canActivate(context), true);
 });
+
+
+test('verse theme lookup validates coordinates before querying the database', async () => {
+  let calls = 0;
+  const database = { query: async () => { calls += 1; return { rows: [] }; } };
+  const service = new ThemesService(database as never);
+  await assert.rejects(service.listVerseThemes(0, 1), /surah/i);
+  await assert.rejects(service.listVerseThemes(2, 0), /ayah/i);
+  await assert.rejects(service.listVerseThemes(2, 1, 'bad locale'), /locale/i);
+  assert.equal(calls, 0);
+});
+
+test('verse theme lookup returns only published themes with approved claims', async () => {
+  const calls: Array<{ sql: string; values: unknown[] }> = [];
+  const database = {
+    query: async (sql: string, values: unknown[] = []) => {
+      calls.push({ sql, values });
+      if (sql.includes('FROM quran_verses WHERE')) return { rows: [{ id: 'verse-id' }] };
+      return { rows: [{ theme_id: 'theme-id', slug: 'prayer', label: 'الصلاة' }] };
+    }
+  };
+  const service = new ThemesService(database as never);
+  const result = await service.listVerseThemes(2, 255, 'ar');
+  assert.equal(result.total, 1);
+  assert.equal(result.annotations[0]?.theme_id, 'theme-id');
+  assert.match(calls[1]!.sql, /n\.status='published'/);
+  assert.match(calls[1]!.sql, /c\.review_status='approved'/);
+  assert.deepEqual(calls[1]!.values, ['verse-id', 'ar']);
+});
