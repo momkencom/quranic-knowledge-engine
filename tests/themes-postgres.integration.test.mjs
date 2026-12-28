@@ -23,11 +23,11 @@ test('PostgreSQL serializes concurrent overlapping Quranic theme assignments and
   const setup=await pool.connect();
   const first=await pool.connect();
   const second=await pool.connect();
-  let themeId,verseId,wordCount;
+  let themeId,verseId;
   try {
-    const verse=await setup.query(`SELECT id,surah_number,ayah_number FROM quran_verses ORDER BY surah_number,ayah_number LIMIT 1`);
-    assert.ok(verse.rows[0],'CI Quran seed must include canonical verses');
-    verseId=verse.rows[0].id;
+    const verseRow=await ensureFixtureVerse(setup);
+    assert.ok(verseRow,'PostgreSQL canonical verse fixture must be available');
+    verseId=verseRow.id;
     const theme=await setup.query(`INSERT INTO qke_theme_nodes(slug,node_kind,created_by,updated_by)
       VALUES($1,'theme','themes-integration','themes-integration') RETURNING id`,[`integration-${randomUUID()}`]);
     themeId=theme.rows[0].id;
