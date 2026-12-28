@@ -99,3 +99,33 @@ export async function retireTheme(db: ThemeSqlClient, themeId: string, actorId: 
   if (!result.rows[0]) throw new Error('Theme not found or already retired.');
   return result.rows[0];
 }
+
+/**
+ * Serialize assignment creation for a theme/verse pair and reject duplicate or
+ * intersecting active spans. A verse-level annotation (NULL span) covers the
+ * complete verse. Caller must hold a transaction.
+ */
+export async function assertNoOverlappingThemeAssignment(
+  db: ThemeSqlClient,
+  input: { themeId: string; verseId: string; spanStartWord: number | null; spanEndWord: number | null }
+): Promise<void> {
+  await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [
+    `qke-theme-assignment:${input.themeId}:${input.verseId}`
+  ]);
+  const existing = await db.query<{ span_start_word: number | null; span_end_word: number | null }>(
+    `SELECT a.span_start_word,a.span_end_word
+     FROM qke_theme_assignments a
+     JOIN knowledge_claims c ON c.id=a.claim_id
+     WHERE a.theme_id=$1 AND a.verse_id=$2
+       AND c.review_status IN ('draft','under_review','approved')
+     FOR UPDATE OF a`,
+    [input.themeId,input.verseId]
+  );
+  for (const row of existing.rows) {
+    const existingIsVerseLevel = row.span_start_word === null || row.span_end_word === null;
+    const incomingIsVerseLevel = input.spanStartWord === null || input.spanEndWord === null;
+    const overlaps = existingIsVerseLevel || incomingIsVerseLevel ||
+      (input.spanStartWord! <= row.span_end_word! && row.span_start_word! <= input.spanEndWord!);
+    if (overlaps) throw new Error('An active theme annotation already covers this verse or an overlapping word span.');
+  }
+}
