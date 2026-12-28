@@ -273,7 +273,9 @@ export class ThemesService {
     const result=await this.database.query<Record<string,unknown>>(
       `SELECT r.id,r.subject_theme_id,r.relation_type,r.object_theme_id,r.evidence_note,r.claim_id,
               c.review_status,r.created_at,
-              COALESCE((SELECT count(*)::int FROM claim_sources cs WHERE cs.claim_id=r.claim_id),0) AS source_count
+              COALESCE((SELECT count(*)::int FROM claim_sources cs WHERE cs.claim_id=r.claim_id),0) AS source_count,
+              COALESCE((SELECT jsonb_agg(jsonb_build_object('sourceReferenceId',cs.source_reference_id,'supportType',cs.support_type,'note',cs.note)
+                ORDER BY cs.source_reference_id,cs.support_type) FROM claim_sources cs WHERE cs.claim_id=r.claim_id),'[]'::jsonb) AS sources
        FROM qke_theme_relations r JOIN knowledge_claims c ON c.id=r.claim_id
        WHERE r.subject_theme_id=$1 OR r.object_theme_id=$1
        ORDER BY r.created_at DESC,r.id`,[themeId]
