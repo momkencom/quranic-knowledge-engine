@@ -350,16 +350,17 @@ export async function invokeMcpTool(
         };
       }
 
+      const confirmedToken: string = confirmationToken;
       const execution = await db.withTransaction(async (client) => {
         const txDb = asTransactionalDb(db, client);
-        const verified = await consumeConfirmationToken(txDb, confirmationToken, tool.name, principal.userId);
+        const verified = await consumeConfirmationToken(txDb, confirmedToken, tool.name, principal.userId);
         if (!verified.ok) return { error: verified.error };
         const out = await tool.execute(verified.record.args, {
           db: txDb,
           principal,
           publicBaseUrl,
           policy,
-          confirmationToken
+          confirmationToken: confirmedToken
         });
         await markConfirmationExecuted(txDb, verified.record.id, principal.userId, out.data);
         return { out, execArgs: verified.record.args };
