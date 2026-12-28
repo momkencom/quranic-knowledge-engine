@@ -190,7 +190,7 @@ export function CiteVerseMenu({
               size="icon"
               aria-label={labelText}
               title={labelText}
-              className={`size-9 text-muted-foreground hover:text-foreground sm:size-7 ${className ?? ''}`}
+              className={`size-11 text-muted-foreground hover:text-foreground sm:size-7 ${className ?? ''}`}
             >
               {copiedTrigger ? (
                 <Check className="size-3.5 text-primary" />
