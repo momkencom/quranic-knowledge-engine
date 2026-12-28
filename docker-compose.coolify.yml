@@ -1,5 +1,7 @@
 name: qke-coolify
 
+x-qke-image: &qke-image ghcr.io/momkencom/quranic-knowledge-engine:${QKE_IMAGE_TAG:-latest}
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -29,9 +31,7 @@ services:
       retries: 10
 
   api:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: *qke-image
     restart: unless-stopped
     depends_on:
       postgres:
@@ -52,10 +52,9 @@ services:
       timeout: 5s
       retries: 6
       start_period: 15s
+
   web:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: *qke-image
     restart: unless-stopped
     depends_on:
       postgres:
@@ -95,9 +94,7 @@ services:
       start_period: 25s
 
   mcp:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: *qke-image
     restart: unless-stopped
     command: ["node", "/app/apps/mcp/dist/cli.js", "--http"]
     depends_on:
