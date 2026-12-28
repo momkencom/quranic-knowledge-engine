@@ -64,7 +64,9 @@ export function collectLooseResourceArchives(resourcesRoot = RESOURCES_DIR) {
 export function resolveDbDriver(env = process.env) {
   const explicit = (env.DATABASE_DRIVER || '').trim().toLowerCase();
   if (explicit === 'sqlite') return 'sqlite';
-  if (explicit === 'postgres' || explicit === 'postgresql') return 'postgres';
+  if (explicit === 'postgres' || explicit === 'postgresql') {
+    return env.NODE_ENV === 'production' || env.NODE_ENV === 'test' ? 'postgres' : 'sqlite';
+  }
   return 'sqlite';
 }
 
