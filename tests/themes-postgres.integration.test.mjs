@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
 import { randomUUID } from 'node:crypto';
-import { createThemeAssignment } from '../packages/shared/dist/theme-lifecycle.js';
+import { createThemeAssignment, createThemeRelation, submitThemeRelation, approveThemeRelation } from '../packages/shared/dist/theme-lifecycle.js';
 
 const databaseUrl=process.env.DATABASE_URL;
 test('PostgreSQL serializes concurrent overlapping Quranic theme assignments and preserves request IDs', {skip:!databaseUrl}, async()=>{
@@ -84,6 +84,62 @@ test('PostgreSQL rolls back partial annotation creation when a source FK fails',
   } finally {
     await client.query('ROLLBACK').catch(()=>{});
     if(themeId) await client.query("UPDATE qke_theme_nodes SET status='retired',updated_by='themes-rollback-cleanup' WHERE id=$1",[themeId]).catch(()=>{});
+    client.release(); await pool.end();
+  }
+});
+
+test('PostgreSQL relation workflow records immutable request-correlated editorial audit events', {skip:!databaseUrl}, async()=>{
+  const pool=new pg.Pool({connectionString:databaseUrl,max:2});
+  const client=await pool.connect();
+  let themeA,themeB,claimId,sourceId;
+  const requestId=randomUUID();
+  try {
+    await client.query('BEGIN');
+    await client.query("SELECT set_config('qke.request_id',$1,true),set_config('qke.actor_ref','themes-relation-integration',true)",[requestId]);
+    const source=await client.query(`INSERT INTO sources(title,source_type,metadata)
+      VALUES('Quranic Themes integration fixture','integration_test','{}'::jsonb) RETURNING id`);
+    sourceId=source.rows[0].id;
+    const reference=await client.query('INSERT INTO source_references(source_id,locator,quotation) VALUES($1,$2,$3) RETURNING id',
+      [sourceId,'integration-test','Test-only supporting evidence.']);
+    const first=await client.query(`INSERT INTO qke_theme_nodes(slug,node_kind,status,created_by,updated_by)
+      VALUES($1,'theme','published','themes-relation-integration','themes-relation-integration') RETURNING id`,[`relation-a-${randomUUID()}`]);
+    themeA=first.rows[0].id;
+    const second=await client.query(`INSERT INTO qke_theme_nodes(slug,node_kind,status,created_by,updated_by)
+      VALUES($1,'theme','published','themes-relation-integration','themes-relation-integration') RETURNING id`,[`relation-b-${randomUUID()}`]);
+    themeB=second.rows[0].id;
+    await client.query(`INSERT INTO qke_theme_labels(theme_id,locale,label,normalized_label,label_type)
+      VALUES($1,'ar','موضوع تكاملي أ','موضوع تكاملي أ','preferred')`,[themeA]);
+
+    const created=await createThemeRelation(client,{
+      subjectThemeId:themeA,objectThemeId:themeB,relationType:'related_to',
+      evidenceNote:'Integration test relation evidence.',
+      sources:[{sourceReferenceId:reference.rows[0].id,supportType:'supports',note:'Fixture citation'}]
+    },'relation-author');
+    claimId=created.claimId;
+    await submitThemeRelation(client,created.relationId,'relation-author');
+    await client.query('COMMIT');
+
+    await client.query('BEGIN');
+    await client.query("SELECT set_config('qke.request_id',$1,true),set_config('qke.actor_ref','relation-reviewer',true)",[requestId]);
+    await approveThemeRelation(client,created.relationId,'relation-reviewer','Integration Reviewer');
+    await client.query('COMMIT');
+
+    const events=await client.query(`SELECT event_type,actor_ref,request_id FROM qke_theme_editorial_events
+      WHERE subject_type='relation' AND subject_id=$1 ORDER BY created_at,id`,[created.relationId]);
+    assert.deepEqual(events.rows.map(row=>row.event_type),['created','submitted','approved']);
+    assert.ok(events.rows.every(row=>row.request_id===requestId));
+    assert.equal(events.rows[0].actor_ref,'themes-relation-integration');
+    const labelEvents=await client.query(`SELECT event_type,request_id FROM qke_theme_editorial_events
+      WHERE subject_type='label' AND theme_id=$1`,[themeA]);
+    assert.equal(labelEvents.rows[0]?.event_type,'created');
+    assert.equal(labelEvents.rows[0]?.request_id,requestId);
+    const reviews=await client.query("SELECT decision FROM claim_reviews WHERE claim_id=$1 ORDER BY reviewed_at DESC LIMIT 1",[claimId]);
+    assert.equal(reviews.rows[0]?.decision,'approve');
+  } finally {
+    await client.query('ROLLBACK').catch(()=>{});
+    if(claimId) await client.query("UPDATE knowledge_claims SET review_status='superseded' WHERE id=$1",[claimId]).catch(()=>{});
+    if(themeA) await client.query("UPDATE qke_theme_nodes SET status='retired',updated_by='themes-relation-cleanup' WHERE id=$1",[themeA]).catch(()=>{});
+    if(themeB) await client.query("UPDATE qke_theme_nodes SET status='retired',updated_by='themes-relation-cleanup' WHERE id=$1",[themeB]).catch(()=>{});
     client.release(); await pool.end();
   }
 });
