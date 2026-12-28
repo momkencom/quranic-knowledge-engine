@@ -327,7 +327,9 @@ export class ThemesService {
               COALESCE((SELECT l.label FROM qke_theme_labels l WHERE l.theme_id=n.id
                 AND l.locale='ar' AND l.label_type='preferred' LIMIT 1),n.slug) AS theme_label,
               (SELECT count(*)::int FROM claim_sources cs
-                WHERE cs.claim_id=c.id AND cs.support_type IN ('supports','quotes')) AS supporting_sources
+                WHERE cs.claim_id=c.id AND cs.support_type IN ('supports','quotes')) AS supporting_sources,
+              COALESCE((SELECT jsonb_agg(jsonb_build_object('sourceReferenceId',cs.source_reference_id,'supportType',cs.support_type,'note',cs.note)
+                ORDER BY cs.source_reference_id,cs.support_type) FROM claim_sources cs WHERE cs.claim_id=c.id),'[]'::jsonb) AS sources
        FROM qke_theme_assignments a
        JOIN knowledge_claims c ON c.id=a.claim_id
        JOIN quran_verses v ON v.id=a.verse_id
