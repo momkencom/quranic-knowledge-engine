@@ -88,7 +88,7 @@ export const QURANIC_THEME_WRITE_TOOLS: McpToolDefinition[] = [
     assertionKind:{type:'string',enum:['explicit','implicit']},evidenceNote:{type:'string',minLength:1,maxLength:8000},
     annotationMethod:{type:'string',enum:['human','llm_suggested','imported_original']},
     confidence:{type:'number',minimum:0,maximum:1},
-    sources:{type:'array',maxItems:20,items:{type:'object',properties:{
+    sources:{type:'array',minItems:1,maxItems:20,items:{type:'object',properties:{
       sourceReferenceId:{type:'string',format:'uuid'},supportType:{type:'string',enum:['supports','contradicts','contextualizes','quotes']},note:{type:'string',maxLength:2000}
     },required:['sourceReferenceId'],additionalProperties:false}}
   },['assignmentId','themeId','surah','ayah','assertionKind','evidenceNote'],async(a,c)=>{
@@ -108,7 +108,7 @@ export const QURANIC_THEME_WRITE_TOOLS: McpToolDefinition[] = [
     themeId:{type:'string',format:'uuid'},labelId:{type:'string',format:'uuid'},
     locale:{type:'string',minLength:2,maxLength:16},label:{type:'string',minLength:1,maxLength:240},
     labelType:{type:'string',enum:['preferred','alternate','transliteration','keyword']}
-  },['themeId','labelId','locale','label'],async(a,c)=>{
+  },['themeId','labelId','locale','label','labelType'],async(a,c)=>{
     const result=await withThemeTransaction(c,db=>updateThemeLabel(db,uuid(a,'themeId'),uuid(a,'labelId'),{
       locale:text(a,'locale',16),label:text(a,'label',240),
       labelType:(typeof a.labelType==='string'?a.labelType:'alternate') as 'preferred'|'alternate'|'transliteration'|'keyword'
@@ -146,7 +146,7 @@ export const QURANIC_THEME_WRITE_TOOLS: McpToolDefinition[] = [
     sources:{type:'array',maxItems:20,items:{type:'object',properties:{
       sourceReferenceId:{type:'string',format:'uuid'},supportType:{type:'string',enum:['supports','contradicts','contextualizes','quotes']},note:{type:'string',maxLength:2000}
     },required:['sourceReferenceId'],additionalProperties:false}}
-  },['relationId','objectThemeId','relationType','evidenceNote'],async(a,c)=>{
+  },['relationId','objectThemeId','relationType','evidenceNote','sources'],async(a,c)=>{
     const sources=Array.isArray(a.sources)?a.sources.map(raw=>{
       const x=raw as Record<string,unknown>;
       return{sourceReferenceId:text(x,'sourceReferenceId',36),supportType:typeof x.supportType==='string'?x.supportType:'supports',note:typeof x.note==='string'?x.note:null};
