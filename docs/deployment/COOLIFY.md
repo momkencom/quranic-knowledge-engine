@@ -39,7 +39,7 @@ A PostgreSQL `DATABASE_URL` by itself does **not** switch the application to Pos
 ## 4. Automatic Deployment
 
 1. In Coolify, copy the resource's Deploy Webhook URL and create a Deploy API Token.
-2. In GitHub Settings → Secrets and variables → Actions, configure the deployment secrets required by `.github/workflows/deploy-coolify.yml`.
+2. In GitHub Settings → Secrets and variables → Actions, configure `COOLIFY_WEBHOOK_URL` and `COOLIFY_TOKEN`, matching the deployment workflow's required secret names.
 3. A successful CI run on `main` builds and publishes the immutable GHCR image before the deployment workflow triggers Coolify.
 
 ## 5. SQLite Operations
