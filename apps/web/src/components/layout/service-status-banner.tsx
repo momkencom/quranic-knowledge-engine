@@ -18,42 +18,53 @@ export function ServiceStatusBanner() {
   const [maintenance, setMaintenance] = useState<{ en: string; ar: string } | null>(null);
 
   useEffect(() => {
-    let active = true;
-    const check = () => {
-      void fetch('/v1/health', { cache: 'no-store' })
-        .then(async (res) => {
-          if (!active) return;
-          setOffline(!res.ok);
-          if (res.ok) {
-            try {
-              const data = (await res.json()) as HealthPayload;
-              if (!active) return;
-              if (data.maintenanceMode) {
-                setMaintenance({
-                  en:
-                    data.maintenanceBannerEn ||
-                    'Scheduled maintenance is currently underway. Read access remains available.',
-                  ar:
-                    data.maintenanceBannerAr ||
-                    'تُجرى حالياً أعمال صيانة مجدولة. القراءة والبحث متاحان.'
-                });
-              } else {
-                setMaintenance(null);
-              }
-            } catch {
-              if (active) setMaintenance(null);
-            }
-          }
-        })
-        .catch(() => {
-          if (active) setOffline(true);
+    let controller: AbortController | null = null;
+
+    const check = async () => {
+      // Do not let a slow health request overlap the next polling interval.
+      if (controller) return;
+
+      const requestController = new AbortController();
+      controller = requestController;
+
+      try {
+        const res = await fetch('/v1/health', {
+          cache: 'no-store',
+          signal: requestController.signal
         });
+        setOffline(!res.ok);
+
+        if (!res.ok) return;
+
+        try {
+          const data = (await res.json()) as HealthPayload;
+          if (data.maintenanceMode) {
+            setMaintenance({
+              en:
+                data.maintenanceBannerEn ||
+                'Scheduled maintenance is currently underway. Read access remains available.',
+              ar:
+                data.maintenanceBannerAr ||
+                'تُجرى حالياً أعمال صيانة مجدولة. القراءة والبحث متاحان.'
+            });
+          } else {
+            setMaintenance(null);
+          }
+        } catch {
+          setMaintenance(null);
+        }
+      } catch {
+        if (!requestController.signal.aborted) setOffline(true);
+      } finally {
+        if (controller === requestController) controller = null;
+      }
     };
-    check();
-    const timer = window.setInterval(check, 30_000);
+
+    void check();
+    const timer = window.setInterval(() => void check(), 30_000);
     return () => {
-      active = false;
       window.clearInterval(timer);
+      controller?.abort();
     };
   }, []);
 
