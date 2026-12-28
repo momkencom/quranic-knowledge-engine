@@ -10,6 +10,8 @@ import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { StatusAlert } from '@/components/shared';
 
+type Assignment = { id:string; theme_id:string; surah_number:number; ayah_number:number; evidence_note:string; review_status:string; theme_label:string; supporting_sources:number; span_start_word:number|null; span_end_word:number|null };
+type SourceRef = { id:string; title:string; author_or_organization:string|null; locator:string|null; page:string|null; quotation:string|null };
 type Theme = {
   id: string; parent_id: string | null; slug: string; node_kind: string;
   definition: string | null; scope_note: string | null; sort_order: number;
@@ -20,6 +22,13 @@ export function ThemesWorkbench({ locale }: { locale: string }) {
   const ar = locale === 'ar';
   const t = (en: string, aa: string) => ar ? aa : en;
   const [themes,setThemes] = useState<Theme[]>([]);
+  const [assignments,setAssignments] = useState<Assignment[]>([]);
+  const [sources,setSources] = useState<SourceRef[]>([]);
+  const [selectedTheme,setSelectedTheme] = useState('');
+  const [surah,setSurah] = useState('1');
+  const [ayah,setAyah] = useState('1');
+  const [evidence,setEvidence] = useState('');
+  const [sourceId,setSourceId] = useState('');
   const [status,setStatus] = useState('all');
   const [loading,setLoading] = useState(true);
   const [busy,setBusy] = useState(false);
@@ -40,6 +49,14 @@ export function ThemesWorkbench({ locale }: { locale: string }) {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || t('Could not load themes.','تعذر تحميل الموضوعات.'));
       setThemes(data.themes || []);
+      const [queueResponse,sourceResponse] = await Promise.all([fetch('/api/admin/theme-assignments?status=under_review',{cache:'no-store'}),fetch('/api/admin/themes/source-references',{cache:'no-store'})]);
+      const queueData = await queueResponse.json();
+      const sourceData = await sourceResponse.json();
+      if (!queueResponse.ok) throw new Error(queueData.error || t('Could not load annotation queue.','تعذر تحميل قائمة الإسنادات.'));
+      if (!sourceResponse.ok) throw new Error(sourceData.error || t('Could not load evidence sources.','تعذر تحميل المراجع.'));
+      setAssignments(queueData.assignments || []);
+      setSources(sourceData.sourceReferences || []);
+      if (!selectedTheme && (data.themes || []).length) setSelectedTheme(data.themes.find((x:Theme)=>x.status==='published')?.id || data.themes[0].id);
     } catch (e) { setError(e instanceof Error ? e.message : t('Request failed.','فشل الطلب.')); }
     finally { setLoading(false); }
   }
@@ -68,6 +85,38 @@ export function ThemesWorkbench({ locale }: { locale: string }) {
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || data.error || t('Action failed.','تعذر تنفيذ الإجراء.'));
       setSuccess(name === 'submit' ? t('Submitted for independent review.','أُرسل للمراجعة المستقلة.') : t('Theme published.','تم نشر الموضوع.'));
+      await refresh();
+    } catch(e) { setError(e instanceof Error ? e.message : t('Request failed.','فشل الطلب.')); }
+    finally { setBusy(false); }
+  }
+
+  async function createAssignment(event: FormEvent) {
+    event.preventDefault(); setBusy(true); setError(''); setSuccess('');
+    try {
+      const payload = { themeId:selectedTheme, surahNumber:Number(surah), ayahNumber:Number(ayah), assertionKind:'explicit',
+        evidenceNote:evidence, annotationMethod:'human', sources:sourceId ? [{sourceReferenceId:sourceId,supportType:'supports'}] : [] };
+      const response = await fetch('/api/admin/theme-assignments',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || data.error || t('Could not create annotation.','تعذر إنشاء الإسناد.'));
+      setEvidence(''); setSuccess(t('Annotation draft created.','تم إنشاء مسودة الإسناد.'));
+      await refresh();
+    } catch(e) { setError(e instanceof Error ? e.message : t('Request failed.','فشل الطلب.')); }
+    finally { setBusy(false); }
+  }
+
+  async function assignmentAction(id:string, actionName:'submit'|'approve'|'reject') {
+    setBusy(true); setError(''); setSuccess('');
+    try {
+      let body: string | undefined;
+      if (actionName === 'reject') {
+        const rationale = window.prompt(t('Rejection rationale','مبرر الرفض'))?.trim() || '';
+        if (!rationale) return;
+        body = JSON.stringify({rationale});
+      }
+      const response = await fetch('/api/admin/theme-assignments/'+encodeURIComponent(id)+'/'+actionName,{method:'POST',headers:body ? {'Content-Type':'application/json'} : undefined,body});
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || data.error || t('Review action failed.','تعذر تنفيذ قرار المراجعة.'));
+      setSuccess(t('Annotation workflow updated.','تم تحديث حالة الإسناد.'));
       await refresh();
     } catch(e) { setError(e instanceof Error ? e.message : t('Request failed.','فشل الطلب.')); }
     finally { setBusy(false); }
@@ -113,6 +162,18 @@ export function ThemesWorkbench({ locale }: { locale: string }) {
         <div className="space-y-2 md:col-span-2"><label className="text-sm font-medium">{t('Scope note','حدود الموضوع')}</label><Textarea value={scopeNote} onChange={e=>setScopeNote(e.target.value)} rows={2}/></div>
         <div className="md:col-span-2"><Button type="submit" disabled={busy}><Plus className="mr-2 size-4"/>{t('Create draft','إنشاء مسودة')}</Button></div>
       </form></CardContent>
+    </Card>
+    <Card><CardHeader><CardTitle>{t('Create an ayah annotation','إسناد موضوع إلى آية')}</CardTitle><CardDescription>{t('Create an evidence-backed theme assignment. Source citation is required before approval.','أنشئ إسنادًا موضوعيًا موثقًا. يلزم الاستشهاد بمرجع قبل الاعتماد.')}</CardDescription></CardHeader>
+      <CardContent><form onSubmit={createAssignment} className="grid gap-3 md:grid-cols-2">
+        <div className="space-y-2"><label className="text-sm font-medium">{t('Published theme','الموضوع المنشور')}</label><Select value={selectedTheme} onValueChange={setSelectedTheme}><SelectTrigger><SelectValue placeholder={t('Choose a theme','اختر موضوعًا')}/></SelectTrigger><SelectContent>{themes.filter(x=>x.status==='published').map(x=><SelectItem key={x.id} value={x.id}>{labelOf(x)}</SelectItem>)}</SelectContent></Select></div>
+        <div className="grid grid-cols-2 gap-2"><div className="space-y-2"><label className="text-sm font-medium">{t('Surah','السورة')}</label><Input type="number" min="1" max="114" value={surah} onChange={e=>setSurah(e.target.value)} required/></div><div className="space-y-2"><label className="text-sm font-medium">{t('Ayah','الآية')}</label><Input type="number" min="1" max="286" value={ayah} onChange={e=>setAyah(e.target.value)} required/></div></div>
+        <div className="space-y-2 md:col-span-2"><label className="text-sm font-medium">{t('Evidence note','وجه الاستدلال')}</label><Textarea value={evidence} onChange={e=>setEvidence(e.target.value)} required minLength={5} rows={3}/></div>
+        <div className="space-y-2 md:col-span-2"><label className="text-sm font-medium">{t('Supporting source (optional at draft stage)','المرجع الداعم (اختياري في المسودة)')}</label><Select value={sourceId} onValueChange={setSourceId}><SelectTrigger><SelectValue placeholder={t('Select a source reference','اختر مرجعًا')}/></SelectTrigger><SelectContent>{sources.map(x=><SelectItem key={x.id} value={x.id}>{x.title}{x.page ? ' · '+x.page : ''}{x.locator ? ' · '+x.locator : ''}</SelectItem>)}</SelectContent></Select><p className="text-xs text-muted-foreground">{t('No source references are currently available? Add a source to the project source registry before approval.','إذا لم تتوفر مراجع، أضف المصدر إلى سجل مصادر المشروع قبل الاعتماد.')}</p></div>
+        <div className="md:col-span-2"><Button type="submit" disabled={busy || !selectedTheme}><Plus className="mr-2 size-4"/>{t('Create annotation draft','إنشاء مسودة الإسناد')}</Button></div>
+      </form></CardContent>
+    </Card>
+    <Card><CardHeader><CardTitle>{t('Annotation review queue','قائمة مراجعة الإسنادات')}</CardTitle><CardDescription>{t('Independent reviewers approve only when a supporting source citation is attached.','لا يعتمد المراجع المستقل الإسناد إلا بوجود مرجع داعم.')}</CardDescription></CardHeader>
+      <CardContent>{assignments.length===0 ? <p className="py-6 text-center text-muted-foreground">{t('No annotations awaiting review.','لا توجد إسنادات بانتظار المراجعة.')}</p> : <div className="space-y-3">{assignments.map(item=><div key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"><div className="space-y-1"><div className="font-medium">{item.theme_label} · {item.surah_number}:{item.ayah_number}</div><p className="text-sm text-muted-foreground">{item.evidence_note}</p><p className="text-xs text-muted-foreground">{t('Supporting references','المراجع الداعمة')}: {item.supporting_sources}</p></div><div className="flex gap-2"><Button size="sm" variant="outline" disabled={busy} onClick={()=>void assignmentAction(item.id,'reject')}>{t('Reject','رفض')}</Button><Button size="sm" disabled={busy || item.supporting_sources<1} onClick={()=>void assignmentAction(item.id,'approve')}>{t('Approve','اعتماد')}</Button></div></div>)}</div>}</CardContent>
     </Card>
     <Card><CardHeader><CardTitle>{t('Theme taxonomy','شجرة الموضوعات')}</CardTitle><CardDescription>{t('Up to 500 nodes. Publishing requires the reviewer permission; only published nodes are exposed publicly.','حتى 500 عقدة. النشر يتطلب صلاحية المراجع، ولا تظهر للعامة إلا العقد المنشورة.')}</CardDescription></CardHeader>
       <CardContent>{loading ? <p className="py-8 text-center text-muted-foreground">{t('Loading…','جارٍ التحميل…')}</p> : themes.length === 0 ? <p className="py-8 text-center text-muted-foreground">{t('No themes in this view.','لا توجد موضوعات في هذا العرض.')}</p> :
