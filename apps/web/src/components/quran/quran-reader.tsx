@@ -466,7 +466,7 @@ export function QuranReader({
                   const meta = surahByNumber.get(lastRead.surah);
                   if (meta) void selectSurah(meta, lastRead.ayah);
                 }}
-                className="h-10 gap-1.5 sm:h-9"
+                className="h-11 gap-1.5 sm:h-9"
               >
                 <Arrow className="size-3.5" />
                 <span className="tabular-nums">
@@ -482,7 +482,7 @@ export function QuranReader({
               variant="outline"
               size="sm"
               onClick={() => setBookmarksOpen(true)}
-              className="h-10 gap-1.5 sm:h-9"
+              className="h-11 gap-1.5 sm:h-9"
             >
               <Bookmark className="size-3.5" />
               <span>{t('Bookmarks', 'العلامات المرجعية')}</span>
@@ -552,7 +552,7 @@ export function QuranReader({
                   variant="outline"
                   size="sm"
                   onClick={() => setMobileSurahsOpen(true)}
-                  className="h-10 gap-1.5 whitespace-nowrap shrink-0 lg:hidden"
+                  className="h-11 gap-1.5 whitespace-nowrap shrink-0 lg:hidden"
                   aria-label={t('Select surah', 'اختيار السورة')}
                 >
                   <List className="size-3.5" />
@@ -618,7 +618,7 @@ export function QuranReader({
                   variant={viewMode === 'list' ? 'secondary' : 'ghost'}
                   onClick={() => handleViewModeChange('list')}
                   aria-pressed={viewMode === 'list'}
-                  className="h-9 shrink-0 gap-1 whitespace-nowrap px-2.5 text-xs sm:h-7"
+                  className="h-11 shrink-0 gap-1 whitespace-nowrap px-2.5 text-xs sm:h-7"
                 >
                   <List className="size-3.5" />
                   <span className="hidden sm:inline">{t('Verses', 'آيات')}</span>
@@ -1082,7 +1082,7 @@ export function QuranReader({
                 onChange={(e) => setSurahQuery(e.target.value)}
                 placeholder={t('Filter surahs…', 'ابحث عن سورة…')}
                 aria-label={t('Filter surahs', 'تصفية السور')}
-                className="h-10 ps-8 text-sm"
+                className="h-11 ps-8 text-sm"
               />
             </div>
           </div>
