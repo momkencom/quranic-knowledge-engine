@@ -19,9 +19,7 @@ export const REPO_ROOT = path.resolve(__dirname, '..');
 const DEFAULT_BUNDLE = path.join(REPO_ROOT, 'resources', 'qul-bundle.zip');
 const RESOURCES_DIR = path.join(REPO_ROOT, 'resources');
 const RESOURCE_SUBDIRS = [
-  'ayah-theme',
   'ayah-topics',
-  'morphology',
   'mutashabihat',
   'quran-metadata',
   'quran-script',
@@ -527,28 +525,12 @@ function ensureSqliteSchema(db) {
       UNIQUE (division_type, division_number)
     );
 
-    CREATE TABLE IF NOT EXISTS qke_curated_themes (
-      id TEXT PRIMARY KEY,
-      theme_text TEXT NOT NULL,
-      surah_number INTEGER NOT NULL CHECK (surah_number BETWEEN 1 AND 114),
-      ayah_from INTEGER NOT NULL CHECK (ayah_from >= 1),
-      ayah_to INTEGER NOT NULL CHECK (ayah_to >= ayah_from),
-      keywords TEXT NOT NULL DEFAULT '',
-      total_ayahs INTEGER NOT NULL DEFAULT 1,
-      notes TEXT,
-      source_dataset_key TEXT,
-      status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','published','archived')),
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
-
     CREATE INDEX IF NOT EXISTS idx_qul_records_verse ON qke_qul_records(dataset_key, record_kind, surah_number, ayah_number);
     CREATE INDEX IF NOT EXISTS idx_qul_records_word ON qke_qul_records(dataset_key, record_kind, surah_number, ayah_number, word_position);
     CREATE INDEX IF NOT EXISTS idx_qke_topics_status ON qke_topics(status, name_en);
     CREATE INDEX IF NOT EXISTS idx_qke_similar_verse ON qke_similar_ayahs(surah_number, ayah_number, score DESC);
     CREATE INDEX IF NOT EXISTS idx_qke_mutashabihat_source ON qke_mutashabihat_phrases(source_verse_key, occurrences_count DESC);
     CREATE INDEX IF NOT EXISTS idx_qke_divisions_type ON qke_quran_divisions(division_type, division_number);
-    CREATE INDEX IF NOT EXISTS idx_qke_curated_themes_surah ON qke_curated_themes(surah_number, ayah_from);
 
     CREATE TABLE IF NOT EXISTS sources (
       id TEXT PRIMARY KEY,
@@ -609,55 +591,6 @@ function ensureSqliteSchema(db) {
       PRIMARY KEY (import_batch_id, source_record_key)
     );
 
-    CREATE TABLE IF NOT EXISTS roots (
-      id TEXT PRIMARY KEY,
-      root_text TEXT NOT NULL UNIQUE
-    );
-
-    CREATE TABLE IF NOT EXISTS lemmas (
-      id TEXT PRIMARY KEY,
-      lemma_text TEXT NOT NULL UNIQUE
-    );
-
-    CREATE TABLE IF NOT EXISTS qke_morphology_source_datasets (
-      id TEXT PRIMARY KEY,
-      source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE RESTRICT,
-      dataset_key TEXT NOT NULL UNIQUE,
-      dataset_version TEXT NOT NULL,
-      license_status TEXT NOT NULL DEFAULT 'pending' CHECK (license_status IN ('pending', 'approved', 'restricted', 'rejected')),
-      commercial_use_allowed INTEGER NOT NULL DEFAULT 0 CHECK (commercial_use_allowed IN (0, 1)),
-      redistribution_allowed INTEGER NOT NULL DEFAULT 0 CHECK (redistribution_allowed IN (0, 1)),
-      license_reviewed_at TEXT,
-      license_reviewed_by TEXT,
-      license_reviewed_by_user_id TEXT,
-      license_review_note TEXT,
-      license_review_rationale TEXT,
-      terms_url TEXT,
-      terms_snapshot TEXT,
-      file_sha256 TEXT,
-      metadata TEXT NOT NULL DEFAULT '{}',
-      created_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS word_analyses (
-      id TEXT PRIMARY KEY,
-      word_occurrence_id TEXT NOT NULL REFERENCES quran_word_occurrences(id) ON DELETE CASCADE,
-      lemma_id TEXT REFERENCES lemmas(id),
-      root_id TEXT REFERENCES roots(id),
-      part_of_speech TEXT,
-      features TEXT,
-      review_status TEXT NOT NULL DEFAULT 'unreviewed' CHECK (review_status IN ('unreviewed', 'suggested', 'reviewed', 'rejected')),
-      source_claim_id TEXT,
-      source_dataset_id TEXT REFERENCES qke_morphology_source_datasets(id),
-      source_record_key TEXT,
-      source_analysis_key TEXT,
-      source_version TEXT,
-      confidence REAL,
-      analysis_payload_sha256 TEXT,
-      reviewed_at TEXT,
-      reviewed_by TEXT,
-      review_rationale TEXT
-    );
   `);
 }
 
@@ -795,111 +728,6 @@ function seedCanonicalCorpusSqlite(db, now, bundleSha256) {
   };
 }
 
-export function seedMorphologySqlite(db, resourcesRoot = RESOURCES_DIR) {
-  const existingRoots = Number(db.prepare('SELECT COUNT(*) AS c FROM roots').get()?.c ?? 0);
-  if (existingRoots >= 1000) return { skipped: true, roots: existingRoots };
-
-  const wordRootZip = path.join(resourcesRoot, 'morphology', 'quran-word-roots', 'word-root.db.zip');
-  const wordLemmaZip = path.join(resourcesRoot, 'morphology', 'word-lemma', 'word-lemma.db.zip');
-  if (!fs.existsSync(wordRootZip) || !fs.existsSync(wordLemmaZip)) {
-    return { skipped: true, reason: 'archives_missing' };
-  }
-
-  const builtin = process.getBuiltinModule?.('node:sqlite');
-  if (!builtin?.DatabaseSync) return { skipped: true, reason: 'sqlite_missing' };
-
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qke-morph-'));
-  try {
-    const rootEntries = unzipEntries(fs.readFileSync(wordRootZip));
-    const lemmaEntries = unzipEntries(fs.readFileSync(wordLemmaZip));
-
-    const rootBytes = rootEntries.get('word-root.db');
-    const lemmaBytes = lemmaEntries.get('word-lemma.db');
-    if (!rootBytes || !lemmaBytes) return { skipped: true, reason: 'inner_db_missing' };
-
-    const rootDbFile = path.join(tempDir, 'word-root.db');
-    const lemmaDbFile = path.join(tempDir, 'word-lemma.db');
-    fs.writeFileSync(rootDbFile, rootBytes);
-    fs.writeFileSync(lemmaDbFile, lemmaBytes);
-
-    const rootDb = new builtin.DatabaseSync(rootDbFile, { readOnly: true });
-    const lemmaDb = new builtin.DatabaseSync(lemmaDbFile, { readOnly: true });
-
-    const roots = rootDb.prepare('SELECT id, arabic_trilateral FROM roots').all();
-    const insertRoot = db.prepare('INSERT OR IGNORE INTO roots (id, root_text) VALUES (?, ?)');
-    const rootIdMap = new Map();
-    for (const r of roots) {
-      const clean = r.arabic_trilateral.replace(/\s+/g, '');
-      const id = 'qul-root-' + r.id;
-      insertRoot.run(id, clean);
-      rootIdMap.set(r.id, id);
-    }
-
-    const lemmas = lemmaDb.prepare('SELECT id, text_clean, text FROM lemmas').all();
-    const insertLemma = db.prepare('INSERT OR IGNORE INTO lemmas (id, lemma_text) VALUES (?, ?)');
-    const lemmaIdMap = new Map();
-    const seenText = new Map();
-    for (const l of lemmas) {
-      const text = l.text_clean || l.text || 'lemma-' + l.id;
-      if (seenText.has(text)) {
-        lemmaIdMap.set(l.id, seenText.get(text));
-      } else {
-        const id = 'qul-lemma-' + l.id;
-        insertLemma.run(id, text);
-        seenText.set(text, id);
-        lemmaIdMap.set(l.id, id);
-      }
-    }
-
-    const occs = db.prepare('SELECT id, canonical_occurrence_key FROM quran_word_occurrences').all();
-    const occMap = new Map();
-    for (const o of occs) {
-      occMap.set(o.canonical_occurrence_key, o.id);
-    }
-
-    const rootWords = rootDb.prepare('SELECT root_id, word_location FROM root_words').all();
-    const locToRoot = new Map();
-    for (const rw of rootWords) {
-      const rid = rootIdMap.get(rw.root_id);
-      if (rid) locToRoot.set(rw.word_location, rid);
-    }
-
-    const lemmaWords = lemmaDb.prepare('SELECT lemma_id, word_location FROM lemma_words').all();
-    const locToLemma = new Map();
-    for (const lw of lemmaWords) {
-      const lid = lemmaIdMap.get(lw.lemma_id);
-      if (lid) locToLemma.set(lw.word_location, lid);
-    }
-
-    const insertAnalysis = db.prepare(`
-      INSERT OR REPLACE INTO word_analyses (
-        id, word_occurrence_id, lemma_id, root_id, part_of_speech, review_status, source_record_key
-      ) VALUES (?, ?, ?, ?, ?, 'reviewed', ?)
-    `);
-
-    for (const [key, occId] of occMap.entries()) {
-      const rootId = locToRoot.get(key) || null;
-      const lemmaId = locToLemma.get(key) || null;
-      if (rootId || lemmaId) {
-        insertAnalysis.run('wa-' + key.replaceAll(':', '-'), occId, lemmaId, rootId, rootId ? 'اسم / فعل' : 'حرف', key);
-      }
-    }
-
-    rootDb.close();
-    lemmaDb.close();
-    return {
-      roots: Number(db.prepare('SELECT COUNT(*) AS c FROM roots').get()?.c ?? 0),
-      lemmas: Number(db.prepare('SELECT COUNT(*) AS c FROM lemmas').get()?.c ?? 0),
-      wordAnalyses: Number(db.prepare('SELECT COUNT(*) AS c FROM word_analyses').get()?.c ?? 0),
-      skipped: false
-    };
-  } finally {
-    try {
-      fs.rmSync(tempDir, { recursive: true, force: true });
-    } catch {}
-  }
-}
-
 export function mergeQulSqlite(sqlitePath, bundlePath = DEFAULT_BUNDLE, opts = {}) {
   const builtin = process.getBuiltinModule?.('node:sqlite');
   if (!builtin?.DatabaseSync) {
@@ -931,7 +759,6 @@ export function mergeQulSqlite(sqlitePath, bundlePath = DEFAULT_BUNDLE, opts = {
         const parsedMeta = safeJsonParse(sampleMeta?.metadata, {});
         if (parsedMeta?.bundleSha256 === bundleSha256) {
           const resourcesRoot = path.dirname(bundlePath || DEFAULT_BUNDLE);
-          seedMorphologySqlite(db, resourcesRoot);
           return {
             driver: 'sqlite',
             sqlitePath,
@@ -944,7 +771,6 @@ export function mergeQulSqlite(sqlitePath, bundlePath = DEFAULT_BUNDLE, opts = {
               similarAyahs: Number(db.prepare('SELECT COUNT(*) AS c FROM qke_similar_ayahs').get().c),
               mutashabihat: Number(db.prepare('SELECT COUNT(*) AS c FROM qke_mutashabihat_phrases').get().c),
               divisions: Number(db.prepare('SELECT COUNT(*) AS c FROM qke_quran_divisions').get().c),
-              curatedThemes: Number(db.prepare('SELECT COUNT(*) AS c FROM qke_curated_themes').get().c),
               canonicalVerses: existingCanonicalVerses,
               canonicalWords: existingCanonicalWords
             }
@@ -1155,7 +981,6 @@ export function mergeQulSqlite(sqlitePath, bundlePath = DEFAULT_BUNDLE, opts = {
       }
 
       const canonicalProjection = seedCanonicalCorpusSqlite(db, now, data.bundleSha256);
-      seedMorphologySqlite(db, resourcesRoot);
 
       db.exec('COMMIT');
 
@@ -1176,7 +1001,6 @@ export function mergeQulSqlite(sqlitePath, bundlePath = DEFAULT_BUNDLE, opts = {
           similarAyahs: db.prepare('SELECT COUNT(*) AS c FROM qke_similar_ayahs').get().c,
           mutashabihat: db.prepare('SELECT COUNT(*) AS c FROM qke_mutashabihat_phrases').get().c,
           divisions: db.prepare('SELECT COUNT(*) AS c FROM qke_quran_divisions').get().c,
-          curatedThemes: db.prepare('SELECT COUNT(*) AS c FROM qke_curated_themes').get().c,
           canonicalVerses: canonicalProjection.verses,
           canonicalWords: canonicalProjection.words
         },
