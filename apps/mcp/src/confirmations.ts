@@ -113,11 +113,11 @@ export async function consumeConfirmationToken(
   actorUserId: string
 ): Promise<{ ok: true; record: ConfirmationRecord } | { ok: false; error: string }> {
   const tokenHash = hashSecret(token.trim());
-  const res = await db.query<Record<string, unknown>>(
+  const lookup = await db.query<Record<string, unknown>>(
     `SELECT * FROM qke_mcp_confirmations WHERE token_sha256 = $1 LIMIT 1`,
     [tokenHash]
   );
-  const row = res.rows[0];
+  const row = lookup.rows[0];
   if (!row) return { ok: false, error: 'Invalid confirmation token.' };
   if (String(row.tool_name) !== expectedToolName) {
     return { ok: false, error: 'Confirmation token does not match this tool.' };
@@ -128,27 +128,81 @@ export async function consumeConfirmationToken(
   if (String(row.status) !== 'pending') {
     return { ok: false, error: `Confirmation token is already ${String(row.status)}.` };
   }
-  if (String(row.expires_at) <= new Date().toISOString()) {
-    await db.query("UPDATE qke_mcp_confirmations SET status = 'expired' WHERE id = $1", [row.id]);
-    return { ok: false, error: 'Confirmation token has expired. Run a fresh preview.' };
+
+  const nowIso = new Date().toISOString();
+  const claimed = await db.query<Record<string, unknown>>(
+    `UPDATE qke_mcp_confirmations
+     SET status = 'executed', result_json = '{}', resolved_by_user_id = $1, resolved_at = $2
+     WHERE id = $3 AND status = 'pending' AND expires_at > $2
+     RETURNING *`,
+    [actorUserId, nowIso, String(row.id)]
+  );
+  const claimedRow = claimed.rows[0];
+  if (!claimedRow) {
+    if (String(row.expires_at) <= nowIso) {
+      await db.query("UPDATE qke_mcp_confirmations SET status = 'expired' WHERE id = $1 AND status = 'pending'", [row.id]);
+      return { ok: false, error: 'Confirmation token has expired. Run a fresh preview.' };
+    }
+    return { ok: false, error: 'Confirmation token has already been claimed or consumed.' };
   }
+
   return {
     ok: true,
     record: {
-      id: String(row.id),
-      actor_user_id: row.actor_user_id ? String(row.actor_user_id) : null,
-      actor_label: row.actor_label ? String(row.actor_label) : null,
-      client_name: row.client_name ? String(row.client_name) : null,
-      tool_name: String(row.tool_name),
-      args: parseJson<Record<string, unknown>>(row.args_json, {}),
-      preview: parseJson<ConfirmationPreview>(row.preview_json, { summary: '' }),
-      status: 'pending',
-      result: null,
-      expires_at: String(row.expires_at),
-      resolved_by_user_id: null,
-      resolved_at: null,
-      created_at: String(row.created_at)
+      id: String(claimedRow.id),
+      actor_user_id: claimedRow.actor_user_id ? String(claimedRow.actor_user_id) : null,
+      actor_label: claimedRow.actor_label ? String(claimedRow.actor_label) : null,
+      client_name: claimedRow.client_name ? String(claimedRow.client_name) : null,
+      tool_name: String(claimedRow.tool_name),
+      args: parseJson<Record<string, unknown>>(claimedRow.args_json, {}),
+      preview: parseJson<ConfirmationPreview>(claimedRow.preview_json, { summary: '' }),
+      status: 'executed',
+      result: {},
+      expires_at: String(claimedRow.expires_at),
+      resolved_by_user_id: claimedRow.resolved_by_user_id ? String(claimedRow.resolved_by_user_id) : null,
+      resolved_at: claimedRow.resolved_at ? String(claimedRow.resolved_at) : null,
+      created_at: String(claimedRow.created_at)
     }
+  };
+}
+
+export async function claimConfirmationById(
+  db: McpDb,
+  id: string,
+  resolverUserId: string
+): Promise<ConfirmationRecord> {
+  const nowIso = new Date().toISOString();
+  const claimed = await db.query<Record<string, unknown>>(
+    `UPDATE qke_mcp_confirmations
+     SET status = 'executed', result_json = '{}', resolved_by_user_id = $1, resolved_at = $2
+     WHERE id = $3 AND status = 'pending' AND expires_at > $2
+     RETURNING *`,
+    [resolverUserId, nowIso, id]
+  );
+  const row = claimed.rows[0];
+  if (!row) {
+    const current = await getConfirmationById(db, id);
+    if (!current) throw new Error('Confirmation record not found.');
+    if (current.status === 'pending' && current.expires_at <= nowIso) {
+      await db.query("UPDATE qke_mcp_confirmations SET status = 'expired' WHERE id = $1 AND status = 'pending'", [id]);
+      throw new Error('Confirmation has expired.');
+    }
+    throw new Error(`Confirmation is already ${current.status}.`);
+  }
+  return {
+    id: String(row.id),
+    actor_user_id: row.actor_user_id ? String(row.actor_user_id) : null,
+    actor_label: row.actor_label ? String(row.actor_label) : null,
+    client_name: row.client_name ? String(row.client_name) : null,
+    tool_name: String(row.tool_name),
+    args: parseJson<Record<string, unknown>>(row.args_json, {}),
+    preview: parseJson<ConfirmationPreview>(row.preview_json, { summary: '' }),
+    status: 'executed',
+    result: {},
+    expires_at: String(row.expires_at),
+    resolved_by_user_id: row.resolved_by_user_id ? String(row.resolved_by_user_id) : null,
+    resolved_at: row.resolved_at ? String(row.resolved_at) : null,
+    created_at: String(row.created_at)
   };
 }
 
@@ -161,7 +215,7 @@ export async function markConfirmationExecuted(
   await db.query(
     `UPDATE qke_mcp_confirmations
      SET status = 'executed', result_json = $1, resolved_by_user_id = $2, resolved_at = $3
-     WHERE id = $4 AND status = 'pending'`,
+     WHERE id = $4 AND status = 'executed' AND result_json = '{}'`,
     [JSON.stringify(result), resolvedByUserId, new Date().toISOString(), id]
   );
 }
