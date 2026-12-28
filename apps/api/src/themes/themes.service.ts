@@ -8,6 +8,24 @@ import { validateCreateThemeInput, validateThemeAssignmentInput } from './themes
 export class ThemesService {
   constructor(@Inject(DATABASE) private readonly database: PostgresDatabase) {}
 
+  async adminList(status?: string) {
+    const allowed = new Set(['draft','under_review','published','retired']);
+    const selected = status && allowed.has(status) ? status : null;
+    const result = await this.database.query<Record<string, unknown>>(
+      `SELECT n.id,n.parent_id,n.slug,n.node_kind,n.definition,n.scope_note,n.sort_order,n.status,
+              n.created_by,n.updated_by,n.created_at,n.updated_at,
+              COALESCE((SELECT jsonb_agg(jsonb_build_object(
+                'id',l.id,'locale',l.locale,'label',l.label,'labelType',l.label_type
+              ) ORDER BY l.locale,l.label_type) FROM qke_theme_labels l WHERE l.theme_id=n.id),'[]'::jsonb) AS labels
+       FROM qke_theme_nodes n
+       WHERE ($1::text IS NULL OR n.status=$1)
+       ORDER BY n.parent_id NULLS FIRST,n.sort_order,n.slug
+       LIMIT 500`,
+      [selected]
+    );
+    return { themes: result.rows, total: result.rows.length };
+  }
+
   async tree() {
     const result = await this.database.query<Record<string, unknown>>(
       `WITH RECURSIVE published_tree AS (
