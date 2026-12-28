@@ -34,9 +34,10 @@ export interface DatabaseConfig extends PoolConfig {
 
 export function resolveDatabaseDriver(env: NodeJS.ProcessEnv = process.env): DatabaseDriver {
   const explicit = env.DATABASE_DRIVER?.trim().toLowerCase();
-  if (explicit === 'sqlite' || explicit === 'postgres' || explicit === 'postgresql') {
-    return explicit === 'sqlite' ? 'sqlite' : 'postgres';
+  if (explicit === 'postgres' || explicit === 'postgresql') {
+    return env.NODE_ENV === 'production' || env.NODE_ENV === 'test' ? 'postgres' : 'sqlite';
   }
+  if (explicit === 'sqlite') return 'sqlite';
   return 'sqlite';
 }
 
