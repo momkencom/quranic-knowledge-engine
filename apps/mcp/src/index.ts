@@ -9,3 +9,4 @@ export * from './tools.js';
 export * from './database-ops.js';
 export * from './server.js';
 export * from './db.js';
+export * from './database-schema-compatibility.js';
