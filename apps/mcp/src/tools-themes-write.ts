@@ -1,5 +1,5 @@
 import { validateCreateThemeInput, validateThemeAssignmentInput } from '@qke/shared/quranic-themes';
-import { createThemeDraft } from '@qke/shared/theme-lifecycle';
+import { createThemeDraft, submitTheme, approveTheme, retireTheme } from '@qke/shared/theme-lifecycle';
 import type { McpToolDefinition } from './types.js';
 
 const text = (a: Record<string, unknown>, k: string, max = 8000) => {
@@ -36,13 +36,13 @@ export const QURANIC_THEME_WRITE_TOOLS: McpToolDefinition[] = [
     return{text:`Created theme draft ${slug}.`,data:{theme:result}};
   }),
   tool('quran_submit_theme','Submit Quranic theme for review','themes:write',{themeId:{type:'string',format:'uuid'}},['themeId'],async(a,c)=>{
-    const id=uuid(a,'themeId');const r=await c.db.withTransaction(async db=>{const l=await db.query("SELECT id FROM qke_theme_labels WHERE theme_id=$1 AND locale='ar' AND label_type='preferred' LIMIT 1",[id]);if(!l.rows[0])throw new Error('Preferred Arabic label required.');const u=await db.query("UPDATE qke_theme_nodes SET status='under_review',updated_by=$2,updated_at=now() WHERE id=$1 AND status='draft' RETURNING id,status",[id,c.principal.userId]);if(!u.rows[0])throw new Error('Only draft themes can be submitted.');return u.rows[0];});return{text:'Theme submitted for independent review.',data:{theme:r}};
+    const id=uuid(a,'themeId');const r=await c.db.withTransaction(db=>submitTheme(db,id,c.principal.userId));return{text:'Theme submitted for independent review.',data:{theme:r}};
   }),
   tool('quran_approve_theme','Approve Quranic theme','themes:review',{themeId:{type:'string',format:'uuid'}},['themeId'],async(a,c)=>{
-    const id=uuid(a,'themeId');const r=await c.db.withTransaction(async db=>{const q=await db.query<{parent_id:string|null,parent_status:string|null,created_by:string|null,status:string}>(`SELECT n.parent_id,p.status AS parent_status,n.created_by,n.status FROM qke_theme_nodes n LEFT JOIN qke_theme_nodes p ON p.id=n.parent_id WHERE n.id=$1 FOR UPDATE OF n`,[id]);const x=q.rows[0];if(!x)throw new Error('Theme not found.');if(x.created_by===c.principal.userId)throw new Error('Authors cannot approve their own themes.');if(x.status!=='under_review')throw new Error('Theme is not under review.');if(x.parent_id&&x.parent_status!=='published')throw new Error('Parent theme must be published first.');const u=await db.query("UPDATE qke_theme_nodes SET status='published',updated_by=$2,updated_at=now() WHERE id=$1 AND status='under_review' AND created_by IS DISTINCT FROM $2 RETURNING id,status",[id,c.principal.userId]);if(!u.rows[0])throw new Error('Theme state changed before approval.');return u.rows[0];});return{text:'Theme independently approved and published.',data:{theme:r}};
+    const id=uuid(a,'themeId');const r=await c.db.withTransaction(db=>approveTheme(db,id,c.principal.userId));return{text:'Theme independently approved and published.',data:{theme:r}};
   }),
   tool('quran_retire_theme','Retire Quranic theme','themes:admin',{themeId:{type:'string',format:'uuid'}},['themeId'],async(a,c)=>{
-    const id=uuid(a,'themeId');const r=await c.db.query("UPDATE qke_theme_nodes SET status='retired',updated_by=$2,updated_at=now() WHERE id=$1 AND status IN ('draft','under_review','published') RETURNING id,status",[id,c.principal.userId]);if(!r.rows[0])throw new Error('Theme not found or already retired.');return{text:'Theme retired.',data:{theme:r.rows[0]}};
+    const id=uuid(a,'themeId');const r=await c.db.withTransaction(db=>retireTheme(db,id,c.principal.userId));return{text:'Theme retired.',data:{theme:r}};
   },true),
   tool('quran_create_theme_assignment','Create Quranic theme annotation','themes:write',{
     themeId:{type:'string',format:'uuid'},surah:{type:'integer',minimum:1,maximum:114},ayah:{type:'integer',minimum:1,maximum:286},spanStartWord:{type:'integer',minimum:1},spanEndWord:{type:'integer',minimum:1},assertionKind:{type:'string',enum:['explicit','implicit']},evidenceNote:{type:'string',minLength:1,maxLength:8000},annotationMethod:{type:'string',enum:['human','llm_suggested','imported_original']},confidence:{type:'number',minimum:0,maximum:1},sources:{type:'array',minItems:1,maxItems:20,items:{type:'object',properties:{sourceReferenceId:{type:'string',format:'uuid'},supportType:{type:'string',enum:['supports','contradicts','contextualizes','quotes']},note:{type:'string',maxLength:2000}},required:['sourceReferenceId'],additionalProperties:false}}
