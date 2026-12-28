@@ -133,13 +133,14 @@ export function WordOccurrenceDrawer({
   useEffect(() => {
     if (!selectedWord) {
       setData(null);
+      setLoading(false);
       setError(null);
       setFilterQuery('');
       setActiveTab('word');
       return;
     }
 
-    let active = true;
+    const controller = new AbortController();
     setLoading(true);
     setError(null);
     setFilterQuery('');
@@ -156,13 +157,13 @@ export function WordOccurrenceDrawer({
       params.set('occurrenceId', selectedWord.word.occurrenceId);
     }
 
-    fetch(`/v1/words/context?${params.toString()}`)
+    fetch(`/v1/words/context?${params.toString()}`, { signal: controller.signal })
       .then(async (res) => {
         if (!res.ok) throw new Error('Failed to load word analysis.');
         return (await res.json()) as WordContextData;
       })
       .then((json) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setData(json);
         // Default to word tab, or root if word has 1 occurrence
         if (json.sameWord.totalOccurrences <= 1 && json.sameRoot?.rootText) {
@@ -172,22 +173,21 @@ export function WordOccurrenceDrawer({
         }
       })
       .catch((err) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setError(err instanceof Error ? err.message : 'Network error');
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [selectedWord]);
 
   // Load more verses for same word
   async function loadMoreWordVerses() {
     if (!data || loadingMoreWord || !data.sameWord.hasMore) return;
     setLoadingMoreWord(true);
+    const requestKey = data.coordinate.key;
     const nextOffset = data.sameWord.verses.length;
     const params = new URLSearchParams({
       surah: String(data.coordinate.surah),
@@ -202,7 +202,7 @@ export function WordOccurrenceDrawer({
       if (res.ok) {
         const nextJson = (await res.json()) as WordContextData;
         setData((prev) => {
-          if (!prev) return prev;
+          if (!prev || prev.coordinate.key !== requestKey) return prev;
           const merged = [...prev.sameWord.verses, ...nextJson.sameWord.verses];
           return {
             ...prev,
@@ -225,6 +225,7 @@ export function WordOccurrenceDrawer({
   async function loadMoreRootVerses() {
     if (!data?.sameRoot || loadingMoreRoot || !data.sameRoot.hasMore) return;
     setLoadingMoreRoot(true);
+    const requestKey = data.coordinate.key;
     const nextOffset = data.sameRoot.verses.length;
     const params = new URLSearchParams({
       surah: String(data.coordinate.surah),
@@ -241,7 +242,7 @@ export function WordOccurrenceDrawer({
         if (nextJson.sameRoot) {
           const newRoot = nextJson.sameRoot;
           setData((prev) => {
-            if (!prev?.sameRoot) return prev;
+            if (!prev?.sameRoot || prev.coordinate.key !== requestKey) return prev;
             const merged = [...prev.sameRoot.verses, ...newRoot.verses];
             return {
               ...prev,
