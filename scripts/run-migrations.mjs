@@ -21,7 +21,9 @@ async function waitForDatabase(pool, maxAttempts = 20) {
 async function main() {
   const driver = (process.env.DATABASE_DRIVER || '').trim().toLowerCase();
   const dbUrl = (process.env.DATABASE_URL || '').trim();
-  const isPostgres = driver === 'postgres' || driver === 'postgresql';
+  const isPostgres =
+    (driver === 'postgres' || driver === 'postgresql') &&
+    (process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'test');
 
   if (!isPostgres) {
     console.log('[migrations] Skipping PostgreSQL migrations (SQLite auto-initializes on boot).');
