@@ -16,7 +16,7 @@ export interface SchemaCompatibilityReport {
 type Row = Record<string, unknown>;
 async function queryRows<T extends Row>(client: McpDbClient, sql: string, values: readonly unknown[] = []): Promise<T[]> { return (await client.query<T>(sql, values)).rows; }
 function quoteIdentifier(value: string): string {
-  if (!/^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(value)) throw new Error('Unsafe schema identifier returned by database catalog.');
+  if (!/^[A-Za-z_][A-Za-z0-9_]{0,254}$/.test(value)) throw new Error('Unsafe schema identifier returned by database catalog.');
   return '"' + value.replace(/"/g, '""') + '"';
 }
 function str(value: unknown, fallback = ''): string { return value === null || value === undefined ? fallback : String(value); }
