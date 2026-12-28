@@ -95,3 +95,51 @@ test('explicit PostgreSQL selection fails fast when DATABASE_URL is missing', ()
     /DATABASE_URL is required when PostgreSQL is selected/i
   );
 });
+
+test('independent SQLite adapters share one WAL database and enforce foreign keys', async (t) => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'qke-sqlite-shared-'));
+  const databasePath = path.join(directory, 'shared.sqlite');
+  const serviceA = new SqliteDatabase(databasePath);
+  const serviceB = new SqliteDatabase(databasePath);
+
+  t.after(async () => {
+    await serviceA.close();
+    await serviceB.close();
+    fs.rmSync(directory, { recursive: true, force: true });
+  });
+
+  serviceA.exec(`
+    CREATE TABLE parents (id TEXT PRIMARY KEY);
+    CREATE TABLE children (
+      id TEXT PRIMARY KEY,
+      parent_id TEXT NOT NULL REFERENCES parents(id) ON DELETE CASCADE
+    );
+    CREATE TABLE writes (id INTEGER PRIMARY KEY, service TEXT NOT NULL);
+  `);
+
+  await serviceA.query('INSERT INTO parents (id) VALUES ($1)', ['parent-1']);
+  const sharedRead = await serviceB.query('SELECT id FROM parents WHERE id = $1', ['parent-1']);
+  assert.equal(sharedRead.rows[0].id, 'parent-1');
+
+  await assert.rejects(
+    serviceB.query('INSERT INTO children (id, parent_id) VALUES ($1, $2)', ['orphan', 'missing-parent']),
+    /FOREIGN KEY constraint failed/
+  );
+
+  await Promise.all(
+    Array.from({ length: 20 }, (_, index) =>
+      (index % 2 === 0 ? serviceA : serviceB).query(
+        'INSERT INTO writes (id, service) VALUES ($1, $2)',
+        [index, index % 2 === 0 ? 'web-api' : 'mcp']
+      )
+    )
+  );
+
+  const count = await serviceA.query('SELECT COUNT(*) AS total FROM writes');
+  assert.equal(Number(count.rows[0].total), 20);
+  const journal = await serviceB.query('PRAGMA journal_mode');
+  assert.equal(String(journal.rows[0].journal_mode).toLowerCase(), 'wal');
+});
