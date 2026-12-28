@@ -1,10 +1,11 @@
 name: Build & Deploy to Coolify
 
 on:
-  # Deploy only after the GHCR publishing workflow has completed successfully.
+  # CI is the release gate. The job below also waits for the immutable GHCR
+  # image for this exact commit, so parallel workflows cannot create a race.
   workflow_run:
     workflows:
-      - Build and publish Docker image
+      - CI
     types:
       - completed
     branches:
@@ -14,6 +15,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 concurrency:
   group: coolify-production-deploy
@@ -21,7 +23,7 @@ concurrency:
 
 jobs:
   deploy-coolify:
-    name: Trigger Coolify deployment
+    name: Verify image and trigger Coolify
     if: >-
       (github.event_name == 'workflow_dispatch' &&
        github.ref == 'refs/heads/main') ||
@@ -31,6 +33,52 @@ jobs:
        github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     steps:
+      - name: Resolve source commit and immutable image tag
+        id: source
+        env:
+          WORKFLOW_RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          MANUAL_SHA: ${{ github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "workflow_run" ]]; then
+            source_sha="$WORKFLOW_RUN_SHA"
+          else
+            source_sha="$MANUAL_SHA"
+          fi
+          if [[ ! "$source_sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Could not resolve a valid source commit SHA."
+            exit 1
+          fi
+          echo "sha=$source_sha" >> "$GITHUB_OUTPUT"
+          echo "image_tag=sha-${source_sha:0:7}" >> "$GITHUB_OUTPUT"
+
+      - name: Authenticate to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io \
+            --username "${{ github.actor }}" --password-stdin
+
+      - name: Wait for the exact GHCR image
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}:${{ steps.source.outputs.image_tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 30); do
+            if docker manifest inspect "$IMAGE" >/dev/null 2>&1; then
+              echo "Verified image is available: $IMAGE"
+              exit 0
+            fi
+            echo "Image not available yet (attempt $attempt/30); waiting 30 seconds."
+            sleep 30
+          done
+          echo "::error::Timed out waiting for the immutable GHCR image."
+          exit 1
+
       - name: Trigger authenticated Coolify deployment
         env:
           COOLIFY_WEBHOOK_URL: ${{ secrets.COOLIFY_WEBHOOK_URL }}
