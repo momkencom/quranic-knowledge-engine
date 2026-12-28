@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Inject } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException, Inject } from '@nestjs/common';
 import { PostgresDatabase } from '@qke/database';
 import { DATABASE } from '../database/database.token.js';
 import type { AuthenticatedReviewer } from '../auth/auth.service.js';
@@ -192,9 +192,10 @@ export class ThemesService {
       return result;
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});
+      if (error instanceof HttpException) throw error;
       const message = error instanceof Error ? error.message : 'Theme lifecycle operation failed.';
-      if (message === 'Theme not found.') throw new NotFoundException(message);
-      if (message.includes('not found or already retired')) throw new NotFoundException(message);
+      if (message.toLowerCase().includes('not found')) throw new NotFoundException(message);
+      if (message.toLowerCase().includes('required') || message.toLowerCase().includes('invalid') || message.toLowerCase().includes('exceeds')) throw new BadRequestException(message);
       throw new ConflictException(message);
     } finally { client.release(); }
   }
@@ -299,6 +300,7 @@ export class ThemesService {
   }
 
   private mapThemeError(error: unknown): Error {
+    if (error instanceof HttpException) return error;
     const message=error instanceof Error?error.message:'Theme operation failed.';
     if(message.includes('not found')) return new NotFoundException(message);
     if(message.includes('required')||message.includes('exceeds')||message.includes('Invalid')) return new BadRequestException(message);
