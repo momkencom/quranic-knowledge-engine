@@ -38,6 +38,7 @@ export function ServiceStatusBanner() {
 
         try {
           const data = (await res.json()) as HealthPayload;
+          if (requestController.signal.aborted) return;
           if (data.maintenanceMode) {
             setMaintenance({
               en:
@@ -51,7 +52,7 @@ export function ServiceStatusBanner() {
             setMaintenance(null);
           }
         } catch {
-          setMaintenance(null);
+          if (!requestController.signal.aborted) setMaintenance(null);
         }
       } catch {
         if (!requestController.signal.aborted) setOffline(true);
