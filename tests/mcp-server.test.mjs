@@ -29,6 +29,7 @@ import {
   hashPassword,
   hashSecret,
   consumeConfirmationToken,
+  claimConfirmationById,
   introspectOAuthToken,
   issueClientCredentialsToken,
   queryAuditLogs,
@@ -734,4 +735,17 @@ test('MCP confirmation tokens are claimed atomically under concurrent requests',
   const stored = await db.query('SELECT status, result_json FROM qke_mcp_confirmations WHERE id = $1', ['cfm-concurrent']);
   assert.equal(stored.rows[0]?.status, 'executed');
   assert.equal(stored.rows[0]?.result_json, '{}');
+
+  await db.query(
+    `INSERT INTO qke_mcp_confirmations
+     (id, token_sha256, actor_user_id, actor_label, client_name, tool_name, args_json, preview_json, status, expires_at, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending', $9, $10)`,
+    ['cfm-admin-concurrent', hashSecret('admin-approval-token'), 'admin-1', 'Admin', 'Admin UI', 'users_create', '{}', '{"summary":"admin test"}', expiresAt, now]
+  );
+  const approvals = await Promise.all([
+    claimConfirmationById(db, 'cfm-admin-concurrent', 'admin-1').then(() => true, () => false),
+    claimConfirmationById(db, 'cfm-admin-concurrent', 'admin-1').then(() => true, () => false)
+  ]);
+  assert.equal(approvals.filter(Boolean).length, 1);
+  assert.equal(approvals.filter((approved) => !approved).length, 1);
 });
