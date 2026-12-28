@@ -143,7 +143,7 @@ export async function runInventory(env = process.env, argv = process.argv.slice(
     const client = await pool.connect();
     try {
       const inventory = await collectPostgresInventory(client, options);
-      process.stdout.write(`${JSON.stringify(inventory, null, 2)}\\n`);
+      process.stdout.write(`${JSON.stringify(inventory, null, 2)}\n`);
       return inventory;
     } finally {
       client.release();
@@ -156,7 +156,7 @@ export async function runInventory(env = process.env, argv = process.argv.slice(
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   runInventory().catch((error) => {
-    process.stderr.write(`[qke-inventory] ${error instanceof Error ? error.message : String(error)}\\n`);
+    process.stderr.write(`[qke-inventory] ${error instanceof Error ? error.message : String(error)}\n`);
     process.exitCode = 1;
   });
 }
