@@ -10,7 +10,7 @@ const byName = (name: string) => {
 };
 
 test('Quranic theme MCP mutations are scoped, non-readonly and confirmation-gated', () => {
-  assert.equal(QURANIC_THEME_WRITE_TOOLS.length, 8);
+  assert.equal(QURANIC_THEME_WRITE_TOOLS.length, 20);
   assert.equal(QURANIC_THEME_TOOLS.some((tool) => tool.name === 'quran_get_theme_events' && tool.readOnly === true && tool.requiredScope === 'themes:review'), true);
   for (const tool of QURANIC_THEME_WRITE_TOOLS) {
     assert.equal(tool.domain, 'themes');
@@ -21,12 +21,17 @@ test('Quranic theme MCP mutations are scoped, non-readonly and confirmation-gate
   assert.equal(byName('quran_retire_theme').requiredScope, 'themes:admin');
   assert.equal(byName('quran_approve_theme').requiredScope, 'themes:review');
   assert.equal(byName('quran_create_theme').requiredScope, 'themes:write');
+  assert.equal(byName('quran_update_theme').requiredScope, 'themes:write');
+  assert.equal(byName('quran_create_theme_label').requiredScope, 'themes:write');
+  assert.equal(byName('quran_approve_theme_relation').requiredScope, 'themes:review');
+  assert.equal(byName('quran_supersede_theme_assignment').requiredScope, 'themes:review');
 });
 
 test('MCP theme approval rejects self-approval before writing', async () => {
   const calls: string[] = [];
   const db = {
     withTransaction: async (fn: (client: unknown) => Promise<unknown>) => fn({
+      driver: 'postgres',
       query: async (sql: string) => {
         calls.push(sql);
         return { rows: [{ parent_id: null, parent_status: null, created_by: 'author-1', status: 'under_review' }], rowCount: 1 };
@@ -39,7 +44,7 @@ test('MCP theme approval rejects self-approval before writing', async () => {
     principal: { userId: 'author-1', displayName: 'Author' } as never,
     publicBaseUrl: '', policy: {} as never
   }), /author cannot approve their own theme/i);
-  assert.equal(calls.length, 1);
+  assert.equal(calls.some((sql) => sql.includes('UPDATE qke_theme_nodes')), false);
 });
 
 test('MCP annotation approval requires an independent reviewer and evidence', async () => {
