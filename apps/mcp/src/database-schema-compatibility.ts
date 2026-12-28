@@ -32,6 +32,8 @@ function sqliteAffinity(value: string): string {
 }
 function postgresAffinity(value: string): string {
   const type = value.toLowerCase();
+  if (type === 'array') return 'postgres-array';
+  if (type.startsWith('user-defined:')) return 'postgres-user-defined';
   if (type.includes('int') || type === 'boolean') return 'integer';
   if (type === 'real' || type === 'double precision') return 'real';
   if (type === 'numeric' || type === 'decimal') return 'numeric';
@@ -84,7 +86,7 @@ async function capturePostgres(client: McpDbClient): Promise<{ objects: SchemaOb
     const name = str(o.name);
     const type = str(o.object_type) as SchemaObject['type'];
     const columns: SchemaColumn[] = columnRows.filter((r) => str(r.table_name) === name).map((r) => ({
-      name: str(r.column_name), type: str(r.data_type) === 'USER-DEFINED' ? str(r.udt_name) : str(r.data_type),
+      name: str(r.column_name), type: str(r.data_type) === 'USER-DEFINED' ? 'USER-DEFINED:' + str(r.udt_name) : str(r.data_type),
       nullable: str(r.is_nullable) === 'YES', defaultValue: r.column_default == null ? null : str(r.column_default),
       primaryKeyPosition: 0, generated: str(r.is_identity) === 'YES' || str(r.is_generated) === 'ALWAYS', ordinalPosition: Number(r.ordinal_position ?? 0)
     }));
@@ -97,7 +99,7 @@ async function capturePostgres(client: McpDbClient): Promise<{ objects: SchemaOb
     const foreignKeys: SchemaForeignKey[] = ownConstraints.filter((r) => str(r.contype) === 'f').map((r) => ({
       columns: Array.isArray(r.columns) ? r.columns.map(String) : [], referencedTable: str(r.referenced_table),
       referencedColumns: Array.isArray(r.referenced_columns) ? r.referenced_columns.map(String) : [],
-      onUpdate: /ON UPDATE ([A-Z ]+)/i.exec(str(r.definition))?.[1]?.trim() ?? 'NO ACTION', onDelete: /ON DELETE ([A-Z ]+)/i.exec(str(r.definition))?.[1]?.trim() ?? 'NO ACTION'
+      onUpdate: /ON UPDATE (NO ACTION|SET NULL|SET DEFAULT|CASCADE|RESTRICT)/i.exec(str(r.definition))?.[1]?.toUpperCase() ?? 'NO ACTION', onDelete: /ON DELETE (NO ACTION|SET NULL|SET DEFAULT|CASCADE|RESTRICT)/i.exec(str(r.definition))?.[1]?.toUpperCase() ?? 'NO ACTION'
     }));
     const constraints: SchemaConstraint[] = ownConstraints.filter((r) => str(r.contype) === 'c').map((r) => ({
       type: 'CHECK', columns: Array.isArray(r.columns) ? r.columns.map(String) : [], definition: str(r.definition),
@@ -213,7 +215,8 @@ export function compareSchemaSnapshots(source: DatabaseSchemaSnapshot, target: D
     const other = target.triggers.find((t) => t.name === trigger.name && t.table === trigger.table);
     if (other && normalizeSql(trigger.definition) !== normalizeSql(other.definition)) warnings.push({ object: trigger.name, detail: 'Trigger definition differs; verify SQL semantics manually.', source: trigger.definition, target: other.definition });
   }
-  const blocking = missingTablesInTarget.length+extraTablesInTarget.length+missingViewsInTarget.length+extraViewsInTarget.length+columns.length+indexes.length+foreignKeys.length+constraints.length+triggerDifferences.length;
+  for (const item of constraints) warnings.push({ ...item, detail: 'Check constraint requires semantic review across SQL dialects: ' + item.detail });
+  const blocking = missingTablesInTarget.length+extraTablesInTarget.length+missingViewsInTarget.length+extraViewsInTarget.length+columns.length+indexes.length+foreignKeys.length+triggerDifferences.length;
   return {
     format: 'qke-schema-compatibility-v1', generatedAt: new Date().toISOString(), sourceDriver: source.driver, targetDriver: target.driver, compatible: blocking === 0,
     summary: { sourceTables: sourceTables.length,targetTables: targetTables.length,sourceViews: sourceViews.length,targetViews: targetViews.length,
