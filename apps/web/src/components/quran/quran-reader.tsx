@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import {
   AlignJustify,
   ArrowLeft,
@@ -43,7 +44,11 @@ import { CiteVerseMenu, EmptyState, PageHeader, StatusAlert } from '@/components
 import { formatNumber } from '@/lib/format';
 import type { AyahKnowledgeEntry, SurahKnowledgeContext } from '@/lib/qke-qul-knowledge';
 import type { SurahMeta } from '@/lib/qke-surahs';
-import { WordOccurrenceDrawer } from '@/components/quran/word-occurrence-drawer';
+const WordOccurrenceDrawer = dynamic(
+  () =>
+    import('@/components/quran/word-occurrence-drawer').then((module) => module.WordOccurrenceDrawer),
+  { loading: () => null, ssr: false }
+);
 import { loadLastRead, saveLastRead, type LastReadPosition } from '@/lib/reading-position';
 
 export type SurahWithCount = SurahMeta & { indexedAyahs: number };
@@ -439,7 +444,7 @@ export function QuranReader({
   };
 
   return (
-    <div className="container-shell space-y-6 py-8 md:py-10">
+    <div className="container-shell space-y-5 py-4 sm:space-y-6 sm:py-6 md:py-10">
       <PageHeader
         eyebrow={t('Quran text · Evidence-first reader', 'النص القرآني · قارئ موثق بالمصدر')}
         title={t('The Holy Quran', 'المصحف الشريف')}
@@ -538,7 +543,7 @@ export function QuranReader({
           </ScrollArea>
         </Card>
 
-        <Card className="min-h-[420px] gap-0 p-4 sm:p-5 md:p-8">
+        <Card className="min-h-[420px] gap-0 p-3 sm:p-5 md:p-8">
           <div className="mb-4 flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4 sm:mb-5 sm:gap-4">
             <div className="min-w-0 space-y-1">
               <div className="flex items-center gap-2">
@@ -711,7 +716,7 @@ export function QuranReader({
                         type="button"
                         onClick={() => void copyAyahLink(v.surah, v.ayah)}
                         title={t('Copy link to ayah', 'نسخ رابط الآية')}
-                        className={`cursor-pointer ${
+                        className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-md cursor-pointer ${
                           isBookmarked ? 'text-primary font-semibold' : 'text-muted-foreground hover:text-primary'
                         }`}
                       >
@@ -722,7 +727,7 @@ export function QuranReader({
                         onClick={() => setKnowledgeVerse(v)}
                         aria-label={t('Topics & Cross-references', 'الموضوعات والمتشابهات')}
                         title={t('Topics & Cross-references', 'الموضوعات والمتشابهات')}
-                        className="cursor-pointer text-muted-foreground opacity-70 hover:text-primary hover:opacity-100"
+                        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md text-muted-foreground opacity-70 hover:text-primary hover:opacity-100"
                       >
                         <Sparkles className="size-3" />
                       </button>
@@ -773,7 +778,7 @@ export function QuranReader({
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="size-9 text-muted-foreground hover:text-foreground sm:size-7"
+                          className="size-11 text-muted-foreground hover:text-foreground sm:size-7"
                           onClick={() => setKnowledgeVerse(v)}
                           aria-label={t('Topics, Mutashabihat & Similar Ayahs', 'الموضوعات والمتشابهات والآيات المماثلة')}
                           title={t('Topics & Cross-references', 'الموضوعات والمتشابهات')}
@@ -784,7 +789,7 @@ export function QuranReader({
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="size-9 text-muted-foreground hover:text-foreground sm:size-7"
+                          className="size-11 text-muted-foreground hover:text-foreground sm:size-7"
                           onClick={() => void copyVerseText(v)}
                           aria-label={t('Copy clean verse text', 'نسخ نص الآية')}
                           title={
@@ -813,7 +818,7 @@ export function QuranReader({
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="size-9 text-muted-foreground hover:text-foreground sm:size-7"
+                          className="size-11 text-muted-foreground hover:text-foreground sm:size-7"
                           onClick={() => void copyAyahLink(v.surah, v.ayah)}
                           aria-label={t('Copy link to ayah', 'نسخ رابط الآية')}
                           title={isCopied ? t('Link copied', 'تم النسخ') : t('Copy link to ayah', 'نسخ رابط الآية')}
@@ -825,7 +830,7 @@ export function QuranReader({
                           variant="ghost"
                           size="icon"
                           disabled={isBusy}
-                          className={`size-9 sm:size-7 ${isBookmarked ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}
+                          className={`size-11 sm:size-7 ${isBookmarked ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}
                           onClick={() => void toggleBookmark(v.surah, v.ayah)}
                           aria-pressed={isBookmarked}
                           aria-label={
@@ -945,7 +950,7 @@ export function QuranReader({
       </div>
 
       {/* Enhanced Word Occurrence & Morphology Drawer */}
-      <WordOccurrenceDrawer
+      {selectedWord && <WordOccurrenceDrawer
         selectedWord={selectedWord}
         currentSurahNumber={selectedSurah.number}
         onClose={() => setSelectedWord(null)}
@@ -956,7 +961,7 @@ export function QuranReader({
             if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
           }
         }}
-      />
+      />}
 
       {/* Reading bookmarks drawer */}
       <Sheet open={bookmarksOpen} onOpenChange={setBookmarksOpen}>
@@ -1040,7 +1045,7 @@ export function QuranReader({
                           disabled={isBusy}
                           onClick={() => void removeBookmarkById(b)}
                           aria-label={t('Delete bookmark', 'حذف العلامة')}
-                          className="size-8 shrink-0 text-muted-foreground hover:text-destructive"
+                          className="size-11 shrink-0 text-muted-foreground hover:text-destructive sm:size-8"
                         >
                           {isBusy ? <Spinner className="size-3.5" /> : <Trash2 className="size-3.5" />}
                         </Button>
