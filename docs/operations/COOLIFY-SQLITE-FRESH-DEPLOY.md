@@ -10,7 +10,8 @@ This compose file is for a separate, fresh Midad deployment. It must not reuse t
 - Redis has its own independent persistent volume.
 - Compose project and volume names are intentionally unique: `qke-midad-sqlite`, `qke_midad_sqlite_appdata`, and `qke_midad_sqlite_redisdata`.
 - No PostgreSQL service is created and no existing PostgreSQL volume is mounted.
-- Web owns schema initialization and bundled QUL seeding. API and MCP do not run migrations on boot.
+- Web owns schema initialization and bundled QUL seeding. For SQLite, the entrypoint uses `merge-qul-to-midad.mjs`; PostgreSQL retains `seed-qul.mjs`. API and MCP do not run migrations on boot.
+- The Web health-check start period is extended to 300 seconds to allow first-run QUL import to complete before Coolify marks the container unhealthy.
 
 ## Required Coolify environment
 
