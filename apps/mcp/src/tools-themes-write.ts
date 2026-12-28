@@ -161,7 +161,7 @@ export const QURANIC_THEME_WRITE_TOOLS: McpToolDefinition[] = [
     const result=await withThemeTransaction(c,db=>supersedeThemeRelation(db,uuid(a,'relationId'),c.principal.userId,text(a,'rationale')));
     return{text:'Quranic theme relation superseded; claim history retained.',data:{relation:result}};
   },true),
-,
+
 
   tool('quran_update_theme','Update draft Quranic theme node','themes:write',{
     themeId:{type:'string',format:'uuid'},slug:{type:'string',maxLength:120},
@@ -174,7 +174,7 @@ export const QURANIC_THEME_WRITE_TOOLS: McpToolDefinition[] = [
     const result=await withThemeTransaction(c,db=>updateThemeDraft(db,id,patch,c.principal.userId));
     return{text:'Draft Quranic theme updated.',data:{theme:result}};
   }),
-,
+
 
   tool('quran_submit_theme_relation','Submit Quranic theme relation for review','themes:write',{
     relationId:{type:'string',format:'uuid'}
