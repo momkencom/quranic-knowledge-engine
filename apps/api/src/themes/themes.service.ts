@@ -3,7 +3,7 @@ import { PostgresDatabase } from '@qke/database';
 import { DATABASE } from '../database/database.token.js';
 import type { AuthenticatedReviewer } from '../auth/auth.service.js';
 import { validateCreateThemeInput, validateThemeAssignmentInput } from './themes.validation.js';
-import { createThemeDraft, assertNoOverlappingThemeAssignment, submitTheme as submitThemeShared, approveTheme as approveThemeShared, retireTheme as retireThemeShared } from '@qke/shared/theme-lifecycle';
+import { createThemeDraft, assertNoOverlappingThemeAssignment, submitThemeAssignment, approveThemeAssignment, rejectThemeAssignment, submitTheme as submitThemeShared, approveTheme as approveThemeShared, retireTheme as retireThemeShared } from '@qke/shared/theme-lifecycle';
 
 @Injectable()
 export class ThemesService {
@@ -295,29 +295,7 @@ export class ThemesService {
   }
 
   async submitAssignment(id: string, actor: AuthenticatedReviewer) {
-    const client = await this.database.pool.connect();
-    try {
-      await client.query('BEGIN');
-      const result = await client.query<{ claim_id:string }>(
-        `SELECT claim_id FROM qke_theme_assignments WHERE id=$1 FOR UPDATE`, [id]
-      );
-      if (!result.rows[0]) throw new NotFoundException('Theme assignment not found.');
-      const claimId = result.rows[0].claim_id;
-      const updated = await client.query(
-        `UPDATE knowledge_claims SET review_status='under_review'
-         WHERE id=$1 AND review_status IN ('draft','rejected') RETURNING id`, [claimId]
-      );
-      if (!updated.rows[0]) throw new ConflictException('Only a draft or returned annotation can be submitted.');
-      await client.query(
-        `INSERT INTO qke_theme_assignment_events(assignment_id,event_type,actor_ref,note)
-         VALUES($1,'submitted',$2,'Submitted for independent review.')`, [id,actor.id]
-      );
-      await client.query('COMMIT');
-      return { assignmentId:id, reviewStatus:'under_review' };
-    } catch(error) {
-      await client.query('ROLLBACK').catch(()=>{});
-      throw error;
-    } finally { client.release(); }
+    return this.runThemeLifecycle(client => submitThemeAssignment(client,id,actor.id));
   }
 
   async adminListAssignments(status?: string) {
@@ -413,67 +391,10 @@ export class ThemesService {
     const body = rationaleInput as Record<string, unknown>;
     const rationale = body && typeof body.rationale === 'string' ? body.rationale.trim() : '';
     if (!rationale || rationale.length > 8000) throw new BadRequestException('A rejection rationale is required.');
-    const client = await this.database.pool.connect();
-    try {
-      await client.query('BEGIN');
-      const assignment = await client.query<{ claim_id:string; created_by:string; review_status:string }>(
-        `SELECT a.claim_id,a.created_by,c.review_status
-         FROM qke_theme_assignments a JOIN knowledge_claims c ON c.id=a.claim_id
-         WHERE a.id=$1 FOR UPDATE`, [id]
-      );
-      const row = assignment.rows[0];
-      if (!row) throw new NotFoundException('Theme assignment not found.');
-      if (row.created_by === actor.id) throw new ConflictException('Independent review is required; the author cannot reject their own annotation.');
-      if (row.review_status !== 'under_review') throw new ConflictException('Only annotations under review can be rejected.');
-      await client.query(`UPDATE knowledge_claims SET review_status='rejected' WHERE id=$1`,[row.claim_id]);
-      await client.query(
-        `INSERT INTO claim_reviews(claim_id,reviewer_label,decision,rationale) VALUES($1,$2,'reject',$3)`,
-        [row.claim_id,actor.displayName,rationale]
-      );
-      await client.query(
-        `INSERT INTO qke_theme_assignment_events(assignment_id,event_type,actor_ref,note)
-         VALUES($1,'rejected',$2,$3)`, [id,actor.id,rationale]
-      );
-      await client.query('COMMIT');
-      return { assignmentId:id, reviewStatus:'rejected' };
-    } catch(error) {
-      await client.query('ROLLBACK').catch(()=>{});
-      throw error;
-    } finally { client.release(); }
+    return this.runThemeLifecycle(client => rejectThemeAssignment(client,id,actor.id,actor.displayName,rationale));
   }
 
   async approveAssignment(id: string, actor: AuthenticatedReviewer) {
-    const client = await this.database.pool.connect();
-    try {
-      await client.query('BEGIN');
-      const assignment = await client.query<{ id:string; claim_id:string; created_by:string; theme_id:string; status:string }>(
-        `SELECT a.id,a.claim_id,a.created_by,a.theme_id,c.review_status AS status
-         FROM qke_theme_assignments a JOIN knowledge_claims c ON c.id=a.claim_id
-         WHERE a.id=$1 FOR UPDATE`, [id]
-      );
-      const row = assignment.rows[0];
-      if (!row) throw new NotFoundException('Theme assignment not found.');
-      if (row.created_by === actor.id) throw new ConflictException('Independent review is required; the author cannot approve their own annotation.');
-      const theme = await client.query<{ status:string }>('SELECT status FROM qke_theme_nodes WHERE id=$1',[row.theme_id]);
-      if (theme.rows[0]?.status !== 'published') throw new ConflictException('The assigned theme must be published before annotation approval.');
-      const sources = await client.query<{ count:string }>('SELECT count(*)::text AS count FROM claim_sources WHERE claim_id=$1 AND support_type IN (\'supports\',\'quotes\')',[row.claim_id]);
-      if (Number(sources.rows[0]?.count ?? 0) < 1) throw new ConflictException('At least one supporting source citation is required before approval.');
-      if (row.status !== 'under_review') throw new ConflictException('Only annotations under review can be approved.');
-      await client.query(`UPDATE knowledge_claims SET review_status='approved' WHERE id=$1`,[row.claim_id]);
-      await client.query(
-        `INSERT INTO claim_reviews(claim_id,reviewer_label,decision,rationale) VALUES($1,$2,'approve','Approved through Quranic Themes review workflow.')`,
-        [row.claim_id,actor.displayName]
-      );
-      await client.query(
-        `INSERT INTO qke_theme_assignment_events(assignment_id,event_type,actor_ref,note)
-         VALUES($1,'approved',$2,'Independent reviewer approved the evidence-backed annotation.')`,
-        [id,actor.id]
-      );
-      await client.query('COMMIT');
-      return { assignmentId:id, reviewStatus:'approved' };
-    } catch(error) {
-      await client.query('ROLLBACK').catch(()=>{});
-      throw error;
-    } finally { client.release(); }
+    return this.runThemeLifecycle(client => approveThemeAssignment(client,id,actor.id,actor.displayName));
   }
 }
