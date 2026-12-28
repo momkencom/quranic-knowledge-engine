@@ -51,6 +51,7 @@ test('MCP annotation approval requires an independent reviewer and evidence', as
   const calls: string[] = [];
   const db = {
     withTransaction: async (fn: (client: unknown) => Promise<unknown>) => fn({
+      driver: 'postgres',
       query: async (sql: string) => {
         calls.push(sql);
         if (sql.includes('FROM qke_theme_assignments')) return { rows: [{ claim_id: 'claim-1', created_by: 'author-1', theme_id: 'theme-1', review_status: 'under_review' }], rowCount: 1 };
