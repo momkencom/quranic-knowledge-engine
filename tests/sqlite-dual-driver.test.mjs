@@ -88,3 +88,10 @@ test('SqliteDatabase executes parameterized queries, converts booleans/dates/JSO
 
   await db.close();
 });
+
+test('explicit PostgreSQL selection fails fast when DATABASE_URL is missing', () => {
+  assert.throws(
+    () => createDatabase({ driver: 'postgres' }, { DATABASE_DRIVER: 'postgres', NODE_ENV: 'production' }),
+    /DATABASE_URL is required when PostgreSQL is selected/i
+  );
+});
