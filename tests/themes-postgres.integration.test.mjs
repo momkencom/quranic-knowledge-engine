@@ -44,6 +44,11 @@ test('PostgreSQL serializes concurrent overlapping Quranic theme assignments and
 
     const events=await setup.query('SELECT request_id FROM qke_theme_assignment_events WHERE assignment_id=$1',[created.assignmentId]);
     assert.equal(events.rows[0]?.request_id,requestId);
+    await setup.query('BEGIN');
+    await setup.query('SAVEPOINT audit_immutable');
+    await assert.rejects(()=>setup.query('UPDATE qke_theme_assignment_events SET note=note WHERE assignment_id=$1',[created.assignmentId]),/append-only/);
+    await setup.query('ROLLBACK TO SAVEPOINT audit_immutable');
+    await setup.query('COMMIT');
     const count=await setup.query('SELECT count(*)::int AS count FROM qke_theme_assignments WHERE theme_id=$1 AND verse_id=$2',[themeId,verseId]);
     assert.equal(count.rows[0].count,1);
   } finally {
