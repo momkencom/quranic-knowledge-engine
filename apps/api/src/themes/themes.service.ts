@@ -211,16 +211,16 @@ export class ThemesService {
 
   async retireTheme(id: string, actor: ThemeActor) {
     if (!actor.permissions.includes('qke.themes.admin')) throw new ForbiddenException('Missing qke.themes.admin permission.');
-    return { theme: await this.runThemeLifecycle(client => retireThemeShared(client, id, actor.id), actor.requestId) };
+    return { theme: await this.runThemeLifecycle(client => retireThemeShared(client, id, actor.id), actor.requestId, actor.id) };
   }
 
   async submit(id: string, actor: ThemeActor) {
-    return { theme: await this.runThemeLifecycle(client => submitThemeShared(client, id, actor.id), actor.requestId) };
+    return { theme: await this.runThemeLifecycle(client => submitThemeShared(client, id, actor.id), actor.requestId, actor.id) };
   }
 
   async approveTheme(id: string, actor: ThemeActor) {
     if (!actor.permissions.includes('qke.themes.review')) throw new ForbiddenException('Missing qke.themes.review permission.');
-    return { theme: await this.runThemeLifecycle(client => approveThemeShared(client, id, actor.id), actor.requestId) };
+    return { theme: await this.runThemeLifecycle(client => approveThemeShared(client, id, actor.id), actor.requestId, actor.id) };
   }
 
   async createAssignment(input: unknown, actor: ThemeActor) {
