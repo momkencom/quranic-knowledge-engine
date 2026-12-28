@@ -311,16 +311,16 @@ export async function deleteThemeLabel(db: ThemeSqlClient, themeId: string, labe
 export async function supersedeThemeRelation(db: ThemeSqlClient, relationId: string, actorId: string, rationaleInput: string) {
   const rationale=rationaleInput.trim();
   if(!rationale||rationale.length>8000) throw new Error('A supersede rationale is required (max 8000 characters).');
-  const selected=await db.query<{claim_id:string;review_status:string}>(
-    `SELECT r.claim_id,c.review_status FROM qke_theme_relations r
+  const selected=await db.query<{claim_id:string;created_by:string|null;review_status:string}>(
+    `SELECT r.claim_id,r.created_by,c.review_status FROM qke_theme_relations r
      JOIN knowledge_claims c ON c.id=r.claim_id WHERE r.id=$1 FOR UPDATE OF r,c`,[relationId]
   );
   const row=selected.rows[0];
   if(!row) throw new Error('Theme relation not found.');
   if(row.review_status==='superseded') throw new Error('Theme relation is already superseded.');
+  if(row.created_by===actorId) throw new Error('Independent review is required; the relation author cannot supersede their own relation.');
   await db.query("UPDATE knowledge_claims SET review_status='superseded' WHERE id=$1",[row.claim_id]);
-  await db.query("SELECT set_config('qke.event_type','superseded',true)");
-  await db.query('UPDATE qke_theme_relations SET evidence_note=evidence_note WHERE id=$1',[relationId]);
+  await emitThemeRelationEvent(db,relationId,'superseded');
   await db.query(`INSERT INTO claim_reviews(claim_id,reviewer_label,decision,rationale)
     VALUES($1,$2,'request_changes',$3)`,[row.claim_id,actorId,rationale]);
   return {relationId,claimId:row.claim_id,reviewStatus:'superseded' as const};
@@ -377,8 +377,8 @@ export async function createThemeRelation(
     await db.query('INSERT INTO claim_sources(claim_id,source_reference_id,support_type,note) VALUES($1,$2,$3,$4)',
       [claimId,source.sourceReferenceId,source.supportType,source.note]);
   }
-  const relation=await db.query<{id:string}>(`INSERT INTO qke_theme_relations(subject_theme_id,relation_type,object_theme_id,evidence_note,claim_id)
-    VALUES($1,$2,$3,$4,$5) RETURNING id`,[input.subjectThemeId,input.relationType,input.objectThemeId,input.evidenceNote,claimId]);
+  const relation=await db.query<{id:string}>(`INSERT INTO qke_theme_relations(subject_theme_id,relation_type,object_theme_id,evidence_note,claim_id,created_by)
+    VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,[input.subjectThemeId,input.relationType,input.objectThemeId,input.evidenceNote,claimId,actorId]);
   return {relationId:relation.rows[0]!.id,claimId,reviewStatus:'draft' as const,createdBy:actorId};
 }
 
@@ -405,4 +405,61 @@ export async function updateThemeRelation(
     'INSERT INTO claim_sources(claim_id,source_reference_id,support_type,note) VALUES($1,$2,$3,$4)',
     [row.claim_id,source.sourceReferenceId,source.supportType,source.note]);
   return {relationId,claimId:row.claim_id,reviewStatus:row.review_status,updatedBy:actorId};
+}
+
+
+async function emitThemeRelationEvent(db: ThemeSqlClient, relationId: string, eventType: 'submitted'|'approved'|'rejected'|'superseded') {
+  await db.query("SELECT set_config('qke.event_type',$1,true)",[eventType]);
+  await db.query('UPDATE qke_theme_relations SET evidence_note=evidence_note WHERE id=$1',[relationId]);
+}
+
+export async function submitThemeRelation(db: ThemeSqlClient, relationId: string, actorId: string) {
+  const selected=await db.query<{claim_id:string;review_status:string}>(
+    \`SELECT r.claim_id,c.review_status FROM qke_theme_relations r
+     JOIN knowledge_claims c ON c.id=r.claim_id WHERE r.id=$1 FOR UPDATE OF r,c\`,[relationId]);
+  const row=selected.rows[0];
+  if(!row) throw new Error('Theme relation not found.');
+  if(!['draft','rejected'].includes(row.review_status)) throw new Error('Only draft or rejected relations can be submitted.');
+  const updated=await db.query("UPDATE knowledge_claims SET review_status='under_review' WHERE id=$1 AND review_status=$2 RETURNING id",[row.claim_id,row.review_status]);
+  if(!updated.rows[0]) throw new Error('Relation state changed before submission.');
+  await emitThemeRelationEvent(db,relationId,'submitted');
+  return {relationId,reviewStatus:'under_review' as const,submittedBy:actorId};
+}
+
+export async function approveThemeRelation(db: ThemeSqlClient, relationId: string, actorId: string, reviewerLabel: string) {
+  const selected=await db.query<{claim_id:string;created_by:string|null;subject_theme_id:string;object_theme_id:string;review_status:string}>(
+    \`SELECT r.claim_id,r.created_by,r.subject_theme_id,r.object_theme_id,c.review_status
+     FROM qke_theme_relations r JOIN knowledge_claims c ON c.id=r.claim_id
+     WHERE r.id=$1 FOR UPDATE OF r,c\`,[relationId]);
+  const row=selected.rows[0];
+  if(!row) throw new Error('Theme relation not found.');
+  if(row.created_by===actorId) throw new Error('Independent review is required; the relation author cannot approve their own relation.');
+  if(row.review_status!=='under_review') throw new Error('Only relations under review can be approved.');
+  const themes=await db.query<{id:string;status:string}>('SELECT id,status FROM qke_theme_nodes WHERE id IN ($1,$2) FOR SHARE',[row.subject_theme_id,row.object_theme_id]);
+  if(themes.rows.length!==2||themes.rows.some(theme=>theme.status!=='published')) throw new Error('Both related themes must be published before relation approval.');
+  const sources=await db.query<{count:string}>(\`SELECT count(*)::text AS count FROM claim_sources WHERE claim_id=$1 AND support_type IN ('supports','quotes')\`,[row.claim_id]);
+  if(Number(sources.rows[0]?.count??0)<1) throw new Error('At least one supporting source citation is required before relation approval.');
+  const updated=await db.query("UPDATE knowledge_claims SET review_status='approved' WHERE id=$1 AND review_status='under_review' RETURNING id",[row.claim_id]);
+  if(!updated.rows[0]) throw new Error('Relation state changed before approval.');
+  await db.query(\`INSERT INTO claim_reviews(claim_id,reviewer_label,decision,rationale)
+    VALUES($1,$2,'approve','Approved through Quranic Themes relation review workflow.')\`,[row.claim_id,reviewerLabel]);
+  await emitThemeRelationEvent(db,relationId,'approved');
+  return {relationId,reviewStatus:'approved' as const};
+}
+
+export async function rejectThemeRelation(db: ThemeSqlClient, relationId: string, actorId: string, reviewerLabel: string, rationaleInput: string) {
+  const rationale=rationaleInput.trim();
+  if(!rationale||rationale.length>8000) throw new Error('A rejection rationale is required (max 8000 characters).');
+  const selected=await db.query<{claim_id:string;created_by:string|null;review_status:string}>(
+    \`SELECT r.claim_id,r.created_by,c.review_status FROM qke_theme_relations r
+     JOIN knowledge_claims c ON c.id=r.claim_id WHERE r.id=$1 FOR UPDATE OF r,c\`,[relationId]);
+  const row=selected.rows[0];
+  if(!row) throw new Error('Theme relation not found.');
+  if(row.created_by===actorId) throw new Error('Independent review is required; the relation author cannot reject their own relation.');
+  if(row.review_status!=='under_review') throw new Error('Only relations under review can be rejected.');
+  const updated=await db.query("UPDATE knowledge_claims SET review_status='rejected' WHERE id=$1 AND review_status='under_review' RETURNING id",[row.claim_id]);
+  if(!updated.rows[0]) throw new Error('Relation state changed before rejection.');
+  await db.query(\`INSERT INTO claim_reviews(claim_id,reviewer_label,decision,rationale) VALUES($1,$2,'reject',$3)\`,[row.claim_id,reviewerLabel,rationale]);
+  await emitThemeRelationEvent(db,relationId,'rejected');
+  return {relationId,reviewStatus:'rejected' as const};
 }
