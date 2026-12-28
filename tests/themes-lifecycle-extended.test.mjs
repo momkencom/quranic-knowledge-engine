@@ -23,7 +23,7 @@ test('assignment update locks draft, revalidates span and replaces provenance at
   assert.ok(calls.some(x=>x.sql.includes('DELETE FROM claim_sources')));
   assert.ok(calls.some(x=>x.sql.includes('UPDATE qke_theme_assignments SET')));
   assert.ok(calls.some(x=>x.sql.includes('excludeAssignmentId')===false && x.sql.includes('a.id<>$3')));
-  assert.ok(calls.some(x=>x.sql.includes("event_type,note,event_payload,request_id")));
+  assert.ok(calls.some(x=>x.sql.includes("event_type,actor_ref,note,event_payload,request_id")));
 });
 
 test('assignment supersede requires rationale and records immutable event', async () => {
@@ -36,7 +36,7 @@ test('assignment supersede requires rationale and records immutable event', asyn
   await assert.rejects(()=>supersedeThemeAssignment(db,'assignment-1','reviewer-1',' '),/rationale is required/);
   const result=await supersedeThemeAssignment(db,'assignment-1','reviewer-1','Replaced by a more precise annotation.');
   assert.equal(result.reviewStatus,'superseded');
-  assert.ok(calls.some(x=>x.sql.includes("event_type,note,event_payload,request_id")&&x.values.includes('Replaced by a more precise annotation.')));
+  assert.ok(calls.some(x=>x.sql.includes("event_type,actor_ref,note,event_payload,request_id")&&x.values.includes('Replaced by a more precise annotation.')));
 });
 
 test('theme label update and deletion preserve preferred Arabic label invariant', async () => {
