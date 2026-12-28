@@ -4,7 +4,7 @@ import { PostgresDatabase } from '@qke/database';
 import { DATABASE } from '../database/database.token.js';
 import type { AuthenticatedReviewer } from '../auth/auth.service.js';
 import { validateCreateThemeInput, validateThemeAssignmentInput, validateThemePatchInput } from './themes.validation.js';
-import { createThemeDraft, updateThemeDraft, createThemeAssignment, updateThemeAssignment, supersedeThemeAssignment, updateThemeLabel, deleteThemeLabel, supersedeThemeRelation, submitThemeAssignment, approveThemeAssignment, rejectThemeAssignment, submitTheme as submitThemeShared, approveTheme as approveThemeShared, retireTheme as retireThemeShared } from '@qke/shared/theme-lifecycle';
+import { createThemeDraft, updateThemeDraft, createThemeAssignment, createThemeRelation, updateThemeRelation, updateThemeAssignment, supersedeThemeAssignment, updateThemeLabel, deleteThemeLabel, supersedeThemeRelation, submitThemeAssignment, approveThemeAssignment, rejectThemeAssignment, submitTheme as submitThemeShared, approveTheme as approveThemeShared, retireTheme as retireThemeShared } from '@qke/shared/theme-lifecycle';
 
 type ThemeActor = AuthenticatedReviewer & { requestId?: string };
 
@@ -133,61 +133,46 @@ export class ThemesService {
   }
 
   async addRelation(themeId: string, input: unknown, actor: ThemeActor) {
-    const body = input as Record<string, unknown>;
-    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new BadRequestException('Request body must be an object.');
-    const objectThemeId = typeof body.objectThemeId === 'string' ? body.objectThemeId.trim() : '';
-    const relationType = typeof body.relationType === 'string' ? body.relationType : '';
-    const evidenceNote = typeof body.evidenceNote === 'string' ? body.evidenceNote.trim() : '';
-    const allowed = ['related_to','overlaps_with','contrasts_with','prerequisite_for','part_of','manifestation_of','cause_of','result_of'];
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(objectThemeId) ||
-        !allowed.includes(relationType) || !evidenceNote || evidenceNote.length > 8000) {
-      throw new BadRequestException('Invalid theme relation or missing evidence note.');
-    }
-    if (!Array.isArray(body.sources) || body.sources.length === 0 || body.sources.length > 20) {
-      throw new BadRequestException('At least one supporting source is required for a semantic relation.');
-    }
-    const client = await this.database.pool.connect();
+    const body=input as Record<string,unknown>;
+    if(!body||typeof body!=='object'||Array.isArray(body)) throw new BadRequestException('Request body must be an object.');
+    const objectThemeId=typeof body.objectThemeId==='string'?body.objectThemeId.trim():'';
+    const relationType=typeof body.relationType==='string'?body.relationType:'';
+    const evidenceNote=typeof body.evidenceNote==='string'?body.evidenceNote.trim():'';
+    if(!Array.isArray(body.sources)) throw new BadRequestException('At least one supporting source is required for a semantic relation.');
+    const sources=body.sources.map(raw=>{
+      if(!raw||typeof raw!=='object'||Array.isArray(raw)) throw new BadRequestException('Invalid source reference.');
+      const item=raw as Record<string,unknown>;
+      const sourceReferenceId=typeof item.sourceReferenceId==='string'?item.sourceReferenceId.trim():'';
+      const supportType=typeof item.supportType==='string'?item.supportType:'supports';
+      if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sourceReferenceId)||
+        !['supports','contradicts','contextualizes','quotes'].includes(supportType)) throw new BadRequestException('Invalid source reference.');
+      return {sourceReferenceId,supportType,note:typeof item.note==='string'?item.note.trim().slice(0,2000):null};
+    });
     try {
-      await client.query('BEGIN');
-      await this.setRequestContext(client, actor.requestId);
-      const themes = await client.query<{ id:string }>(
-        `SELECT id FROM qke_theme_nodes WHERE id IN ($1,$2) AND status IN ('draft','under_review','published') FOR SHARE`,
-        [themeId,objectThemeId]
-      );
-      if (themes.rows.length !== 2) throw new NotFoundException('Both related themes must exist.');
-      if (themeId === objectThemeId) throw new BadRequestException('A theme cannot be related to itself.');
-      const claim = await client.query<{ id:string }>(
-        `INSERT INTO knowledge_claims(subject_type,subject_id,predicate,object_type,object_id,
-          claim_kind,methodology,review_status)
-         VALUES('qke_theme',$1,$2,'qke_theme',$3,'semantic_relation','editorial_review','draft') RETURNING id`,
-        [themeId,relationType,objectThemeId]
-      );
-      const claimId = claim.rows[0]!.id;
-      for (const source of body.sources) {
-        if (!source || typeof source !== 'object') throw new BadRequestException('Invalid source reference.');
-        const item = source as Record<string, unknown>;
-        const refId = typeof item.sourceReferenceId === 'string' ? item.sourceReferenceId : '';
-        const support = typeof item.supportType === 'string' ? item.supportType : 'supports';
-        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(refId) ||
-            !['supports','contradicts','contextualizes','quotes'].includes(support)) {
-          throw new BadRequestException('Invalid source reference.');
-        }
-        await client.query(
-          'INSERT INTO claim_sources(claim_id,source_reference_id,support_type,note) VALUES($1,$2,$3,$4)',
-          [claimId,refId,support,typeof item.note === 'string' ? item.note.trim().slice(0,2000) : null]
-        );
-      }
-      const relation = await client.query<{ id:string }>(
-        `INSERT INTO qke_theme_relations(subject_theme_id,relation_type,object_theme_id,evidence_note,claim_id)
-         VALUES($1,$2,$3,$4,$5) RETURNING id`,
-        [themeId,relationType,objectThemeId,evidenceNote,claimId]
-      );
-      await client.query('COMMIT');
-      return { relationId:relation.rows[0]!.id, claimId, status:'draft', createdBy:actor.id, evidenceNote };
-    } catch(error) {
-      await client.query('ROLLBACK').catch(()=>{});
-      throw error;
-    } finally { client.release(); }
+      return await this.runThemeLifecycle(db=>createThemeRelation(db,{
+        subjectThemeId:themeId,objectThemeId,relationType,evidenceNote,sources
+      },actor.id),actor.requestId);
+    } catch(error) { throw this.mapThemeError(error); }
+  }
+
+  async updateRelation(id: string, input: unknown, actor: ThemeActor) {
+    const body=input as Record<string,unknown>;
+    if(!body||typeof body!=='object'||Array.isArray(body)) throw new BadRequestException('Request body must be an object.');
+    const objectThemeId=typeof body.objectThemeId==='string'?body.objectThemeId.trim():'';
+    const relationType=typeof body.relationType==='string'?body.relationType:'';
+    const evidenceNote=typeof body.evidenceNote==='string'?body.evidenceNote.trim():'';
+    if(!Array.isArray(body.sources)||body.sources.length===0||body.sources.length>20) throw new BadRequestException('At least one supporting source is required.');
+    const sources=body.sources.map(raw=>{
+      if(!raw||typeof raw!=='object'||Array.isArray(raw)) throw new BadRequestException('Invalid source reference.');
+      const item=raw as Record<string,unknown>;
+      const sourceReferenceId=typeof item.sourceReferenceId==='string'?item.sourceReferenceId.trim():'';
+      const supportType=typeof item.supportType==='string'?item.supportType:'supports';
+      if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sourceReferenceId)||
+        !['supports','contradicts','contextualizes','quotes'].includes(supportType)) throw new BadRequestException('Invalid source reference.');
+      return {sourceReferenceId,supportType,note:typeof item.note==='string'?item.note.trim().slice(0,2000):null};
+    });
+    try { return await this.runThemeLifecycle(db=>updateThemeRelation(db,id,{objectThemeId,relationType,evidenceNote,sources},actor.id),actor.requestId); }
+    catch(error) { throw this.mapThemeError(error); }
   }
 
   private async setRequestContext(client: import('@qke/shared/theme-lifecycle').ThemeSqlClient, requestId?: string) {
