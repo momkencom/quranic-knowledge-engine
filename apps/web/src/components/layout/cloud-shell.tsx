@@ -50,6 +50,7 @@ import {
   SidebarTrigger
 } from '@/components/ui/sidebar';
 import { CommandMenu } from '@/components/layout/command-menu';
+import { MobileTabBar } from '@/components/layout/mobile-tab-bar';
 import { ServiceStatusBanner } from '@/components/layout/service-status-banner';
 import { SiteFooter } from '@/components/layout/site-footer';
 import { UserMenu } from '@/components/layout/user-menu';
@@ -208,13 +209,19 @@ export function CloudShell({
           const active = href === '/' ? pathname === '/' : pathname.startsWith(href);
           return (
             <SidebarMenuItem key={href}>
-              <SidebarMenuButton asChild isActive={active} tooltip={label}>
+              {active && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute start-0 top-1.5 bottom-1.5 z-10 w-[3px] rounded-full bg-primary group-data-[collapsible=icon]:hidden"
+                />
+              )}
+              <SidebarMenuButton asChild isActive={active} tooltip={label} className="h-10 md:h-8">
                 <Link
                   href={href}
                   prefetch={disablePrefetch ? false : undefined}
                   aria-current={active ? 'page' : undefined}
                 >
-                  <Icon />
+                  <Icon strokeWidth={active ? 2.1 : 1.75} />
                   <span>{label}</span>
                 </Link>
               </SidebarMenuButton>
@@ -282,12 +289,15 @@ export function CloudShell({
       </Sidebar>
 
       <SidebarInset className="min-w-0 bg-background">
-        <header className="sticky top-0 z-30 flex h-[52px] shrink-0 items-center justify-between gap-3 border-b border-border bg-card/95 px-3 backdrop-blur-sm sm:px-4">
-          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+        <header className="fluent-acrylic sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border px-2.5 sm:px-4 md:h-[52px] md:gap-3">
+          <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
             <SidebarTrigger
-              className="size-8 shrink-0"
+              className="size-10 shrink-0 md:size-8"
               aria-label={ar ? 'طي أو توسيع الشريط الجانبي' : 'Toggle sidebar'}
             />
+            <span className="truncate text-sm font-semibold tracking-tight text-foreground sm:hidden">
+              {pageTitle}
+            </span>
             <Separator orientation="vertical" className="hidden h-4 sm:block" />
             <Breadcrumb className="hidden min-w-0 sm:flex" aria-label={ar ? 'مسار الصفحة' : 'Breadcrumb'}>
               <BreadcrumbList className="flex-nowrap gap-1.5 text-xs">
@@ -308,7 +318,7 @@ export function CloudShell({
             </Breadcrumb>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             <CommandMenu user={currentUser} dark={dark} onToggleTheme={toggleTheme} />
             <Button
               type="button"
@@ -324,11 +334,11 @@ export function CloudShell({
                     ? 'تفعيل الوضع الداكن'
                     : 'Switch to dark mode'
               }
-              className="size-8 text-muted-foreground"
+              className="size-10 text-muted-foreground md:size-8"
             >
               {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
             </Button>
-            <Button variant="outline" size="sm" asChild className="h-8 gap-1.5 px-2.5 text-xs">
+            <Button variant="outline" size="sm" asChild className="h-9 gap-1.5 px-2.5 text-xs md:h-8">
               <Link
                 href={pathname}
                 locale={otherLocale}
@@ -345,10 +355,12 @@ export function CloudShell({
 
         <ServiceStatusBanner />
 
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 flex-1 flex-col pb-[calc(3.5rem+env(safe-area-inset-bottom,0px))] md:pb-0">
           <div className="flex-1">{children}</div>
           <SiteFooter />
         </div>
+
+        <MobileTabBar />
       </SidebarInset>
     </SidebarProvider>
   );

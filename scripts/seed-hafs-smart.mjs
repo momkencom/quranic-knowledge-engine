@@ -57,7 +57,9 @@ export function resolveDbDriver(env = process.env) {
 
 export function resolveSqlitePath(env = process.env) {
   const configured = (env.SQLITE_PATH || '').trim();
-  if (configured) return path.resolve(configured);
+  if (configured) {
+    return path.isAbsolute(configured) ? configured : path.resolve(REPO_ROOT, configured);
+  }
   const webDbPath = path.join(REPO_ROOT, 'apps', 'web', 'data', 'qke-dev.sqlite');
   const rootDbPath = path.join(REPO_ROOT, 'data', 'qke-dev.sqlite');
   if (fs.existsSync(webDbPath)) return webDbPath;
@@ -258,14 +260,44 @@ function ensureSqliteDisplaySchema(db) {
   `);
 }
 
-export function seedHafsSmartSqlite(sqlitePath, resourcesDir = path.join(REPO_ROOT, 'resources')) {
+function isSqliteCorruptionError(err) {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /malformed|corrupt|not a database/i.test(msg);
+}
+
+function removeSqliteFiles(sqlitePath) {
+  for (const suffix of ['', '-wal', '-shm']) {
+    try {
+      fs.rmSync(`${sqlitePath}${suffix}`, { force: true });
+    } catch {
+      // ignore missing or busy files
+    }
+  }
+}
+
+export function seedHafsSmartSqlite(
+  sqlitePath,
+  resourcesDir = path.join(REPO_ROOT, 'resources'),
+  attempt = 0
+) {
   const builtin = process.getBuiltinModule?.('node:sqlite');
   if (!builtin?.DatabaseSync) {
     throw new Error('Built-in node:sqlite module is unavailable. Node.js 22+ is required.');
   }
 
   fs.mkdirSync(path.dirname(sqlitePath), { recursive: true });
-  const db = new builtin.DatabaseSync(sqlitePath);
+  let db;
+  try {
+    db = new builtin.DatabaseSync(sqlitePath);
+  } catch (err) {
+    if (attempt === 0 && isSqliteCorruptionError(err)) {
+      console.warn(`[hafs-smart] Detected corrupted SQLite file at ${sqlitePath}; rebuilding cleanly.`);
+      removeSqliteFiles(sqlitePath);
+      return seedHafsSmartSqlite(sqlitePath, resourcesDir, 1);
+    }
+    throw err;
+  }
+
   try {
     ensureSqliteDisplaySchema(db);
 
@@ -358,6 +390,12 @@ export function seedHafsSmartSqlite(sqlitePath, resourcesDir = path.join(REPO_RO
       throw err;
     }
 
+    try {
+      db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+    } catch {
+      // ignore if not in WAL mode
+    }
+
     return {
       skipped: false,
       driver: 'sqlite',
@@ -367,8 +405,24 @@ export function seedHafsSmartSqlite(sqlitePath, resourcesDir = path.join(REPO_RO
       woff2Sha256,
       ttfSha256
     };
+  } catch (err) {
+    if (attempt === 0 && isSqliteCorruptionError(err)) {
+      console.warn(`[hafs-smart] Detected corrupted SQLite database at ${sqlitePath}; rebuilding cleanly.`);
+      try {
+        db.close();
+      } catch {
+        // ignore close error
+      }
+      removeSqliteFiles(sqlitePath);
+      return seedHafsSmartSqlite(sqlitePath, resourcesDir, 1);
+    }
+    throw err;
   } finally {
-    db.close();
+    try {
+      db.close();
+    } catch {
+      // ignore if already closed during rebuild
+    }
   }
 }
 

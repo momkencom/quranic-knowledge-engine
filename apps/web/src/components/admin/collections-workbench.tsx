@@ -303,23 +303,29 @@ export function CollectionsWorkbench({
   }
 
   return (
-    <div className="container-shell space-y-6 py-8 md:py-10">
+    <div className="container-shell space-y-5 py-4 sm:space-y-6 sm:py-6 md:py-8">
       <PageHeader
         eyebrow={t('Governance · Pattern curation', 'الحوكمة · تنظيم الأنماط القرآنية')}
         title={t('Pattern collections workbench', 'إدارة مجموعات الأنماط القرآنية')}
         description={t(
-          'Scan imported verses for repeating openings and endings, create custom pattern groups, and approve or publish them.',
-          'افحص الآيات المفهرسة لاستخراج الفواتح والخواتيم المتكررة أو أنشئ مجموعات مخصصة ثم اعتمدها للنشر العام.'
+          'Scan imported verses for repeating openings and endings, create custom pattern groups on dedicated full pages, and approve or publish them.',
+          'افحص الآيات المفهرسة لاستخراج الفواتح والخواتيم المتكررة، أو أنشئ مجموعات مخصصة عبر صفحات كاملة ثم اعتمدها للنشر العام.'
         )}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="outline" className="font-mono text-xs tabular-nums">
               {formatNumber(indexedVerses)} {t('indexed verses', 'آية مفهرسة')}
             </Badge>
-            <Button variant="outline" size="sm" asChild>
+            <Button variant="outline" size="sm" asChild className="h-9">
               <Link href="/collections">
                 <Shapes className="size-4" />
                 {t('View public page', 'الصفحة العامة')}
+              </Link>
+            </Button>
+            <Button size="sm" asChild className="h-9">
+              <Link href="/admin/collections/new">
+                <Plus className="size-4" />
+                {t('New collection', 'مجموعة جديدة')}
               </Link>
             </Button>
           </div>

@@ -145,22 +145,22 @@ export function MutashabihatExplorer({
   const NextIcon = ar ? ArrowLeft : ArrowRight;
 
   return (
-    <main className="container-shell space-y-6 py-8">
+    <main className="container-shell space-y-5 py-4 sm:space-y-6 sm:py-6 md:py-8">
       <PageHeader
         eyebrow={ar ? 'المعرفة القرآنية · QUL' : 'Quranic Knowledge · QUL'}
         icon={<GitCompareArrows className="size-3.5" />}
         title={ar ? 'المتشابهات والآيات المتماثلة' : 'Mutashabihat & Similar Ayahs'}
         description={
           ar
-            ? 'قارن العبارات المتشابهة لفظياً وأزواج الآيات المتقابلة بدرجات التطابق والتغطية، وانتقل مباشرةً إلى الآية في المصحف.'
-            : 'Compare recurring Mutashabihat phrase groups and matching verse pairs with coverage and similarity scores linked directly to the Mushaf.'
+            ? 'قارن العبارات المتشابهة لفظياً وأزواج الآيات المتقابلة بدرجات التطابق والتغطية، وانتقل مباشرةً إلى الآية في القارئ.'
+            : 'Compare recurring Mutashabihat phrase groups and matching verse pairs with coverage and similarity scores linked directly to the Quran reader.'
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" asChild className="h-9 whitespace-nowrap shrink-0">
+            <Button variant="outline" size="sm" asChild className="h-10 whitespace-nowrap shrink-0 sm:h-9">
               <Link href="/topics">{ar ? 'الموضوعات' : 'Topics'}</Link>
             </Button>
-            <Button variant="outline" size="sm" asChild className="h-9 whitespace-nowrap shrink-0">
+            <Button variant="outline" size="sm" asChild className="h-10 whitespace-nowrap shrink-0 sm:h-9">
               <Link href="/divisions">{ar ? 'التقسيمات' : 'Divisions'}</Link>
             </Button>
           </div>
@@ -186,7 +186,7 @@ export function MutashabihatExplorer({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div
           dir={ar ? 'rtl' : 'ltr'}
-          className="inline-flex max-w-full items-center overflow-x-auto rounded-[var(--radius)] border border-border bg-muted/40 p-1"
+          className="no-scrollbar inline-flex max-w-full items-center overflow-x-auto rounded-[var(--radius)] border border-border bg-muted/40 p-1"
           role="tablist"
           aria-label={ar ? 'نوع المقارنة' : 'Comparison view'}
         >
@@ -286,79 +286,135 @@ export function MutashabihatExplorer({
               title={ar ? 'لا توجد عبارات مطابقة' : 'No matching phrase groups'}
             />
           ) : (
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="whitespace-nowrap">{ar ? 'المفتاح' : 'Phrase key'}</TableHead>
-                    <TableHead className="whitespace-nowrap">{ar ? 'آية المصدر' : 'Source verse'}</TableHead>
-                    <TableHead className="whitespace-nowrap">{ar ? 'نطاق الكلمات' : 'Word span'}</TableHead>
-                    <TableHead className="whitespace-nowrap text-end">{ar ? 'التكرارات' : 'Occurrences'}</TableHead>
-                    <TableHead className="whitespace-nowrap text-end">{ar ? 'الآيات' : 'Ayahs'}</TableHead>
-                    <TableHead className="whitespace-nowrap text-end">{ar ? 'السور' : 'Surahs'}</TableHead>
-                    <TableHead className="whitespace-nowrap">{ar ? 'المواضع' : 'Sample verses'}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {mutItems.map((row) => {
-                    const rangeKeys = Object.keys(row.ayahRanges ?? {}).slice(0, 4);
-                    return (
-                      <TableRow key={row.id}>
-                        <TableCell className="font-mono text-xs tabular-nums text-foreground">
-                          <div>{row.phraseKey}</div>
+            <>
+              <ul className="divide-y divide-border md:hidden">
+                {mutItems.map((row) => {
+                  const rangeKeys = Object.keys(row.ayahRanges ?? {}).slice(0, 4);
+                  return (
+                    <li key={row.id} className="space-y-2 p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="truncate font-mono text-xs font-medium text-foreground tabular-nums">
+                            {row.phraseKey}
+                          </p>
                           {row.labelAr && (
-                            <div className="font-arabic mt-0.5 text-xs text-muted-foreground" dir="rtl">
+                            <p className="font-arabic mt-0.5 text-sm text-muted-foreground" dir="rtl">
                               {row.labelAr}
-                            </div>
+                            </p>
                           )}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap text-xs">
-                          <Link
-                            href={verseLink(row.sourceVerseKey)}
-                            className="inline-flex items-center gap-1.5 text-primary hover:underline"
-                          >
-                            <BookOpenText className="size-3.5" />
-                            <span className="font-mono tabular-nums">{row.sourceVerseKey}</span>
-                            <span className="text-muted-foreground">
-                              {surahLabel(row.sourceVerseKey, ar)}
-                            </span>
-                          </Link>
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap font-mono text-xs tabular-nums text-muted-foreground">
-                          {row.wordFrom}–{row.wordTo}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap text-end font-mono text-xs tabular-nums text-foreground">
-                          {formatNumber(row.occurrencesCount)}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap text-end font-mono text-xs tabular-nums text-muted-foreground">
-                          {formatNumber(row.ayahsCount)}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap text-end font-mono text-xs tabular-nums text-muted-foreground">
-                          {formatNumber(row.surahsCount)}
-                        </TableCell>
-                        <TableCell className="text-xs text-muted-foreground">
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                            {rangeKeys.length > 0 ? (
-                              rangeKeys.map((vk) => (
-                                <Link
-                                  key={vk}
-                                  href={verseLink(vk)}
-                                  className="font-mono tabular-nums text-foreground hover:text-primary hover:underline"
-                                >
-                                  {vk}
-                                </Link>
-                              ))
-                            ) : (
-                              <span>—</span>
+                        </div>
+                        <span className="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">
+                          {formatNumber(row.occurrencesCount)}×
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                        <Link
+                          href={verseLink(row.sourceVerseKey)}
+                          className="inline-flex items-center gap-1.5 font-medium text-primary hover:underline"
+                        >
+                          <BookOpenText className="size-3.5" />
+                          <span className="font-mono tabular-nums">{row.sourceVerseKey}</span>
+                          <span className="text-muted-foreground">{surahLabel(row.sourceVerseKey, ar)}</span>
+                        </Link>
+                        <span className="text-muted-foreground tabular-nums">
+                          {ar ? 'كلمات' : 'Words'} {row.wordFrom}–{row.wordTo}
+                        </span>
+                        <span className="text-muted-foreground tabular-nums">
+                          {formatNumber(row.ayahsCount)} {ar ? 'آية' : 'ayahs'} · {formatNumber(row.surahsCount)}{' '}
+                          {ar ? 'سورة' : 'surahs'}
+                        </span>
+                      </div>
+                      {rangeKeys.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pt-0.5 text-xs">
+                          {rangeKeys.map((vk) => (
+                            <Link
+                              key={vk}
+                              href={verseLink(vk)}
+                              className="font-mono tabular-nums text-foreground hover:text-primary hover:underline"
+                            >
+                              {vk}
+                            </Link>
+                          ))}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className="hidden overflow-x-auto md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="whitespace-nowrap">{ar ? 'المفتاح' : 'Phrase key'}</TableHead>
+                      <TableHead className="whitespace-nowrap">{ar ? 'آية المصدر' : 'Source verse'}</TableHead>
+                      <TableHead className="whitespace-nowrap">{ar ? 'نطاق الكلمات' : 'Word span'}</TableHead>
+                      <TableHead className="whitespace-nowrap text-end">{ar ? 'التكرارات' : 'Occurrences'}</TableHead>
+                      <TableHead className="whitespace-nowrap text-end">{ar ? 'الآيات' : 'Ayahs'}</TableHead>
+                      <TableHead className="whitespace-nowrap text-end">{ar ? 'السور' : 'Surahs'}</TableHead>
+                      <TableHead className="whitespace-nowrap">{ar ? 'المواضع' : 'Sample verses'}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {mutItems.map((row) => {
+                      const rangeKeys = Object.keys(row.ayahRanges ?? {}).slice(0, 4);
+                      return (
+                        <TableRow key={row.id}>
+                          <TableCell className="font-mono text-xs tabular-nums text-foreground">
+                            <div>{row.phraseKey}</div>
+                            {row.labelAr && (
+                              <div className="font-arabic mt-0.5 text-xs text-muted-foreground" dir="rtl">
+                                {row.labelAr}
+                              </div>
                             )}
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </div>
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap text-xs">
+                            <Link
+                              href={verseLink(row.sourceVerseKey)}
+                              className="inline-flex items-center gap-1.5 text-primary hover:underline"
+                            >
+                              <BookOpenText className="size-3.5" />
+                              <span className="font-mono tabular-nums">{row.sourceVerseKey}</span>
+                              <span className="text-muted-foreground">
+                                {surahLabel(row.sourceVerseKey, ar)}
+                              </span>
+                            </Link>
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap font-mono text-xs tabular-nums text-muted-foreground">
+                            {row.wordFrom}–{row.wordTo}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap text-end font-mono text-xs tabular-nums text-foreground">
+                            {formatNumber(row.occurrencesCount)}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap text-end font-mono text-xs tabular-nums text-muted-foreground">
+                            {formatNumber(row.ayahsCount)}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap text-end font-mono text-xs tabular-nums text-muted-foreground">
+                            {formatNumber(row.surahsCount)}
+                          </TableCell>
+                          <TableCell className="text-xs text-muted-foreground">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                              {rangeKeys.length > 0 ? (
+                                rangeKeys.map((vk) => (
+                                  <Link
+                                    key={vk}
+                                    href={verseLink(vk)}
+                                    className="font-mono tabular-nums text-foreground hover:text-primary hover:underline"
+                                  >
+                                    {vk}
+                                  </Link>
+                                ))
+                              ) : (
+                                <span>—</span>
+                              )}
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            </>
           )
         ) : simItems.length === 0 ? (
           <EmptyState
@@ -366,54 +422,92 @@ export function MutashabihatExplorer({
             title={ar ? 'لا توجد أزواج مطابقة' : 'No matching verse pairs'}
           />
         ) : (
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="whitespace-nowrap">{ar ? 'الآية الأولى' : 'Source verse'}</TableHead>
-                  <TableHead className="whitespace-nowrap">{ar ? 'الآية المطابقة' : 'Matched verse'}</TableHead>
-                  <TableHead className="whitespace-nowrap text-end">{ar ? 'الكلمات المشتركة' : 'Shared words'}</TableHead>
-                  <TableHead className="whitespace-nowrap text-end">{ar ? 'التغطية' : 'Coverage'}</TableHead>
-                  <TableHead className="whitespace-nowrap text-end">{ar ? 'الدرجة' : 'Score'}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {simItems.map((row) => (
-                  <TableRow key={row.id}>
-                    <TableCell className="whitespace-nowrap text-xs">
-                      <Link
-                        href={verseLink(row.verseKey)}
-                        className="inline-flex items-center gap-1.5 text-primary hover:underline"
-                      >
-                        <span className="font-mono tabular-nums">{row.verseKey}</span>
-                        <span className="text-muted-foreground">{surahLabel(row.verseKey, ar)}</span>
-                      </Link>
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-xs">
-                      <Link
-                        href={verseLink(row.matchedAyahKey)}
-                        className="inline-flex items-center gap-1.5 text-primary hover:underline"
-                      >
-                        <span className="font-mono tabular-nums">{row.matchedAyahKey}</span>
-                        <span className="text-muted-foreground">
-                          {surahLabel(row.matchedAyahKey, ar)}
-                        </span>
-                      </Link>
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-end font-mono text-xs tabular-nums text-foreground">
-                      {formatNumber(row.matchedWordsCount)}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-end font-mono text-xs tabular-nums text-muted-foreground">
-                      {formatNumber(row.coverage)}%
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-end font-mono text-xs font-medium tabular-nums text-foreground">
-                      {formatNumber(row.score)}%
-                    </TableCell>
+          <>
+            <ul className="divide-y divide-border md:hidden">
+              {simItems.map((row) => (
+                <li key={row.id} className="space-y-2 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <Link
+                      href={verseLink(row.verseKey)}
+                      className="inline-flex items-center gap-1.5 font-medium text-primary hover:underline"
+                    >
+                      <span className="font-mono tabular-nums">{row.verseKey}</span>
+                      <span className="text-muted-foreground">{surahLabel(row.verseKey, ar)}</span>
+                    </Link>
+                    <span className="text-muted-foreground">↔</span>
+                    <Link
+                      href={verseLink(row.matchedAyahKey)}
+                      className="inline-flex items-center gap-1.5 font-medium text-primary hover:underline"
+                    >
+                      <span className="font-mono tabular-nums">{row.matchedAyahKey}</span>
+                      <span className="text-muted-foreground">{surahLabel(row.matchedAyahKey, ar)}</span>
+                    </Link>
+                  </div>
+                  <div className="flex items-center gap-3 text-xs text-muted-foreground tabular-nums">
+                    <span>
+                      {formatNumber(row.matchedWordsCount)} {ar ? 'كلمة مشتركة' : 'shared words'}
+                    </span>
+                    <span>·</span>
+                    <span>
+                      {ar ? 'تغطية' : 'Coverage'} {formatNumber(row.coverage)}%
+                    </span>
+                    <span>·</span>
+                    <span className="font-medium text-foreground">
+                      {ar ? 'الدرجة' : 'Score'} {formatNumber(row.score)}%
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden overflow-x-auto md:block">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="whitespace-nowrap">{ar ? 'الآية الأولى' : 'Source verse'}</TableHead>
+                    <TableHead className="whitespace-nowrap">{ar ? 'الآية المطابقة' : 'Matched verse'}</TableHead>
+                    <TableHead className="whitespace-nowrap text-end">{ar ? 'الكلمات المشتركة' : 'Shared words'}</TableHead>
+                    <TableHead className="whitespace-nowrap text-end">{ar ? 'التغطية' : 'Coverage'}</TableHead>
+                    <TableHead className="whitespace-nowrap text-end">{ar ? 'الدرجة' : 'Score'}</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+                </TableHeader>
+                <TableBody>
+                  {simItems.map((row) => (
+                    <TableRow key={row.id}>
+                      <TableCell className="whitespace-nowrap text-xs">
+                        <Link
+                          href={verseLink(row.verseKey)}
+                          className="inline-flex items-center gap-1.5 text-primary hover:underline"
+                        >
+                          <span className="font-mono tabular-nums">{row.verseKey}</span>
+                          <span className="text-muted-foreground">{surahLabel(row.verseKey, ar)}</span>
+                        </Link>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-xs">
+                        <Link
+                          href={verseLink(row.matchedAyahKey)}
+                          className="inline-flex items-center gap-1.5 text-primary hover:underline"
+                        >
+                          <span className="font-mono tabular-nums">{row.matchedAyahKey}</span>
+                          <span className="text-muted-foreground">
+                            {surahLabel(row.matchedAyahKey, ar)}
+                          </span>
+                        </Link>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-end font-mono text-xs tabular-nums text-foreground">
+                        {formatNumber(row.matchedWordsCount)}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-end font-mono text-xs tabular-nums text-muted-foreground">
+                        {formatNumber(row.coverage)}%
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-end font-mono text-xs font-medium tabular-nums text-foreground">
+                        {formatNumber(row.score)}%
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </>
         )}
 
         {currentTotal > PAGE_SIZE && (

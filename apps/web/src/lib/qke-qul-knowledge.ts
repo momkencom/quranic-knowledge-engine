@@ -472,6 +472,140 @@ export async function listKnowledgeItems(
   };
 }
 
+export async function getKnowledgeItem(
+  resource: KnowledgeResource,
+  id: string
+): Promise<(Record<string, unknown> & { id: string }) | null> {
+  const db = getDb();
+  if (resource === 'topics') {
+    const res = await db.query<Record<string, unknown>>(
+      `SELECT id, topic_id, name_en, name_ar, parent_id, description_clean, wiki_link,
+              is_thematic, is_ontology, ayahs_json, related_topics_json,
+              source_dataset_key, status, created_at, updated_at
+       FROM qke_topics WHERE id = $1 LIMIT 1`,
+      [id]
+    );
+    const r = res.rows[0];
+    if (!r) return null;
+    return {
+      id: String(r.id),
+      topicId: r.topic_id == null ? null : Number(r.topic_id),
+      nameEn: String(r.name_en ?? ''),
+      nameAr: r.name_ar ? String(r.name_ar) : null,
+      parentId: r.parent_id == null ? null : Number(r.parent_id),
+      descriptionClean: r.description_clean ? String(r.description_clean) : null,
+      wikiLink: r.wiki_link ? String(r.wiki_link) : null,
+      isThematic: r.is_thematic === true || r.is_thematic === 1,
+      isOntology: r.is_ontology === true || r.is_ontology === 1,
+      ayahs: parseSafeJson<string[]>(r.ayahs_json, []),
+      relatedTopics: parseSafeJson<number[]>(r.related_topics_json, []),
+      sourceDatasetKey: r.source_dataset_key ? String(r.source_dataset_key) : null,
+      status: String(r.status ?? 'published'),
+      updatedAt: String(r.updated_at ?? '')
+    };
+  }
+  if (resource === 'similar') {
+    const res = await db.query<Record<string, unknown>>(
+      `SELECT id, verse_key, surah_number, ayah_number, matched_ayah_key, matched_surah_number,
+              matched_ayah_number, matched_words_count, coverage, score, match_words_json,
+              source_dataset_key, status, created_at, updated_at
+       FROM qke_similar_ayahs WHERE id = $1 LIMIT 1`,
+      [id]
+    );
+    const r = res.rows[0];
+    if (!r) return null;
+    return {
+      id: String(r.id),
+      verseKey: String(r.verse_key),
+      surahNumber: Number(r.surah_number),
+      ayahNumber: Number(r.ayah_number),
+      matchedAyahKey: String(r.matched_ayah_key),
+      matchedSurahNumber: Number(r.matched_surah_number),
+      matchedAyahNumber: Number(r.matched_ayah_number),
+      matchedWordsCount: Number(r.matched_words_count ?? 0),
+      coverage: Number(r.coverage ?? 0),
+      score: Number(r.score ?? 0),
+      matchWords: parseSafeJson<unknown[]>(r.match_words_json, []),
+      sourceDatasetKey: r.source_dataset_key ? String(r.source_dataset_key) : null,
+      status: String(r.status ?? 'published'),
+      updatedAt: String(r.updated_at ?? '')
+    };
+  }
+  if (resource === 'mutashabihat') {
+    const res = await db.query<Record<string, unknown>>(
+      `SELECT id, phrase_key, source_verse_key, word_from, word_to, surahs_count, ayahs_count,
+              occurrences_count, ayah_ranges_json, label_ar, notes, source_dataset_key, status,
+              created_at, updated_at
+       FROM qke_mutashabihat_phrases WHERE id = $1 LIMIT 1`,
+      [id]
+    );
+    const r = res.rows[0];
+    if (!r) return null;
+    return {
+      id: String(r.id),
+      phraseKey: String(r.phrase_key),
+      sourceVerseKey: String(r.source_verse_key),
+      wordFrom: Number(r.word_from ?? 1),
+      wordTo: Number(r.word_to ?? 1),
+      surahsCount: Number(r.surahs_count ?? 1),
+      ayahsCount: Number(r.ayahs_count ?? 1),
+      occurrencesCount: Number(r.occurrences_count ?? 1),
+      ayahRanges: parseSafeJson<Record<string, unknown>>(r.ayah_ranges_json, {}),
+      labelAr: r.label_ar ? String(r.label_ar) : null,
+      notes: r.notes ? String(r.notes) : null,
+      sourceDatasetKey: r.source_dataset_key ? String(r.source_dataset_key) : null,
+      status: String(r.status ?? 'published'),
+      updatedAt: String(r.updated_at ?? '')
+    };
+  }
+  if (resource === 'divisions') {
+    const res = await db.query<Record<string, unknown>>(
+      `SELECT id, division_type, division_number, surah_ruku_number, sajdah_type, verses_count,
+              first_verse_key, last_verse_key, verse_mapping_json, notes, source_dataset_key,
+              created_at, updated_at
+       FROM qke_quran_divisions WHERE id = $1 LIMIT 1`,
+      [id]
+    );
+    const r = res.rows[0];
+    if (!r) return null;
+    return {
+      id: String(r.id),
+      divisionType: String(r.division_type),
+      divisionNumber: Number(r.division_number),
+      surahRukuNumber: r.surah_ruku_number == null ? null : Number(r.surah_ruku_number),
+      sajdahType: r.sajdah_type ? String(r.sajdah_type) : null,
+      versesCount: Number(r.verses_count ?? 0),
+      firstVerseKey: String(r.first_verse_key),
+      lastVerseKey: String(r.last_verse_key),
+      verseMapping: parseSafeJson<Record<string, unknown>>(r.verse_mapping_json, {}),
+      notes: r.notes ? String(r.notes) : null,
+      sourceDatasetKey: r.source_dataset_key ? String(r.source_dataset_key) : null,
+      updatedAt: String(r.updated_at ?? '')
+    };
+  }
+  const res = await db.query<Record<string, unknown>>(
+    `SELECT id, theme_text, surah_number, ayah_from, ayah_to, keywords, total_ayahs,
+            notes, source_dataset_key, status, created_at, updated_at
+     FROM qke_curated_themes WHERE id = $1 LIMIT 1`,
+    [id]
+  );
+  const r = res.rows[0];
+  if (!r) return null;
+  return {
+    id: String(r.id),
+    themeText: String(r.theme_text),
+    surahNumber: Number(r.surah_number),
+    ayahFrom: Number(r.ayah_from),
+    ayahTo: Number(r.ayah_to),
+    keywords: String(r.keywords ?? ''),
+    totalAyahs: Number(r.total_ayahs ?? 1),
+    notes: r.notes ? String(r.notes) : null,
+    sourceDatasetKey: r.source_dataset_key ? String(r.source_dataset_key) : null,
+    status: String(r.status ?? 'draft'),
+    updatedAt: String(r.updated_at ?? '')
+  };
+}
+
 export async function createKnowledgeItem(
   resource: KnowledgeResource,
   body: unknown,

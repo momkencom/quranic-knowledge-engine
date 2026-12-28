@@ -41,6 +41,12 @@
   --chart-3: #107c10;
   --chart-4: #8a6d00;
   --chart-5: #8764b8;
+  /* Fluent 2 Elevation Ramp */
+  --shadow-2: 0 0 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14);
+  --shadow-4: 0 0 2px rgba(0, 0, 0, 0.12), 0 2px 4px rgba(0, 0, 0, 0.14);
+  --shadow-8: 0 0 2px rgba(0, 0, 0, 0.12), 0 4px 8px rgba(0, 0, 0, 0.14);
+  --shadow-16: 0 0 2px rgba(0, 0, 0, 0.12), 0 8px 16px rgba(0, 0, 0, 0.14);
+  --shadow-28: 0 0 8px rgba(0, 0, 0, 0.12), 0 14px 28px rgba(0, 0, 0, 0.14);
 }
 
 .dark {
@@ -80,6 +86,12 @@
   --chart-3: #54b054;
   --chart-4: #f2c661;
   --chart-5: #b4a0ff;
+  /* Fluent 2 Elevation Ramp (Dark) */
+  --shadow-2: 0 0 2px rgba(0, 0, 0, 0.24), 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-4: 0 0 2px rgba(0, 0, 0, 0.24), 0 2px 4px rgba(0, 0, 0, 0.28);
+  --shadow-8: 0 0 2px rgba(0, 0, 0, 0.24), 0 4px 8px rgba(0, 0, 0, 0.28);
+  --shadow-16: 0 0 2px rgba(0, 0, 0, 0.24), 0 8px 16px rgba(0, 0, 0, 0.28);
+  --shadow-28: 0 0 8px rgba(0, 0, 0, 0.24), 0 14px 28px rgba(0, 0, 0, 0.28);
 }
 
 @theme inline {
@@ -91,6 +103,7 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -100,6 +113,7 @@
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-input: var(--input);
   --color-ring: var(--ring);
   --radius-sm: 0.25rem;
@@ -158,23 +172,9 @@ h1, h2, h3 {
   outline-offset: 2px;
 }
 
-@font-face {
-  font-family: "KFGQPC Hafs Smart";
-  src: url("/fonts/hafssmart.8.woff2") format("woff2");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
 .quran-text {
   font-family: var(--font-noto-naskh-arabic), "Noto Naskh Arabic", "Amiri", "Traditional Arabic", serif;
   line-height: 2.25;
-}
-
-.mushaf-smart-text {
-  font-family: "KFGQPC Hafs Smart", var(--font-noto-naskh-arabic), "Noto Naskh Arabic", serif;
-  font-feature-settings: "liga" 1, "calt" 1;
-  line-height: 2.2;
 }
 
 .tabular-nums {
@@ -182,8 +182,14 @@ h1, h2, h3 {
 }
 
 .container-shell {
-  width: min(100% - 2rem, 1240px);
+  width: min(100% - 1.5rem, 1240px);
   margin-inline: auto;
+}
+
+@media (min-width: 640px) {
+  .container-shell {
+    width: min(100% - 2rem, 1240px);
+  }
 }
 
 @media (min-width: 1024px) {
@@ -198,27 +204,54 @@ h1, h2, h3 {
   border-radius: var(--radius-lg);
 }
 
-/* Fluent 2 Mobile-First Design Enhancements */
+/* Fluent 2 Mobile-First Materials & Ergonomics */
 button, a, input, select, textarea {
   touch-action: manipulation;
+}
+
+.fluent-acrylic {
+  background: color-mix(in srgb, var(--card) 84%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+}
+
+.fluent-elevation-2 {
+  box-shadow: var(--shadow-2);
+}
+
+.fluent-elevation-4 {
+  box-shadow: var(--shadow-4);
 }
 
 .fluent-card {
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.08);
-  transition: border-color 150ms ease, box-shadow 150ms ease;
+  box-shadow: var(--shadow-2);
+  transition: border-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .fluent-card:hover {
   border-color: var(--border-strong);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06), 0 0 1px rgba(0, 0, 0, 0.1);
+  box-shadow: var(--shadow-4);
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 .touch-target {
   min-height: 44px;
   min-width: 44px;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

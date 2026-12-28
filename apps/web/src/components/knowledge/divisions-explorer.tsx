@@ -149,7 +149,7 @@ export function DivisionsExplorer({
   const NextIcon = ar ? ArrowLeft : ArrowRight;
 
   return (
-    <main className="container-shell space-y-6 py-8">
+    <main className="container-shell space-y-5 py-4 sm:space-y-6 sm:py-6 md:py-8">
       <PageHeader
         eyebrow={ar ? 'المعرفة القرآنية · QUL' : 'Quranic Knowledge · QUL'}
         icon={<Layers className="size-3.5" />}
@@ -161,10 +161,10 @@ export function DivisionsExplorer({
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" asChild className="h-9 whitespace-nowrap shrink-0">
+            <Button variant="outline" size="sm" asChild className="h-10 whitespace-nowrap shrink-0 sm:h-9">
               <Link href="/topics">{ar ? 'الموضوعات' : 'Topics'}</Link>
             </Button>
-            <Button variant="outline" size="sm" asChild className="h-9 whitespace-nowrap shrink-0">
+            <Button variant="outline" size="sm" asChild className="h-10 whitespace-nowrap shrink-0 sm:h-9">
               <Link href="/mutashabihat">{ar ? 'المتشابهات' : 'Mutashabihat'}</Link>
             </Button>
           </div>
@@ -184,7 +184,7 @@ export function DivisionsExplorer({
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div
           dir={ar ? 'rtl' : 'ltr'}
-          className="flex flex-wrap items-center gap-1 rounded-[var(--radius)] border border-border bg-muted/40 p-1"
+          className="no-scrollbar flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto rounded-[var(--radius)] border border-border bg-muted/40 p-1 sm:flex-wrap"
           role="tablist"
           aria-label={ar ? 'نوع التقسيم' : 'Division type'}
         >
@@ -290,7 +290,7 @@ export function DivisionsExplorer({
                           .join(' · ')}
                       </p>
                     </div>
-                    <Button variant="ghost" size="sm" asChild className="h-8 shrink-0 gap-1.5 text-primary">
+                    <Button variant="ghost" size="sm" asChild className="h-9 shrink-0 gap-1.5 text-primary sm:h-8">
                       <Link href={`/quran?surah=${t.surahNumber}&ayah=${t.ayahFrom}`}>
                         <BookOpenText className="size-3.5" />
                         <span>{ar ? 'قراءة' : 'Read'}</span>
@@ -307,77 +307,132 @@ export function DivisionsExplorer({
             title={ar ? 'لا توجد سجلات مطابقة' : 'No matching divisions'}
           />
         ) : (
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="whitespace-nowrap">{ar ? 'الرقم' : 'Number'}</TableHead>
-                  <TableHead className="whitespace-nowrap">{ar ? 'أول آية' : 'First verse'}</TableHead>
-                  <TableHead className="whitespace-nowrap">{ar ? 'آخر آية' : 'Last verse'}</TableHead>
-                  <TableHead className="whitespace-nowrap text-end">{ar ? 'عدد الآيات' : 'Verses'}</TableHead>
-                  {tab === 'sajda' && (
-                    <TableHead className="whitespace-nowrap">{ar ? 'حكم السجدة' : 'Sajda ruling'}</TableHead>
-                  )}
-                  {tab === 'ruku' && (
-                    <TableHead className="whitespace-nowrap text-end">{ar ? 'ترتيب السورة' : 'Surah ruku'}</TableHead>
-                  )}
-                  <TableHead className="whitespace-nowrap">{ar ? 'ملاحظات' : 'Notes'}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {items.map((row) => (
-                  <TableRow key={row.id}>
-                    <TableCell className="whitespace-nowrap font-mono text-xs font-medium tabular-nums text-foreground">
-                      {formatNumber(row.divisionNumber)}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-xs">
-                      <Link
-                        href={verseLink(row.firstVerseKey)}
-                        className="inline-flex items-center gap-1.5 text-primary hover:underline"
-                      >
-                        <BookOpenText className="size-3.5" />
-                        <span className="font-mono tabular-nums">{row.firstVerseKey}</span>
-                        <span className="text-muted-foreground">{surahLabel(row.firstVerseKey, ar)}</span>
-                      </Link>
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-xs">
-                      <Link
-                        href={verseLink(row.lastVerseKey)}
-                        className="inline-flex items-center gap-1.5 text-foreground hover:text-primary hover:underline"
-                      >
-                        <span className="font-mono tabular-nums">{row.lastVerseKey}</span>
-                        <span className="text-muted-foreground">{surahLabel(row.lastVerseKey, ar)}</span>
-                      </Link>
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-end font-mono text-xs tabular-nums text-foreground">
-                      {formatNumber(row.versesCount)}
-                    </TableCell>
-                    {tab === 'sajda' && (
-                      <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
-                        {row.sajdahType === 'required'
-                          ? ar
-                            ? 'واجبة'
-                            : 'Required'
-                          : row.sajdahType === 'optional'
+          <>
+            <ul className="divide-y divide-border md:hidden">
+              {items.map((row) => (
+                <li key={row.id} className="space-y-2 p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-sm font-semibold tabular-nums text-foreground">
+                      #{formatNumber(row.divisionNumber)}
+                    </span>
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {formatNumber(row.versesCount)} {ar ? 'آية' : 'verses'}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                    <Link
+                      href={verseLink(row.firstVerseKey)}
+                      className="inline-flex items-center gap-1.5 font-medium text-primary hover:underline"
+                    >
+                      <BookOpenText className="size-3.5" />
+                      <span className="font-mono tabular-nums">{row.firstVerseKey}</span>
+                      <span className="text-muted-foreground">{surahLabel(row.firstVerseKey, ar)}</span>
+                    </Link>
+                    <span className="text-muted-foreground">→</span>
+                    <Link
+                      href={verseLink(row.lastVerseKey)}
+                      className="inline-flex items-center gap-1.5 text-foreground hover:text-primary hover:underline"
+                    >
+                      <span className="font-mono tabular-nums">{row.lastVerseKey}</span>
+                      <span className="text-muted-foreground">{surahLabel(row.lastVerseKey, ar)}</span>
+                    </Link>
+                  </div>
+                  {(row.sajdahType || row.surahRukuNumber != null || row.notes) && (
+                    <p className="text-xs text-muted-foreground">
+                      {[
+                        tab === 'sajda' && row.sajdahType
+                          ? row.sajdahType === 'required'
                             ? ar
+                              ? 'واجبة'
+                              : 'Required'
+                            : ar
                               ? 'مستحبة'
                               : 'Optional'
-                            : '—'}
-                      </TableCell>
+                          : null,
+                        tab === 'ruku' && row.surahRukuNumber != null
+                          ? `${ar ? 'ركوع السورة' : 'Surah ruku'} ${formatNumber(row.surahRukuNumber)}`
+                          : null,
+                        row.notes
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <div className="hidden overflow-x-auto md:block">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="whitespace-nowrap">{ar ? 'الرقم' : 'Number'}</TableHead>
+                    <TableHead className="whitespace-nowrap">{ar ? 'أول آية' : 'First verse'}</TableHead>
+                    <TableHead className="whitespace-nowrap">{ar ? 'آخر آية' : 'Last verse'}</TableHead>
+                    <TableHead className="whitespace-nowrap text-end">{ar ? 'عدد الآيات' : 'Verses'}</TableHead>
+                    {tab === 'sajda' && (
+                      <TableHead className="whitespace-nowrap">{ar ? 'حكم السجدة' : 'Sajda ruling'}</TableHead>
                     )}
                     {tab === 'ruku' && (
-                      <TableCell className="whitespace-nowrap text-end font-mono text-xs tabular-nums text-muted-foreground">
-                        {row.surahRukuNumber == null ? '—' : formatNumber(row.surahRukuNumber)}
-                      </TableCell>
+                      <TableHead className="whitespace-nowrap text-end">{ar ? 'ترتيب السورة' : 'Surah ruku'}</TableHead>
                     )}
-                    <TableCell className="max-w-xs truncate text-xs text-muted-foreground">
-                      {row.notes || '—'}
-                    </TableCell>
+                    <TableHead className="whitespace-nowrap">{ar ? 'ملاحظات' : 'Notes'}</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+                </TableHeader>
+                <TableBody>
+                  {items.map((row) => (
+                    <TableRow key={row.id}>
+                      <TableCell className="whitespace-nowrap font-mono text-xs font-medium tabular-nums text-foreground">
+                        {formatNumber(row.divisionNumber)}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-xs">
+                        <Link
+                          href={verseLink(row.firstVerseKey)}
+                          className="inline-flex items-center gap-1.5 text-primary hover:underline"
+                        >
+                          <BookOpenText className="size-3.5" />
+                          <span className="font-mono tabular-nums">{row.firstVerseKey}</span>
+                          <span className="text-muted-foreground">{surahLabel(row.firstVerseKey, ar)}</span>
+                        </Link>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-xs">
+                        <Link
+                          href={verseLink(row.lastVerseKey)}
+                          className="inline-flex items-center gap-1.5 text-foreground hover:text-primary hover:underline"
+                        >
+                          <span className="font-mono tabular-nums">{row.lastVerseKey}</span>
+                          <span className="text-muted-foreground">{surahLabel(row.lastVerseKey, ar)}</span>
+                        </Link>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-end font-mono text-xs tabular-nums text-foreground">
+                        {formatNumber(row.versesCount)}
+                      </TableCell>
+                      {tab === 'sajda' && (
+                        <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                          {row.sajdahType === 'required'
+                            ? ar
+                              ? 'واجبة'
+                              : 'Required'
+                            : row.sajdahType === 'optional'
+                              ? ar
+                                ? 'مستحبة'
+                                : 'Optional'
+                              : '—'}
+                        </TableCell>
+                      )}
+                      {tab === 'ruku' && (
+                        <TableCell className="whitespace-nowrap text-end font-mono text-xs tabular-nums text-muted-foreground">
+                          {row.surahRukuNumber == null ? '—' : formatNumber(row.surahRukuNumber)}
+                        </TableCell>
+                      )}
+                      <TableCell className="max-w-xs truncate text-xs text-muted-foreground">
+                        {row.notes || '—'}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </>
         )}
 
         {tab !== 'themes' && total > PAGE_SIZE && (

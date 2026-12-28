@@ -79,7 +79,7 @@ export function CollectionsExplorer({
   }, [collections, kind, query]);
 
   return (
-    <div className="container-shell space-y-6 py-8 md:py-10">
+    <div className="container-shell space-y-5 py-4 sm:space-y-6 sm:py-6 md:py-8">
       <PageHeader
         eyebrow={ar ? 'الأنماط النصية الموثقة' : 'Verified textual patterns'}
         title={ar ? 'مجموعات الأنماط القرآنية' : 'Quranic Pattern Collections'}
@@ -111,8 +111,8 @@ export function CollectionsExplorer({
       />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <Tabs value={kind} onValueChange={setKind} dir={ar ? 'rtl' : 'ltr'}>
-          <TabsList className="flex-wrap">
+        <Tabs value={kind} onValueChange={setKind} dir={ar ? 'rtl' : 'ltr'} className="max-w-full overflow-hidden">
+          <TabsList variant="line" className="no-scrollbar max-w-full justify-start overflow-x-auto">
             <TabsTrigger value="all">{ar ? 'الكل' : 'All'}</TabsTrigger>
             <TabsTrigger value="verse_opening">{ar ? 'فواتح الآيات' : 'Openings'}</TabsTrigger>
             <TabsTrigger value="verse_ending">{ar ? 'خواتيم الآيات' : 'Endings'}</TabsTrigger>
@@ -122,14 +122,14 @@ export function CollectionsExplorer({
         </Tabs>
 
         <div className="relative w-full sm:w-72">
-          <Search className="pointer-events-none absolute start-2.5 top-2.5 size-4 text-muted-foreground" />
+          <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={ar ? 'ابحث في عنوان المجموعة أو النمط…' : 'Filter by title or pattern…'}
             aria-label={ar ? 'تصفية المجموعات' : 'Filter collections'}
-            className="h-9 ps-8 text-xs"
+            className="h-10 ps-8 text-xs sm:h-9"
           />
         </div>
       </div>
@@ -180,7 +180,7 @@ export function CollectionsExplorer({
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {filtered.map((row) => (
             <Link key={row.id} href={`/collections/${row.id}`} className="group">
-              <Card className="flex h-full flex-col justify-between gap-4 p-5 transition-colors duration-150 group-hover:border-primary/40">
+              <Card className="flex h-full flex-col justify-between gap-4 p-4 transition-colors duration-150 group-hover:border-primary/40 sm:p-5">
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <Badge variant="secondary" className="text-[11px] font-normal">

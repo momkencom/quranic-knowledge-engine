@@ -1,9 +1,12 @@
 'use client';
 
 import { useMemo, useState, type ReactNode } from 'react';
+import { Pencil, Plus } from 'lucide-react';
+import { Link } from '@/i18n/navigation';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import type { ManagedCollection } from '@/components/admin/collections-workbench';
 import { collectionStatusLabel } from '@/lib/qke-patterns';
 import { formatNumber } from '@/lib/format';
@@ -111,6 +114,14 @@ export function PatternHierarchyReview({ locale, collections }: { locale: string
               </button>
               <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{formatNumber(item.verse_count)}</span>
               <Badge variant={item.review_status === 'published' || item.review_status === 'approved' ? 'default' : item.review_status === 'rejected' ? 'destructive' : 'secondary'}>{collectionStatusLabel(item.review_status,ar)}</Badge>
+              <Link
+                href={`/admin/collections/${encodeURIComponent(item.id)}`}
+                aria-label={t('Edit collection', 'تعديل المجموعة')}
+                className="inline-flex size-8 shrink-0 items-center justify-center rounded-[var(--radius)] text-muted-foreground hover:bg-accent hover:text-primary"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <Pencil className="size-3.5" />
+              </Link>
             </summary>
             {hasChildren && <ul className="ms-5 border-s border-border ps-3">{renderTree(item.id)}</ul>}
           </details>
@@ -133,7 +144,20 @@ export function PatternHierarchyReview({ locale, collections }: { locale: string
           </div>
         </CardHeader>
         <CardContent className="space-y-3">
-          <input value={search} onChange={e => setSearch(e.target.value)} placeholder={t('Search title, pattern or status…','ابحث بالعنوان أو النمط أو الحالة…')} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" />
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t('Search title, pattern or status…', 'ابحث بالعنوان أو النمط أو الحالة…')}
+              className="flex-1"
+            />
+            <Button size="sm" asChild className="h-10 shrink-0 gap-1.5 sm:h-9">
+              <Link href="/admin/collections/new">
+                <Plus className="size-4" />
+                <span>{t('New collection', 'مجموعة جديدة')}</span>
+              </Link>
+            </Button>
+          </div>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           {notice && <p role="status" className="text-sm text-primary">{notice}</p>}
           <ul className="space-y-1">{renderTree(null)}</ul>
@@ -148,9 +172,17 @@ export function PatternHierarchyReview({ locale, collections }: { locale: string
 
       {active && (
         <Card>
-          <CardHeader className="flex flex-row items-start justify-between gap-3">
+          <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
             <div><CardTitle className="text-base">{ar ? active.title_ar : active.title_en || active.title_ar}</CardTitle><p dir="rtl" className="quran-text mt-1 text-sm text-muted-foreground">{active.pattern_original}</p></div>
-            <Button size="sm" variant="ghost" onClick={() => setActive(null)}>{t('Close','إغلاق')}</Button>
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="outline" asChild className="gap-1.5">
+                <Link href={`/admin/collections/${encodeURIComponent(active.id)}`}>
+                  <Pencil className="size-3.5" />
+                  <span>{t('Open full editor', 'فتح صفحة التحرير')}</span>
+                </Link>
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setActive(null)}>{t('Close','إغلاق')}</Button>
+            </div>
           </CardHeader>
           <CardContent className="grid gap-5 lg:grid-cols-2">
             <div className="space-y-2">

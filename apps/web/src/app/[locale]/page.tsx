@@ -48,7 +48,6 @@ async function getDashboardStats(includeActorLabels: boolean): Promise<Dashboard
       qulWordsRes,
       qulSurahCountsRes,
       qulRecentRes,
-      mushafVersesRes,
       topicsRes,
       similarRes,
       mutashabihatRes,
@@ -142,7 +141,6 @@ async function getDashboardStats(includeActorLabels: boolean): Promise<Dashboard
            LIMIT 6`
         )
         .catch(() => ({ rows: [] })),
-      db.query<{ c: number | string }>('SELECT COUNT(*) AS c FROM qke_mushaf_display_verses').catch(() => emptyCount),
       db.query<{ c: number | string }>("SELECT COUNT(*) AS c FROM qke_topics WHERE status = 'published'").catch(() => emptyCount),
       db.query<{ c: number | string }>("SELECT COUNT(*) AS c FROM qke_similar_ayahs WHERE status = 'published'").catch(() => emptyCount),
       db.query<{ c: number | string }>("SELECT COUNT(*) AS c FROM qke_mutashabihat_phrases WHERE status = 'published'").catch(() => emptyCount),
@@ -274,7 +272,6 @@ async function getDashboardStats(includeActorLabels: boolean): Promise<Dashboard
       qulDatasetsApproved,
       qulDatasetsHeld,
       scriptEditionsCount: Number(qulEditionsRes.rows[0]?.c ?? 0),
-      mushafDisplayVerses: Number(mushafVersesRes.rows[0]?.c ?? 0),
       topicsCount: Number(topicsRes.rows[0]?.c ?? 0),
       similarAyahsCount: Number(similarRes.rows[0]?.c ?? 0),
       mutashabihatCount: Number(mutashabihatRes.rows[0]?.c ?? 0),

@@ -6,9 +6,9 @@ export function SiteFooter() {
   const locale = useLocale();
   const ar = locale === 'ar';
   return (
-    <footer className="mt-10 bg-card/50">
+    <footer className="mt-8 bg-card/50 md:mt-10">
       <Separator />
-      <div className="container-shell flex flex-col gap-2 py-4 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+      <div className="container-shell flex flex-col gap-1.5 py-4 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
         <span>© {new Date().getUTCFullYear()} {ar ? 'مِداد · محرك المعرفة القرآنية' : 'Midad · QKE'}</span>
         <p>{t('footer')}</p>
       </div>

@@ -150,22 +150,22 @@ export function TopicsExplorer({
   const selectedWiki = safeWikiHref(selected?.wikiLink ?? null);
 
   return (
-    <main className="container-shell space-y-6 py-8">
+    <main className="container-shell space-y-5 py-4 sm:space-y-6 sm:py-6 md:py-8">
       <PageHeader
         eyebrow={ar ? 'المعرفة القرآنية · QUL' : 'Quranic Knowledge · QUL'}
         icon={<Tag className="size-3.5" />}
         title={ar ? 'فهرس الموضوعات والأنطولوجيا' : 'Topics & Ontology Index'}
         description={
           ar
-            ? 'تصفح الموضوعات القرآنية والمفاهيم الأنطولوجية المستوردة من مجموعة QUL المعتمدة، مع روابط مباشرة للآيات في المصحف.'
-            : 'Explore thematic and ontological Quranic topics merged from the approved QUL dataset, linked directly to verses in the Mushaf reader.'
+            ? 'تصفح الموضوعات القرآنية والمفاهيم الأنطولوجية المستوردة من مجموعة QUL المعتمدة، مع روابط مباشرة للآيات في القارئ.'
+            : 'Explore thematic and ontological Quranic topics merged from the approved QUL dataset, linked directly to verses in the Quran reader.'
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" asChild className="h-9 whitespace-nowrap shrink-0">
+            <Button variant="outline" size="sm" asChild className="h-10 whitespace-nowrap shrink-0 sm:h-9">
               <Link href="/mutashabihat">{ar ? 'المتشابهات' : 'Mutashabihat'}</Link>
             </Button>
-            <Button variant="outline" size="sm" asChild className="h-9 whitespace-nowrap shrink-0">
+            <Button variant="outline" size="sm" asChild className="h-10 whitespace-nowrap shrink-0 sm:h-9">
               <Link href="/divisions">{ar ? 'التقسيمات' : 'Divisions'}</Link>
             </Button>
           </div>
@@ -214,7 +214,7 @@ export function TopicsExplorer({
 
         <div
           dir={ar ? 'rtl' : 'ltr'}
-          className="inline-flex w-fit items-center rounded-[var(--radius)] border border-border bg-muted/40 p-1"
+          className="no-scrollbar inline-flex max-w-full items-center overflow-x-auto rounded-[var(--radius)] border border-border bg-muted/40 p-1"
           role="tablist"
           aria-label={ar ? 'تصفية نوع الموضوع' : 'Filter topic kind'}
         >

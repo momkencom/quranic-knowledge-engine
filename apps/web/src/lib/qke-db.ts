@@ -60,8 +60,15 @@ export function resolveDbDriver(env: NodeJS.ProcessEnv = process.env): DbDriver 
 function resolveSqliteFilePath(env: NodeJS.ProcessEnv = process.env): string {
   const configured = env.SQLITE_PATH?.trim();
   const cwd = process.cwd();
-  if (configured) return path.resolve(cwd, configured);
   const repoRoot = cwd.endsWith(path.join('apps', 'web')) ? path.resolve(cwd, '..', '..') : cwd;
+  if (configured) {
+    if (path.isAbsolute(configured)) return configured;
+    const fromRepoRoot = path.resolve(repoRoot, configured);
+    if (fs.existsSync(fromRepoRoot)) return fromRepoRoot;
+    const fromCwd = path.resolve(cwd, configured);
+    if (fs.existsSync(fromCwd)) return fromCwd;
+    return fromRepoRoot;
+  }
   const webDbPath = path.join(repoRoot, 'apps', 'web', 'data', 'qke-dev.sqlite');
   if (fs.existsSync(webDbPath)) return webDbPath;
   return path.join(repoRoot, 'data', 'qke-dev.sqlite');

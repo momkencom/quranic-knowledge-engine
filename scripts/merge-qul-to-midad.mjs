@@ -74,7 +74,9 @@ export function resolveDbDriver(env = process.env) {
 
 export function resolveSqlitePath(env = process.env) {
   const configured = (env.SQLITE_PATH || '').trim();
-  if (configured) return path.resolve(configured);
+  if (configured) {
+    return path.isAbsolute(configured) ? configured : path.resolve(REPO_ROOT, configured);
+  }
   const webDbPath = path.join(REPO_ROOT, 'apps', 'web', 'data', 'qke-dev.sqlite');
   const rootDbPath = path.join(REPO_ROOT, 'data', 'qke-dev.sqlite');
   if (fs.existsSync(webDbPath)) return webDbPath;
@@ -1034,6 +1036,11 @@ export function mergeQulSqlite(sqlitePath, bundlePath = DEFAULT_BUNDLE, opts = {
       throw err;
     }
   } finally {
+    try {
+      db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+    } catch {
+      // ignore if database is busy or not in WAL mode
+    }
     db.close();
   }
 }
