@@ -6,7 +6,7 @@ import type { AuthenticatedReviewer } from '../auth/auth.service.js';
 import { validateCreateThemeInput, validateThemeAssignmentInput, validateThemePatchInput } from './themes.validation.js';
 import { createThemeDraft, updateThemeDraft, createThemeAssignment, createThemeRelation, updateThemeRelation, updateThemeAssignment, supersedeThemeAssignment, updateThemeLabel, deleteThemeLabel, submitThemeRelation, approveThemeRelation, rejectThemeRelation, supersedeThemeRelation, submitThemeAssignment, approveThemeAssignment, rejectThemeAssignment, submitTheme as submitThemeShared, approveTheme as approveThemeShared, retireTheme as retireThemeShared } from '@qke/shared/theme-lifecycle';
 
-type ThemeActor = AuthenticatedReviewer & { requestId?: string };
+type ThemeActor = AuthenticatedReviewer & { requestId?: string | undefined };
 
 @Injectable()
 export class ThemesService {
