@@ -234,7 +234,7 @@ function CloudShellContent({
                   className="pointer-events-none absolute start-0 top-1.5 bottom-1.5 z-10 w-[3px] rounded-full bg-primary group-data-[collapsible=icon]:hidden"
                 />
               )}
-              <SidebarMenuButton asChild isActive={active} tooltip={label} className="h-10 md:h-8">
+              <SidebarMenuButton asChild isActive={active} tooltip={label} className="h-11 md:h-8">
                 <Link
                   href={href}
                   prefetch={disablePrefetch ? false : undefined}
@@ -295,7 +295,7 @@ function CloudShellContent({
               variant="ghost"
               size="icon"
               onClick={() => setOpenMobile(false)}
-              className="size-9 shrink-0 text-muted-foreground hover:text-foreground md:hidden"
+              className="size-11 shrink-0 text-muted-foreground hover:text-foreground md:hidden"
               aria-label={ar ? 'إغلاق القائمة الجانبية' : 'Close navigation'}
             >
               <X className="size-5" />
@@ -311,7 +311,7 @@ function CloudShellContent({
               variant="outline"
               size="sm"
               asChild
-              className="h-9 justify-center gap-1.5 px-2 text-xs"
+              className="h-11 justify-center gap-1.5 px-2 text-xs"
             >
               <Link
                 href={pathname}
