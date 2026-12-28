@@ -145,8 +145,8 @@ export async function submitThemeAssignment(db: ThemeSqlClient, assignmentId: st
      WHERE id=$1 AND review_status IN ('draft','rejected') RETURNING id`,[row.claim_id]
   );
   if(!updated.rows[0]) throw new Error('Assignment state changed before submission.');
-  await db.query(`INSERT INTO qke_theme_assignment_events(assignment_id,event_type,actor_ref,note)
-    VALUES($1,'submitted',$2,'Submitted for independent review.')`,[assignmentId,actorId]);
+  await db.query(`INSERT INTO qke_theme_assignment_events(assignment_id,event_type,actor_ref,note,request_id)
+    VALUES($1,'submitted',$2,'Submitted for independent review.',COALESCE(NULLIF(current_setting('qke.request_id',true),'')::uuid,gen_random_uuid()))`,[assignmentId,actorId]);
   return {assignmentId,reviewStatus:'under_review' as const};
 }
 
@@ -168,8 +168,8 @@ export async function approveThemeAssignment(db: ThemeSqlClient, assignmentId: s
   if(!updated.rows[0]) throw new Error('Assignment state changed before approval.');
   await db.query(`INSERT INTO claim_reviews(claim_id,reviewer_label,decision,rationale)
     VALUES($1,$2,'approve','Approved through Quranic Themes review workflow.')`,[row.claim_id,reviewerLabel]);
-  await db.query(`INSERT INTO qke_theme_assignment_events(assignment_id,event_type,actor_ref,note)
-    VALUES($1,'approved',$2,'Independent reviewer approved the evidence-backed annotation.')`,[assignmentId,actorId]);
+  await db.query(`INSERT INTO qke_theme_assignment_events(assignment_id,event_type,actor_ref,note,request_id)
+    VALUES($1,'approved',$2,'Independent reviewer approved the evidence-backed annotation.',COALESCE(NULLIF(current_setting('qke.request_id',true),'')::uuid,gen_random_uuid()))`,[assignmentId,actorId]);
   return {assignmentId,reviewStatus:'approved' as const};
 }
 
@@ -187,8 +187,8 @@ export async function rejectThemeAssignment(db: ThemeSqlClient, assignmentId: st
   const updated=await db.query(`UPDATE knowledge_claims SET review_status='rejected' WHERE id=$1 AND review_status='under_review' RETURNING id`,[row.claim_id]);
   if(!updated.rows[0]) throw new Error('Assignment state changed before rejection.');
   await db.query(`INSERT INTO claim_reviews(claim_id,reviewer_label,decision,rationale) VALUES($1,$2,'reject',$3)`,[row.claim_id,reviewerLabel,rationale]);
-  await db.query(`INSERT INTO qke_theme_assignment_events(assignment_id,event_type,actor_ref,note)
-    VALUES($1,'rejected',$2,$3)`,[assignmentId,actorId,rationale]);
+  await db.query(`INSERT INTO qke_theme_assignment_events(assignment_id,event_type,actor_ref,note,request_id)
+    VALUES($1,'rejected',$2,$3,COALESCE(NULLIF(current_setting('qke.request_id',true),'')::uuid,gen_random_uuid()))`,[assignmentId,actorId,rationale]);
   return {assignmentId,reviewStatus:'rejected' as const};
 }
 
@@ -207,7 +207,7 @@ export async function createThemeAssignment(db: ThemeSqlClient, input: import('.
   const claimId = claim.rows[0]!.id;
   for (const source of input.sources) await db.query('INSERT INTO claim_sources(claim_id,source_reference_id,support_type,note) VALUES($1,$2,$3,$4)',[claimId,source.sourceReferenceId,source.supportType,source.note]);
   const assignment = await db.query<{id:string}>(`INSERT INTO qke_theme_assignments(theme_id,verse_id,span_start_word,span_end_word,assertion_kind,evidence_note,annotation_method,confidence,claim_id,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,[input.themeId,verse.rows[0].id,input.spanStartWord,input.spanEndWord,input.assertionKind,input.evidenceNote,input.annotationMethod,input.confidence,claimId,actorId]);
-  await db.query(`INSERT INTO qke_theme_assignment_events(assignment_id,event_type,actor_ref,note) VALUES($1,'created',$2,'Created as draft annotation.')`,[assignment.rows[0]!.id,actorId]);
+  await db.query(`INSERT INTO qke_theme_assignment_events(assignment_id,event_type,actor_ref,note,request_id) VALUES($1,'created',$2,'Created as draft annotation.',COALESCE(NULLIF(current_setting('qke.request_id',true),'')::uuid,gen_random_uuid()))`,[assignment.rows[0]!.id,actorId]);
   return {assignmentId:assignment.rows[0]!.id,claimId,reviewStatus:'draft' as const};
 }
 
@@ -252,8 +252,8 @@ export async function updateThemeAssignment(
     assertion_kind=$6,evidence_note=$7,annotation_method=$8,confidence=$9,updated_at=now()
     WHERE id=$1`,[assignmentId,input.themeId,verse.rows[0].id,input.spanStartWord,input.spanEndWord,
     input.assertionKind,input.evidenceNote,input.annotationMethod,input.confidence]);
-  await db.query(`INSERT INTO qke_theme_assignment_events(assignment_id,event_type,actor_ref,note,event_payload)
-    VALUES($1,'commented',$2,'Draft annotation edited.',jsonb_build_object('reviewStatus', $3))`,
+  await db.query(`INSERT INTO qke_theme_assignment_events(assignment_id,event_type,actor_ref,note,event_payload,request_id)
+    VALUES($1,'commented',$2,'Draft annotation edited.',jsonb_build_object('reviewStatus', $3),COALESCE(NULLIF(current_setting('qke.request_id',true),'')::uuid,gen_random_uuid()))`,
     [assignmentId,actorId,row.review_status]);
   return {assignmentId,claimId:row.claim_id,reviewStatus:row.review_status};
 }
@@ -271,8 +271,8 @@ export async function supersedeThemeAssignment(db: ThemeSqlClient, assignmentId:
   const updated=await db.query(`UPDATE knowledge_claims SET review_status='superseded'
     WHERE id=$1 AND review_status=$2 RETURNING id`,[row.claim_id,row.review_status]);
   if(!updated.rows[0]) throw new Error('Assignment state changed before superseding.');
-  await db.query(`INSERT INTO qke_theme_assignment_events(assignment_id,event_type,actor_ref,note,event_payload)
-    VALUES($1,'superseded',$2,$3,jsonb_build_object('previousStatus',$4))`,
+  await db.query(`INSERT INTO qke_theme_assignment_events(assignment_id,event_type,actor_ref,note,event_payload,request_id)
+    VALUES($1,'superseded',$2,$3,jsonb_build_object('previousStatus',$4),COALESCE(NULLIF(current_setting('qke.request_id',true),'')::uuid,gen_random_uuid()))`,
     [assignmentId,actorId,rationale,row.review_status]);
   return {assignmentId,reviewStatus:'superseded' as const};
 }
@@ -319,6 +319,8 @@ export async function supersedeThemeRelation(db: ThemeSqlClient, relationId: str
   if(!row) throw new Error('Theme relation not found.');
   if(row.review_status==='superseded') throw new Error('Theme relation is already superseded.');
   await db.query("UPDATE knowledge_claims SET review_status='superseded' WHERE id=$1",[row.claim_id]);
+  await db.query("SELECT set_config('qke.event_type','superseded',true)");
+  await db.query('UPDATE qke_theme_relations SET evidence_note=evidence_note WHERE id=$1',[relationId]);
   await db.query(`INSERT INTO claim_reviews(claim_id,reviewer_label,decision,rationale)
     VALUES($1,$2,'request_changes',$3)`,[row.claim_id,actorId,rationale]);
   return {relationId,claimId:row.claim_id,reviewStatus:'superseded' as const};
@@ -392,7 +394,7 @@ export async function updateThemeRelation(
   if(!row) throw new Error('Theme relation not found.');
   if(!['draft','rejected'].includes(row.review_status)) throw new Error('Only draft or rejected relations can be edited.');
   const allowed=['related_to','overlaps_with','contrasts_with','prerequisite_for','part_of','manifestation_of','cause_of','result_of'];
-  if(row.subject_theme_id===input.objectThemeId||!allowed.includes(input.relationType)||!input.evidenceNote.trim()||input.evidenceNote.length>8000) throw new Error('Invalid theme relation.');
+  if(row.subject_theme_id===input.objectThemeId||!allowed.includes(input.relationType)||!input.evidenceNote.trim()||input.evidenceNote.length>8000||!input.sources.length||input.sources.length>20) throw new Error('Invalid theme relation or supporting sources.');
   const object=await db.query<{id:string}>("SELECT id FROM qke_theme_nodes WHERE id=$1 AND status IN ('draft','under_review','published') FOR SHARE",[input.objectThemeId]);
   if(!object.rows[0]) throw new Error('Related theme not found.');
   await db.query('UPDATE knowledge_claims SET predicate=$2,object_id=$3 WHERE id=$1',[row.claim_id,input.relationType,input.objectThemeId]);
