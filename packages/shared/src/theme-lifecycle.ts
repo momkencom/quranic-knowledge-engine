@@ -107,7 +107,7 @@ export async function retireTheme(db: ThemeSqlClient, themeId: string, actorId: 
  */
 export async function assertNoOverlappingThemeAssignment(
   db: ThemeSqlClient,
-  input: { themeId: string; verseId: string; spanStartWord: number | null; spanEndWord: number | null }
+  input: { themeId: string; verseId: string; spanStartWord: number | null; spanEndWord: number | null; excludeAssignmentId?: string }
 ): Promise<void> {
   await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [
     `qke-theme-assignment:${input.themeId}:${input.verseId}`
@@ -117,9 +117,10 @@ export async function assertNoOverlappingThemeAssignment(
      FROM qke_theme_assignments a
      JOIN knowledge_claims c ON c.id=a.claim_id
      WHERE a.theme_id=$1 AND a.verse_id=$2
+       AND ($3::uuid IS NULL OR a.id<>$3)
        AND c.review_status IN ('draft','under_review','approved')
      FOR UPDATE OF a`,
-    [input.themeId,input.verseId]
+    [input.themeId,input.verseId,input.excludeAssignmentId ?? null]
   );
   for (const row of existing.rows) {
     const existingIsVerseLevel = row.span_start_word === null || row.span_end_word === null;
@@ -208,4 +209,117 @@ export async function createThemeAssignment(db: ThemeSqlClient, input: import('.
   const assignment = await db.query<{id:string}>(`INSERT INTO qke_theme_assignments(theme_id,verse_id,span_start_word,span_end_word,assertion_kind,evidence_note,annotation_method,confidence,claim_id,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,[input.themeId,verse.rows[0].id,input.spanStartWord,input.spanEndWord,input.assertionKind,input.evidenceNote,input.annotationMethod,input.confidence,claimId,actorId]);
   await db.query(`INSERT INTO qke_theme_assignment_events(assignment_id,event_type,actor_ref,note) VALUES($1,'created',$2,'Created as draft annotation.')`,[assignment.rows[0]!.id,actorId]);
   return {assignmentId:assignment.rows[0]!.id,claimId,reviewStatus:'draft' as const};
+}
+
+
+export async function updateThemeAssignment(
+  db: ThemeSqlClient,
+  assignmentId: string,
+  input: import('./quranic-themes.js').CreateThemeAssignmentInput,
+  actorId: string
+) {
+  const selected=await db.query<{claim_id:string;theme_id:string;verse_id:string;review_status:string}>(
+    `SELECT a.claim_id,a.theme_id,a.verse_id,c.review_status
+     FROM qke_theme_assignments a JOIN knowledge_claims c ON c.id=a.claim_id
+     WHERE a.id=$1 FOR UPDATE OF a,c`,[assignmentId]
+  );
+  const row=selected.rows[0];
+  if(!row) throw new Error('Theme assignment not found.');
+  if(!['draft','rejected'].includes(row.review_status)) throw new Error('Only draft or rejected annotations can be edited.');
+  const verse=await db.query<{id:string}>('SELECT id FROM quran_verses WHERE surah_number=$1 AND ayah_number=$2',[input.surahNumber,input.ayahNumber]);
+  if(!verse.rows[0]) throw new Error('Canonical Quran verse not found.');
+  const theme=await db.query<{id:string}>("SELECT id FROM qke_theme_nodes WHERE id=$1 AND status IN ('draft','under_review','published') FOR SHARE",[input.themeId]);
+  if(!theme.rows[0]) throw new Error('Theme not found.');
+  await assertNoOverlappingThemeAssignment(db,{
+    themeId:input.themeId,verseId:verse.rows[0].id,spanStartWord:input.spanStartWord,
+    spanEndWord:input.spanEndWord,excludeAssignmentId:assignmentId
+  });
+  if(input.spanStartWord!==null){
+    const words=await db.query<{count:string}>(`SELECT max(w.position)::text AS count
+      FROM quran_word_occurrences w JOIN quran_text_editions e ON e.id=w.edition_id
+      WHERE w.verse_id=$1 AND e.is_primary_display=true`,[verse.rows[0].id]);
+    const count=Number(words.rows[0]?.count??0);
+    if(!count||input.spanEndWord!>count) throw new Error('Word span exceeds the canonical word-occurrence range for this verse.');
+  }
+  await db.query(`UPDATE knowledge_claims SET subject_id=$2,object_id=$3,methodology=$4,confidence=$5
+    WHERE id=$1`,[row.claim_id,verse.rows[0].id,input.themeId,input.annotationMethod,input.confidence]);
+  await db.query('DELETE FROM claim_sources WHERE claim_id=$1',[row.claim_id]);
+  for(const source of input.sources) await db.query(
+    'INSERT INTO claim_sources(claim_id,source_reference_id,support_type,note) VALUES($1,$2,$3,$4)',
+    [row.claim_id,source.sourceReferenceId,source.supportType,source.note]
+  );
+  await db.query(`UPDATE qke_theme_assignments SET theme_id=$2,verse_id=$3,span_start_word=$4,span_end_word=$5,
+    assertion_kind=$6,evidence_note=$7,annotation_method=$8,confidence=$9,updated_at=now()
+    WHERE id=$1`,[assignmentId,input.themeId,verse.rows[0].id,input.spanStartWord,input.spanEndWord,
+    input.assertionKind,input.evidenceNote,input.annotationMethod,input.confidence]);
+  await db.query(`INSERT INTO qke_theme_assignment_events(assignment_id,event_type,actor_ref,note,event_payload)
+    VALUES($1,'commented',$2,'Draft annotation edited.',jsonb_build_object('reviewStatus', $3))`,
+    [assignmentId,actorId,row.review_status]);
+  return {assignmentId,claimId:row.claim_id,reviewStatus:row.review_status};
+}
+
+export async function supersedeThemeAssignment(db: ThemeSqlClient, assignmentId: string, actorId: string, rationaleInput: string) {
+  const rationale=rationaleInput.trim();
+  if(!rationale||rationale.length>8000) throw new Error('A supersede rationale is required (max 8000 characters).');
+  const selected=await db.query<{claim_id:string;review_status:string}>(
+    `SELECT a.claim_id,c.review_status FROM qke_theme_assignments a
+     JOIN knowledge_claims c ON c.id=a.claim_id WHERE a.id=$1 FOR UPDATE OF a,c`,[assignmentId]
+  );
+  const row=selected.rows[0];
+  if(!row) throw new Error('Theme assignment not found.');
+  if(row.review_status==='superseded') throw new Error('Theme assignment is already superseded.');
+  const updated=await db.query(`UPDATE knowledge_claims SET review_status='superseded'
+    WHERE id=$1 AND review_status=$2 RETURNING id`,[row.claim_id,row.review_status]);
+  if(!updated.rows[0]) throw new Error('Assignment state changed before superseding.');
+  await db.query(`INSERT INTO qke_theme_assignment_events(assignment_id,event_type,actor_ref,note,event_payload)
+    VALUES($1,'superseded',$2,$3,jsonb_build_object('previousStatus',$4))`,
+    [assignmentId,actorId,rationale,row.review_status]);
+  return {assignmentId,reviewStatus:'superseded' as const};
+}
+
+export async function updateThemeLabel(
+  db: ThemeSqlClient, themeId: string, labelId: string,
+  input: {locale:string;label:string;labelType:'preferred'|'alternate'|'transliteration'|'keyword'},
+  actorId: string
+) {
+  const locale=input.locale.trim().toLowerCase(), label=input.label.trim();
+  if(!/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(locale)||!label||label.length>240) throw new Error('Invalid localized label.');
+  const theme=await db.query<{id:string}>("SELECT id FROM qke_theme_nodes WHERE id=$1 AND status='draft' FOR UPDATE",[themeId]);
+  if(!theme.rows[0]) throw new Error('Draft theme not found.');
+  const updated=await db.query(`UPDATE qke_theme_labels SET locale=$3,label=$4,normalized_label=$5,label_type=$6
+    WHERE id=$1 AND theme_id=$2 RETURNING id,theme_id,locale,label,normalized_label,label_type`,
+    [labelId,themeId,locale,label,label.normalize('NFKC').replace(/\\s+/g,' ').trim(),input.labelType]);
+  if(!updated.rows[0]) throw new Error('Theme label not found.');
+  await db.query(`UPDATE qke_theme_nodes SET updated_by=$2,updated_at=now() WHERE id=$1`,[themeId,actorId]);
+  return updated.rows[0];
+}
+
+export async function deleteThemeLabel(db: ThemeSqlClient, themeId: string, labelId: string, actorId: string) {
+  const theme=await db.query<{id:string}>("SELECT id FROM qke_theme_nodes WHERE id=$1 AND status='draft' FOR UPDATE",[themeId]);
+  if(!theme.rows[0]) throw new Error('Draft theme not found.');
+  const label=await db.query<{locale:string;label_type:string}>('SELECT locale,label_type FROM qke_theme_labels WHERE id=$1 AND theme_id=$2 FOR UPDATE',[labelId,themeId]);
+  if(!label.rows[0]) throw new Error('Theme label not found.');
+  if(label.rows[0].locale==='ar'&&label.rows[0].label_type==='preferred'){
+    const alternatives=await db.query<{id:string}>("SELECT id FROM qke_theme_labels WHERE theme_id=$1 AND locale='ar' AND label_type='preferred' AND id<>$2",[themeId,labelId]);
+    if(!alternatives.rows[0]) throw new Error('A draft theme must retain a preferred Arabic label.');
+  }
+  await db.query('DELETE FROM qke_theme_labels WHERE id=$1 AND theme_id=$2',[labelId,themeId]);
+  await db.query('UPDATE qke_theme_nodes SET updated_by=$2,updated_at=now() WHERE id=$1',[themeId,actorId]);
+  return {themeId,labelId,deleted:true};
+}
+
+export async function supersedeThemeRelation(db: ThemeSqlClient, relationId: string, actorId: string, rationaleInput: string) {
+  const rationale=rationaleInput.trim();
+  if(!rationale||rationale.length>8000) throw new Error('A supersede rationale is required (max 8000 characters).');
+  const selected=await db.query<{claim_id:string;review_status:string}>(
+    `SELECT r.claim_id,c.review_status FROM qke_theme_relations r
+     JOIN knowledge_claims c ON c.id=r.claim_id WHERE r.id=$1 FOR UPDATE OF r,c`,[relationId]
+  );
+  const row=selected.rows[0];
+  if(!row) throw new Error('Theme relation not found.');
+  if(row.review_status==='superseded') throw new Error('Theme relation is already superseded.');
+  await db.query("UPDATE knowledge_claims SET review_status='superseded' WHERE id=$1",[row.claim_id]);
+  await db.query(`INSERT INTO claim_reviews(claim_id,reviewer_label,decision,rationale)
+    VALUES($1,$2,'request_changes',$3)`,[row.claim_id,actorId,rationale]);
+  return {relationId,claimId:row.claim_id,reviewStatus:'superseded' as const};
 }
