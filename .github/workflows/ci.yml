@@ -31,6 +31,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Apply PostgreSQL migrations and seed the approved QUL datasets
         env:
+          NODE_ENV: test
           DATABASE_DRIVER: postgres
           DATABASE_URL: postgresql://qke:qke@localhost:5432/qke
         run: node scripts/run-migrations.mjs && npm run data:seed:qul
