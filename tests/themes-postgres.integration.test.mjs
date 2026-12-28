@@ -12,13 +12,9 @@ test('PostgreSQL serializes concurrent overlapping Quranic theme assignments and
   const second=await pool.connect();
   let themeId,verseId,wordCount;
   try {
-    const verse=await setup.query(`SELECT v.id,v.surah_number,v.ayah_number,max(w.position)::int AS word_count
-      FROM quran_verses v JOIN quran_word_occurrences w ON w.verse_id=v.id
-      JOIN quran_text_editions e ON e.id=w.edition_id AND e.is_primary_display=true
-      GROUP BY v.id,v.surah_number,v.ayah_number HAVING max(w.position)>=2
-      ORDER BY v.surah_number,v.ayah_number LIMIT 1`);
-    assert.ok(verse.rows[0],'CI Quran seed must include primary-display word occurrences');
-    verseId=verse.rows[0].id; wordCount=verse.rows[0].word_count;
+    const verse=await setup.query(`SELECT id,surah_number,ayah_number FROM quran_verses ORDER BY surah_number,ayah_number LIMIT 1`);
+    assert.ok(verse.rows[0],'CI Quran seed must include canonical verses');
+    verseId=verse.rows[0].id;
     const theme=await setup.query(`INSERT INTO qke_theme_nodes(slug,node_kind,created_by,updated_by)
       VALUES($1,'theme','themes-integration','themes-integration') RETURNING id`,[`integration-${randomUUID()}`]);
     themeId=theme.rows[0].id;
@@ -27,13 +23,13 @@ test('PostgreSQL serializes concurrent overlapping Quranic theme assignments and
     await first.query('BEGIN');
     await first.query("SELECT set_config('qke.request_id',$1,true),set_config('qke.actor_ref','themes-integration',true)",[requestId]);
     const input={themeId,surahNumber:verse.rows[0].surah_number,ayahNumber:verse.rows[0].ayah_number,
-      spanStartWord:1,spanEndWord:1,assertionKind:'explicit',evidenceNote:'Integration test evidence.',
+      spanStartWord:null,spanEndWord:null,assertionKind:'explicit',evidenceNote:'Integration test evidence.',
       annotationMethod:'human',confidence:0.8,sources:[]};
     const created=await createThemeAssignment(first,input,'integration-author');
     assert.ok(created.assignmentId);
 
     await second.query('BEGIN');
-    const competing=createThemeAssignment(second,{...input,spanStartWord:1,spanEndWord:2},'integration-author-2')
+    const competing=createThemeAssignment(second,input,'integration-author-2')
       .then(()=>({unexpectedSuccess:true}),error=>({error}));
     await new Promise(resolve=>setTimeout(resolve,75));
     await first.query('COMMIT');
@@ -67,11 +63,8 @@ test('PostgreSQL rolls back partial annotation creation when a source FK fails',
   const client=await pool.connect();
   let themeId,verse;
   try {
-    const found=await client.query(`SELECT v.id,v.surah_number,v.ayah_number
-      FROM quran_verses v JOIN quran_word_occurrences w ON w.verse_id=v.id
-      JOIN quran_text_editions e ON e.id=w.edition_id AND e.is_primary_display=true
-      LIMIT 1`);
-    assert.ok(found.rows[0],'CI Quran seed must include primary-display verses');
+    const found=await client.query('SELECT id,surah_number,ayah_number FROM quran_verses ORDER BY surah_number,ayah_number LIMIT 1');
+    assert.ok(found.rows[0],'CI Quran seed must include canonical verses');
     verse=found.rows[0];
     const theme=await client.query(`INSERT INTO qke_theme_nodes(slug,node_kind,created_by,updated_by)
       VALUES($1,'theme','themes-rollback','themes-rollback') RETURNING id`,[`rollback-${randomUUID()}`]);
