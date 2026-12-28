@@ -53,10 +53,18 @@ test('approveTheme publishes only an independently reviewed child of a published
   assert.match(db.calls[1].sql, /FOR SHARE/);
 });
 
-test('retireTheme locks and retires a non-retired theme', async () => {
-  const db = lifecycleDb({ theme: { id: 'theme-1', status: 'published' } });
-  const result = await retireTheme(db, 'theme-1', 'admin-1');
-  assert.deepEqual(result, { id: 'theme-1', status: 'retired' });
-  assert.match(db.calls[0].sql, /FOR UPDATE/);
-  assert.match(db.calls[1].sql, /updated_by/);
+test('retireTheme locks and retires a non-retired theme with no active dependants', async () => {
+  const calls=[];
+  const db={async query(sql,values=[]){calls.push({sql,values});
+    if(sql.includes('SELECT id,status FROM qke_theme_nodes')) return {rows:[{id:'theme-1',status:'published'}]};
+    if(sql.includes('WITH RECURSIVE tree')) return {rows:[{count:'0'}]};
+    if(sql.includes('FROM qke_theme_assignments a')) return {rows:[{count:'0'}]};
+    if(sql.includes('FROM qke_theme_relations r')) return {rows:[{count:'0'}]};
+    if(sql.includes("SET status='retired'")) return {rows:[{id:'theme-1',status:'retired'}]};
+    return {rows:[]};
+  }};
+  const result=await retireTheme(db,'theme-1','admin-1');
+  assert.deepEqual(result,{id:'theme-1',status:'retired'});
+  assert.match(calls[0].sql,/FOR UPDATE/);
+  assert.ok(calls.some(x=>x.sql.includes("SET status='retired'")&&x.sql.includes('updated_by')));
 });
