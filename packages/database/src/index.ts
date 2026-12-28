@@ -37,10 +37,6 @@ export function resolveDatabaseDriver(env: NodeJS.ProcessEnv = process.env): Dat
   if (explicit === 'sqlite' || explicit === 'postgres' || explicit === 'postgresql') {
     return explicit === 'sqlite' ? 'sqlite' : 'postgres';
   }
-  const url = env.DATABASE_URL?.trim() ?? '';
-  if (env.NODE_ENV === 'production' && (url.startsWith('postgres://') || url.startsWith('postgresql://'))) {
-    return 'postgres';
-  }
   return 'sqlite';
 }
 
