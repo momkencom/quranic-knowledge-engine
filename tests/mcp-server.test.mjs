@@ -6,6 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import {
   ALL_MCP_TOOLS,
+  ADMIN_MUTABLE_TABLES,
   analyzeOAuthConsentRequest,
   authenticateMcpRequest,
   buildCodexFallbackManifest,
@@ -314,6 +315,24 @@ test('MCP supports API keys, Bearer PATs, scope enforcement, tool disabling, con
   assert.match(buildPluginIconSvg(), /<svg /);
   assert.match(buildPluginReadme('https://midad.example'), /https:\/\/midad\.example\/mcp/);
   assert.ok(ALL_MCP_TOOLS.length >= 41);
+  for (const name of [
+    'knowledge_sources_list',
+    'knowledge_claims_list',
+    'knowledge_lexicon_search',
+    'knowledge_topics_list',
+    'knowledge_entities_search',
+    'knowledge_chronology_list',
+    'knowledge_reports_list'
+  ]) assert.ok(ALL_MCP_TOOLS.some((tool) => tool.name === name), `missing ${name}`);
+
+  const toolNames = ALL_MCP_TOOLS.map((tool) => tool.name);
+  assert.equal(new Set(toolNames).size, toolNames.length, 'MCP tool names must be unique');
+  for (const name of ['db_create_row', 'db_update_row', 'db_delete_record']) {
+    assert.equal(toolNames.filter((toolName) => toolName === name).length, 1, `${name} must be registered exactly once`);
+  }
+  for (const table of ['sources', 'knowledge_claims', 'roots', 'topics', 'entities', 'chronology_claims', 'reports', 'qke_curated_themes']) {
+    assert.ok(ADMIN_MUTABLE_TABLES.has(table), `missing mutable table ${table}`);
+  }
 });
 
 test('OAuth 2.1 full lifecycle: metadata, DCR, PKCE S256, refresh rotation, reuse detection, client_credentials, revoke', async (t) => {
