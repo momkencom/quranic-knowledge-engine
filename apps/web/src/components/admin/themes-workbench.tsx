@@ -60,6 +60,8 @@ export function ThemesWorkbench({ locale }: { locale: string }) {
     } catch (e) { setError(e instanceof Error ? e.message : t('Request failed.','فشل الطلب.')); }
     finally { setLoading(false); }
   }
+  // Refresh when the selected taxonomy status filter changes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { void refresh(); }, [status]);
 
   async function create(event: FormEvent) {
