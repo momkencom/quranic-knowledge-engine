@@ -1,11 +1,12 @@
 import {
-  Body, Controller, Get, Inject, Param, ParseIntPipe, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards
+  Body, Controller, Delete, Get, Param, ParseIntPipe, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards
 } from '@nestjs/common';
 import type { AuthenticatedReviewer } from '../auth/auth.service.js';
 import { ThemesAdminGuard, ThemesEditorGuard, ThemesReviewerGuard } from './themes.guards.js';
 import { ThemesService } from './themes.service.js';
 
-interface ThemesAuthenticatedRequest { reviewer: AuthenticatedReviewer }
+interface ThemesAuthenticatedRequest { reviewer: AuthenticatedReviewer; requestId?: string }
+const actor = (request: ThemesAuthenticatedRequest) => ({ ...actor(request), requestId: request.requestId });
 
 @Controller('v1')
 export class ThemesController {
@@ -53,7 +54,7 @@ export class ThemesController {
   @Post('admin/themes')
   @UseGuards(ThemesEditorGuard)
   create(@Body() body: unknown, @Req() request: ThemesAuthenticatedRequest) {
-    return this.themes.create(body, request.reviewer);
+    return this.themes.create(body, actor(request));
   }
 
   @Patch('admin/themes/:id')
@@ -63,7 +64,7 @@ export class ThemesController {
     @Body() body: unknown,
     @Req() request: ThemesAuthenticatedRequest
   ) {
-    return this.themes.updateDraft(id, body, request.reviewer);
+    return this.themes.updateDraft(id, body, actor(request));
   }
 
   @Post('admin/themes/:id/labels')
@@ -72,6 +73,36 @@ export class ThemesController {
     return this.themes.addLabel(id, body);
   }
 
+
+  @Patch('admin/themes/:id/labels/:labelId')
+  @UseGuards(ThemesEditorGuard)
+  updateLabel(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('labelId', new ParseUUIDPipe()) labelId: string,
+    @Body() body: unknown,
+    @Req() request: ThemesAuthenticatedRequest
+  ) { return this.themes.updateLabel(id,labelId,body,actor(request)); }
+
+  @Delete('admin/themes/:id/labels/:labelId')
+  @UseGuards(ThemesEditorGuard)
+  deleteLabel(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('labelId', new ParseUUIDPipe()) labelId: string,
+    @Req() request: ThemesAuthenticatedRequest
+  ) { return this.themes.deleteLabel(id,labelId,actor(request)); }
+
+  @Get('admin/themes/:id/relations')
+  @UseGuards(ThemesEditorGuard)
+  listRelations(@Param('id', new ParseUUIDPipe()) id: string) { return this.themes.listThemeRelations(id); }
+
+  @Post('admin/theme-relations/:id/supersede')
+  @UseGuards(ThemesReviewerGuard)
+  supersedeRelation(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() body: unknown,
+    @Req() request: ThemesAuthenticatedRequest
+  ) { return this.themes.supersedeRelation(id,body,actor(request)); }
+
   @Post('admin/themes/:id/relations')
   @UseGuards(ThemesEditorGuard)
   addRelation(
@@ -79,25 +110,25 @@ export class ThemesController {
     @Body() body: unknown,
     @Req() request: ThemesAuthenticatedRequest
   ) {
-    return this.themes.addRelation(id, body, request.reviewer);
+    return this.themes.addRelation(id, body, actor(request));
   }
 
   @Post('admin/themes/:id/retire')
   @UseGuards(ThemesAdminGuard)
   retireTheme(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: ThemesAuthenticatedRequest) {
-    return this.themes.retireTheme(id, request.reviewer);
+    return this.themes.retireTheme(id, actor(request));
   }
 
   @Post('admin/themes/:id/submit')
   @UseGuards(ThemesEditorGuard)
   submitTheme(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: ThemesAuthenticatedRequest) {
-    return this.themes.submit(id, request.reviewer);
+    return this.themes.submit(id, actor(request));
   }
 
   @Post('admin/themes/:id/approve')
   @UseGuards(ThemesReviewerGuard)
   approveTheme(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: ThemesAuthenticatedRequest) {
-    return this.themes.approveTheme(id, request.reviewer);
+    return this.themes.approveTheme(id, actor(request));
   }
 
   @Get('admin/theme-assignments')
@@ -115,13 +146,30 @@ export class ThemesController {
   @Post('admin/theme-assignments')
   @UseGuards(ThemesEditorGuard)
   createAssignment(@Body() body: unknown, @Req() request: ThemesAuthenticatedRequest) {
-    return this.themes.createAssignment(body, request.reviewer);
+    return this.themes.createAssignment(body, actor(request));
   }
+
+
+  @Patch('admin/theme-assignments/:id')
+  @UseGuards(ThemesEditorGuard)
+  updateAssignment(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() body: unknown,
+    @Req() request: ThemesAuthenticatedRequest
+  ) { return this.themes.updateAssignment(id,body,actor(request)); }
+
+  @Post('admin/theme-assignments/:id/supersede')
+  @UseGuards(ThemesReviewerGuard)
+  supersedeAssignment(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() body: unknown,
+    @Req() request: ThemesAuthenticatedRequest
+  ) { return this.themes.supersedeAssignment(id,body,actor(request)); }
 
   @Post('admin/theme-assignments/:id/submit')
   @UseGuards(ThemesEditorGuard)
   submitAssignment(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: ThemesAuthenticatedRequest) {
-    return this.themes.submitAssignment(id, request.reviewer);
+    return this.themes.submitAssignment(id, actor(request));
   }
 
   @Post('admin/theme-assignments/:id/reject')
@@ -131,12 +179,12 @@ export class ThemesController {
     @Body() body: unknown,
     @Req() request: ThemesAuthenticatedRequest
   ) {
-    return this.themes.rejectAssignment(id, request.reviewer, body);
+    return this.themes.rejectAssignment(id, actor(request), body);
   }
 
   @Post('admin/theme-assignments/:id/approve')
   @UseGuards(ThemesReviewerGuard)
   approveAssignment(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: ThemesAuthenticatedRequest) {
-    return this.themes.approveAssignment(id, request.reviewer);
+    return this.themes.approveAssignment(id, actor(request));
   }
 }
