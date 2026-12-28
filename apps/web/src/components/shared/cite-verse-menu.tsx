@@ -161,7 +161,7 @@ export function CiteVerseMenu({
               type="button"
               aria-label={labelText}
               title={labelText}
-              className={`cursor-pointer opacity-70 transition-opacity hover:text-primary hover:opacity-100 ${className ?? ''}`}
+              className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-md cursor-pointer opacity-70 transition-opacity hover:text-primary hover:opacity-100 ${className ?? ''}`}
             >
               {copiedTrigger ? (
                 <Check className="size-3 text-primary" />
