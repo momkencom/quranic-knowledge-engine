@@ -305,6 +305,7 @@ export async function invokeMcpTool(
 
   try {
     let result: Awaited<ReturnType<McpToolDefinition['execute']>>;
+    let execArgs = args;
     if (policy.requiresConfirmation || dryRun) {
       if (!confirmationToken) {
         const preview = tool.buildPreview
@@ -358,10 +359,10 @@ export async function invokeMcpTool(
           principal,
           publicBaseUrl,
           policy,
-          confirmationToken
+          confirmationToken: confirmationToken || undefined
         });
         await markConfirmationExecuted(txDb, verified.record.id, principal.userId, out.data);
-        return { out };
+        return { out, execArgs: verified.record.args };
       });
       if ('error' in execution) {
         await recordAuditLog(db, {
@@ -377,6 +378,7 @@ export async function invokeMcpTool(
         return { content: [{ type: 'text', text: execution.error }], isError: true };
       }
       result = execution.out;
+      execArgs = execution.execArgs;
     } else {
       result = await tool.execute(args, {
         db,
