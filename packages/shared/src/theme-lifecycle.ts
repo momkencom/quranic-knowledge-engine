@@ -161,9 +161,9 @@ export async function approveThemeAssignment(db: ThemeSqlClient, assignmentId: s
   if(row.review_status!=='under_review') throw new Error('Only annotations under review can be approved.');
   const theme=await db.query<{status:string}>('SELECT status FROM qke_theme_nodes WHERE id=$1 FOR SHARE',[row.theme_id]);
   if(theme.rows[0]?.status!=='published') throw new Error('The assigned theme must be published before annotation approval.');
-  const sources=await db.query<{count:string}>(\"SELECT count(*)::text AS count FROM claim_sources WHERE claim_id=$1 AND support_type IN ('supports','quotes')\",[row.claim_id]);
+  const sources=await db.query<{count:string}>(`SELECT count(*)::text AS count FROM claim_sources WHERE claim_id=$1 AND support_type IN ('supports','quotes')`,[row.claim_id]);
   if(Number(sources.rows[0]?.count??0)<1) throw new Error('At least one supporting source citation is required before approval.');
-  const updated=await db.query(\"UPDATE knowledge_claims SET review_status='approved' WHERE id=$1 AND review_status='under_review' RETURNING id\",[row.claim_id]);
+  const updated=await db.query(`UPDATE knowledge_claims SET review_status='approved' WHERE id=$1 AND review_status='under_review' RETURNING id`,[row.claim_id]);
   if(!updated.rows[0]) throw new Error('Assignment state changed before approval.');
   await db.query(`INSERT INTO claim_reviews(claim_id,reviewer_label,decision,rationale)
     VALUES($1,$2,'approve','Approved through Quranic Themes review workflow.')`,[row.claim_id,reviewerLabel]);
@@ -183,10 +183,29 @@ export async function rejectThemeAssignment(db: ThemeSqlClient, assignmentId: st
   if(!row) throw new Error('Theme assignment not found.');
   if(row.created_by===actorId) throw new Error('Independent review is required; the author cannot reject their own annotation.');
   if(row.review_status!=='under_review') throw new Error('Only annotations under review can be rejected.');
-  const updated=await db.query(\"UPDATE knowledge_claims SET review_status='rejected' WHERE id=$1 AND review_status='under_review' RETURNING id\",[row.claim_id]);
+  const updated=await db.query(`UPDATE knowledge_claims SET review_status='rejected' WHERE id=$1 AND review_status='under_review' RETURNING id`,[row.claim_id]);
   if(!updated.rows[0]) throw new Error('Assignment state changed before rejection.');
   await db.query(`INSERT INTO claim_reviews(claim_id,reviewer_label,decision,rationale) VALUES($1,$2,'reject',$3)`,[row.claim_id,reviewerLabel,rationale]);
   await db.query(`INSERT INTO qke_theme_assignment_events(assignment_id,event_type,actor_ref,note)
     VALUES($1,'rejected',$2,$3)`,[assignmentId,actorId,rationale]);
   return {assignmentId,reviewStatus:'rejected' as const};
+}
+
+export async function createThemeAssignment(db: ThemeSqlClient, input: import('./quranic-themes.js').CreateThemeAssignmentInput, actorId: string) {
+  const verse = await db.query<{id:string}>('SELECT id FROM quran_verses WHERE surah_number=$1 AND ayah_number=$2',[input.surahNumber,input.ayahNumber]);
+  if (!verse.rows[0]) throw new Error('Canonical Quran verse not found.');
+  const theme = await db.query<{id:string}>("SELECT id FROM qke_theme_nodes WHERE id=$1 AND status IN ('draft','under_review','published') FOR SHARE",[input.themeId]);
+  if (!theme.rows[0]) throw new Error('Theme not found.');
+  await assertNoOverlappingThemeAssignment(db,{themeId:input.themeId,verseId:verse.rows[0].id,spanStartWord:input.spanStartWord,spanEndWord:input.spanEndWord});
+  if (input.spanStartWord !== null) {
+    const wordCount = await db.query<{count:string}>(`SELECT max(w.position)::text AS count FROM quran_word_occurrences w JOIN quran_text_editions e ON e.id=w.edition_id WHERE w.verse_id=$1 AND e.is_primary_display=true`,[verse.rows[0].id]);
+    const count = Number(wordCount.rows[0]?.count ?? 0);
+    if (!count || input.spanEndWord! > count) throw new Error('Word span exceeds the canonical word-occurrence range for this verse.');
+  }
+  const claim = await db.query<{id:string}>(`INSERT INTO knowledge_claims(subject_type,subject_id,predicate,object_type,object_id,claim_kind,methodology,confidence,review_status) VALUES('quran_verse',$1,'has_theme','qke_theme',$2,'thematic_annotation',$3,$4,'draft') RETURNING id`,[verse.rows[0].id,input.themeId,input.annotationMethod,input.confidence]);
+  const claimId = claim.rows[0]!.id;
+  for (const source of input.sources) await db.query('INSERT INTO claim_sources(claim_id,source_reference_id,support_type,note) VALUES($1,$2,$3,$4)',[claimId,source.sourceReferenceId,source.supportType,source.note]);
+  const assignment = await db.query<{id:string}>(`INSERT INTO qke_theme_assignments(theme_id,verse_id,span_start_word,span_end_word,assertion_kind,evidence_note,annotation_method,confidence,claim_id,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,[input.themeId,verse.rows[0].id,input.spanStartWord,input.spanEndWord,input.assertionKind,input.evidenceNote,input.annotationMethod,input.confidence,claimId,actorId]);
+  await db.query(`INSERT INTO qke_theme_assignment_events(assignment_id,event_type,actor_ref,note) VALUES($1,'created',$2,'Created as draft annotation.')`,[assignment.rows[0]!.id,actorId]);
+  return {assignmentId:assignment.rows[0]!.id,claimId,reviewStatus:'draft' as const};
 }
