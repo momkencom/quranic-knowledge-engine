@@ -269,6 +269,51 @@ export class ThemesService {
     } catch(error) { throw this.mapThemeError(error); }
   }
 
+
+  async adminGetTheme(id:string) {
+    const result=await this.database.query<Record<string,unknown>>(
+      `SELECT n.*,
+        COALESCE((SELECT jsonb_agg(jsonb_build_object('id',l.id,'locale',l.locale,'label',l.label,'labelType',l.label_type)
+          ORDER BY l.locale,l.label_type) FROM qke_theme_labels l WHERE l.theme_id=n.id),'[]'::jsonb) AS labels
+       FROM qke_theme_nodes n WHERE n.id=$1`,[id]);
+    if(!result.rows[0]) throw new NotFoundException('Theme not found.');
+    return {theme:result.rows[0]};
+  }
+
+  async getAssignment(id:string) {
+    const result=await this.database.query<Record<string,unknown>>(
+      `SELECT a.*,c.review_status,c.id AS claim_id,v.surah_number,v.ayah_number,
+        COALESCE((SELECT jsonb_agg(jsonb_build_object('sourceReferenceId',cs.source_reference_id,'supportType',cs.support_type,'note',cs.note)
+          ORDER BY cs.source_reference_id,cs.support_type) FROM claim_sources cs WHERE cs.claim_id=c.id),'[]'::jsonb) AS sources
+       FROM qke_theme_assignments a JOIN knowledge_claims c ON c.id=a.claim_id
+       JOIN quran_verses v ON v.id=a.verse_id WHERE a.id=$1`,[id]);
+    if(!result.rows[0]) throw new NotFoundException('Theme assignment not found.');
+    return {assignment:result.rows[0]};
+  }
+
+  async getThemeRelation(id:string) {
+    const result=await this.database.query<Record<string,unknown>>(
+      `SELECT r.*,c.review_status,
+        COALESCE((SELECT jsonb_agg(jsonb_build_object('sourceReferenceId',cs.source_reference_id,'supportType',cs.support_type,'note',cs.note)
+          ORDER BY cs.source_reference_id,cs.support_type) FROM claim_sources cs WHERE cs.claim_id=c.id),'[]'::jsonb) AS sources
+       FROM qke_theme_relations r JOIN knowledge_claims c ON c.id=r.claim_id WHERE r.id=$1`,[id]);
+    if(!result.rows[0]) throw new NotFoundException('Theme relation not found.');
+    return {relation:result.rows[0]};
+  }
+
+  async listPublishedThemeRelations(themeId:string) {
+    const result=await this.database.query<Record<string,unknown>>(
+      `SELECT r.id,r.subject_theme_id,r.relation_type,r.object_theme_id,r.evidence_note,
+        sn.slug AS subject_slug,onode.slug AS object_slug
+       FROM qke_theme_relations r
+       JOIN knowledge_claims c ON c.id=r.claim_id AND c.review_status='approved'
+       JOIN qke_theme_nodes sn ON sn.id=r.subject_theme_id AND sn.status='published'
+       JOIN qke_theme_nodes onode ON onode.id=r.object_theme_id AND onode.status='published'
+       WHERE r.subject_theme_id=$1 OR r.object_theme_id=$1
+       ORDER BY r.relation_type,r.id`,[themeId]);
+    return {relations:result.rows,total:result.rows.length};
+  }
+
   async listThemeRelations(themeId: string) {
     const result=await this.database.query<Record<string,unknown>>(
       `SELECT r.id,r.subject_theme_id,r.relation_type,r.object_theme_id,r.evidence_note,r.claim_id,
