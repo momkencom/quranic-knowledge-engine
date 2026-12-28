@@ -618,3 +618,91 @@ test('QUL knowledge MCP tools and Uthmani QUL verse context work end-to-end', as
   assert.equal(ctxData?.similarAyahs?.length, 1);
   assert.deepEqual(ctxData?.divisions?.juz, [3]);
 });
+
+test('MCP guarded CRUD supports project-curated theme records with two-step confirmation', async (t) => {
+  const { db, dir } = createTempMcpDb();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const adminId = 'admin-db-crud';
+  await db.query(
+    "INSERT INTO qke_users (id, email, display_name, password_hash, status, created_at) VALUES ($1,$2,$3,$4,'active',$5)",
+    [adminId, 'db-crud@example.com', 'DB CRUD Admin', await hashPassword('StrongPassword123!'), new Date().toISOString()]
+  );
+  await db.query('INSERT INTO qke_user_roles (user_id, role_id) VALUES ($1,$2)', [adminId, 'r-admin']);
+  await db.query(`
+    CREATE TABLE qke_curated_themes (
+      id TEXT PRIMARY KEY,
+      theme_text TEXT NOT NULL,
+      surah_number INTEGER NOT NULL,
+      ayah_from INTEGER NOT NULL,
+      ayah_to INTEGER NOT NULL,
+      keywords TEXT NOT NULL DEFAULT '',
+      total_ayahs INTEGER NOT NULL DEFAULT 1,
+      notes TEXT,
+      source_dataset_key TEXT,
+      status TEXT NOT NULL DEFAULT 'draft',
+      created_at TEXT,
+      updated_at TEXT
+    )
+  `);
+
+  const key = await createApiKey(db, {
+    label: 'DB CRUD Admin',
+    ownerUserId: adminId,
+    createdByUserId: adminId,
+    tokenKind: 'bearer_pat',
+    scopes: ['db:admin']
+  });
+  const principal = await authenticateMcpRequest(
+    db,
+    new Request('https://midad.example/mcp', { headers: { Authorization: `Bearer ${key.secret}` } })
+  );
+  assert.ok(principal);
+
+  let requestId = 500;
+  async function confirmedCall(name, args) {
+    const dry = await handleJsonRpcMessage(
+      db,
+      principal,
+      { jsonrpc: '2.0', id: requestId++, method: 'tools/call', params: { name, arguments: args } },
+      'https://midad.example'
+    );
+    const preview = dry.response?.result?.structuredContent;
+    assert.equal(preview?.confirmationRequired, true, `${name} must require confirmation`);
+    assert.ok(preview?.confirmationToken);
+    const executed = await handleJsonRpcMessage(
+      db,
+      principal,
+      {
+        jsonrpc: '2.0',
+        id: requestId++,
+        method: 'tools/call',
+        params: { name, arguments: { ...args, confirmationToken: preview.confirmationToken } }
+      },
+      'https://midad.example'
+    );
+    assert.equal(executed.response?.result?.isError, undefined, executed.response?.result?.content?.[0]?.text);
+    return executed.response?.result?.structuredContent;
+  }
+
+  const created = await confirmedCall('db_create_row', {
+    table: 'qke_curated_themes',
+    values: { id: 'theme-1', theme_text: 'التوحيد', surah_number: 1, ayah_from: 1, ayah_to: 7, status: 'draft' }
+  });
+  assert.equal(created?.created?.row?.id, 'theme-1');
+
+  const updated = await confirmedCall('db_update_row', {
+    table: 'qke_curated_themes',
+    primaryKey: { id: 'theme-1' },
+    values: { theme_text: 'توحيد الله' }
+  });
+  assert.equal(updated?.updated?.row?.theme_text, 'توحيد الله');
+
+  const deleted = await confirmedCall('db_delete_record', {
+    table: 'qke_curated_themes',
+    primaryKey: { id: 'theme-1' }
+  });
+  assert.equal(deleted?.deleted?.deletedCount, 1);
+  const remaining = await db.query("SELECT COUNT(*) AS c FROM qke_curated_themes");
+  assert.equal(Number(remaining.rows[0]?.c ?? 0), 0);
+});
