@@ -543,6 +543,12 @@ test('QUL knowledge MCP tools and Uthmani QUL verse context work end-to-end', as
     "INSERT INTO qke_topics (id, topic_id, name_en, name_ar, is_thematic, is_ontology, ayahs_json, status) VALUES ('t1', 101, 'Throne Verse', 'آية الكرسي', 1, 0, '[\"2:255\"]', 'published')"
   );
   await db.query(
+    "INSERT INTO qke_topics (id, topic_id, name_en, name_ar, description_clean, is_thematic, is_ontology, ayahs_json, status) VALUES ('t2', 102, 'Adam', 'آدَم', 'The first human and prophet.', 0, 1, '[\"2:31\"]', 'published')"
+  );
+  await db.query(
+    "INSERT INTO qke_topics (id, topic_id, name_en, name_ar, description_clean, is_thematic, is_ontology, ayahs_json, status) VALUES ('t3', 103, 'Prophets', 'الأنبياء', 'Prophets and messengers.', 1, 0, '[\"2:136\"]', 'published')"
+  );
+  await db.query(
     "INSERT INTO qke_similar_ayahs (id, verse_key, surah_number, ayah_number, matched_ayah_key, matched_surah_number, matched_ayah_number, matched_words_count, coverage, score, status) VALUES ('s1', '2:255', 2, 255, '3:2', 3, 2, 6, 80, 92, 'published')"
   );
   await db.query(
@@ -581,6 +587,42 @@ test('QUL knowledge MCP tools and Uthmani QUL verse context work end-to-end', as
     'https://midad.example'
   );
   assert.equal(topicsRes.response?.result?.structuredContent?.count, 1);
+
+  const arabicTopicRes = await handleJsonRpcMessage(
+    db,
+    principal,
+    { jsonrpc: '2.0', id: 106, method: 'tools/call', params: { name: 'knowledge_search_topics', arguments: { q: 'ادم' } } },
+    'https://midad.example'
+  );
+  assert.deepEqual(
+    arabicTopicRes.response?.result?.structuredContent?.topics?.map((topic) => topic.id),
+    ['t2'],
+    'Arabic topic search must normalize alef/hamza and diacritics'
+  );
+
+  const arabicPluralTopicRes = await handleJsonRpcMessage(
+    db,
+    principal,
+    { jsonrpc: '2.0', id: 107, method: 'tools/call', params: { name: 'knowledge_search_topics', arguments: { q: 'الانبياء' } } },
+    'https://midad.example'
+  );
+  assert.deepEqual(
+    arabicPluralTopicRes.response?.result?.structuredContent?.topics?.map((topic) => topic.id),
+    ['t3'],
+    'Arabic topic search must normalize hamza forms'
+  );
+
+  const englishTopicRes = await handleJsonRpcMessage(
+    db,
+    principal,
+    { jsonrpc: '2.0', id: 108, method: 'tools/call', params: { name: 'knowledge_search_topics', arguments: { q: 'prophet' } } },
+    'https://midad.example'
+  );
+  assert.deepEqual(
+    englishTopicRes.response?.result?.structuredContent?.topics?.map((topic) => topic.id),
+    ['t3'],
+    'English topic search must remain case-insensitive'
+  );
 
   const mutRes = await handleJsonRpcMessage(
     db,
