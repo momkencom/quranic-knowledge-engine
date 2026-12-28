@@ -27,7 +27,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --no-audit --no-fund
+          cache: npm
+      - run: npm ci --no-audit --no-fund
       - name: Apply PostgreSQL migrations and seed the approved QUL datasets
         env:
           DATABASE_DRIVER: postgres
@@ -36,7 +37,12 @@ jobs:
       - run: npm run mcp:build
       - run: npm run build --workspace=@qke/database
       - run: npm run api:build
-      - run: node --test tests/*.test.mjs
+      - run: npm run test:themes --workspace=@qke/api
+      - name: Run unit and PostgreSQL integration tests
+        env:
+          DATABASE_DRIVER: postgres
+          DATABASE_URL: postgresql://qke:qke@localhost:5432/qke
+        run: node --test tests/*.test.mjs
       - name: Verify QUL PostgreSQL query paths
         env:
           DATABASE_DRIVER: postgres

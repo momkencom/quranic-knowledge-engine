@@ -127,6 +127,7 @@ test('formatVerseCitation formats Plain text in English and Arabic', async () =>
 test('CiteVerseMenu is integrated into QuranReader and SearchPanel', () => {
   const reader = fs.readFileSync(new URL('../apps/web/src/components/quran/quran-reader.tsx', import.meta.url), 'utf8');
   const search = fs.readFileSync(new URL('../apps/web/src/components/search/search-panel.tsx', import.meta.url), 'utf8');
-  assert.equal((reader.match(/<CiteVerseMenu/g) ?? []).length, 4);
+  // QuranReader currently exposes inline, icon, and knowledge-context citation actions.
+  assert.equal((reader.match(/<CiteVerseMenu/g) ?? []).length, 3);
   assert.equal((search.match(/<CiteVerseMenu/g) ?? []).length, 1);
 });

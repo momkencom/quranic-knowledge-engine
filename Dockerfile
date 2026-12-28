@@ -5,14 +5,14 @@ WORKDIR /app
 
 ENV NEXT_TELEMETRY_DISABLED=1
 
-COPY package.json ./
+COPY package.json package-lock.json ./
 COPY apps ./apps
 COPY packages ./packages
 COPY database ./database
 COPY scripts ./scripts
 COPY resources ./resources
 
-RUN npm install --workspaces --include-workspace-root --no-audit --no-fund
+RUN npm ci --workspaces --include-workspace-root --no-audit --no-fund
 RUN npm run mcp:build
 RUN npm run build --workspace=@qke/database
 RUN npm run api:build

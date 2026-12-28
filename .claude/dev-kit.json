@@ -1,0 +1,15 @@
+{
+  "tracker": {
+    "type": "github",
+    "repo": "momkencom/quranic-knowledge-engine"
+  },
+  "stacks": ["react"],
+  "prHost": "github",
+  "gates": {
+    "coverage": { "mode": "auto", "min": 95 },
+    "e2e": { "mode": "auto" }
+  },
+  "test": {
+    "coverageCommands": []
+  }
+}

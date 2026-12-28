@@ -70,6 +70,7 @@ function routeTitle(pathname: string, ar: boolean): string {
   if (pathname.startsWith('/review/morphology/login')) return ar ? 'تسجيل دخول المراجع' : 'Reviewer sign in';
   if (pathname.startsWith('/review/morphology')) return ar ? 'مراجعة الصرف' : 'Morphology Review';
   if (pathname.startsWith('/admin/morphology/licenses')) return ar ? 'تراخيص المصادر' : 'Source Licenses';
+  if (pathname.startsWith('/admin/themes')) return ar ? 'إدارة الموضوعات القرآنية' : 'Quranic Themes';
   if (pathname.startsWith('/admin/collections')) return ar ? 'إدارة الأنماط' : 'Manage Patterns';
   if (pathname.startsWith('/admin/datasets')) return ar ? 'حزم QUL والمعرفة' : 'QUL Datasets';
   if (pathname.startsWith('/admin/mcp')) return ar ? 'خادم MCP' : 'MCP Server';
@@ -147,6 +148,12 @@ function CloudShellContent({
         permission: 'qke.morphology.review.read'
       },
       {
+        href: '/admin/themes',
+        label: ar ? 'الموضوعات القرآنية' : 'Quranic themes',
+        icon: BookOpenText,
+        permission: 'qke.themes.manage'
+      },
+      {
         href: '/admin/collections',
         label: ar ? 'إدارة الأنماط' : 'Manage patterns',
         icon: Shapes,
@@ -190,6 +197,9 @@ function CloudShellContent({
       }
     ];
     return all.filter((item) => {
+      if (item.href === '/admin/themes') {
+        return perms.has('qke.themes.manage') || perms.has('qke.themes.review');
+      }
       if (item.href === '/admin/collections') {
         return perms.has('qke.quran.import') || perms.has('qke.morphology.review.decide');
       }

@@ -15,7 +15,7 @@
     "qke-mcp": "./dist/cli.js"
   },
   "scripts": {
-    "build": "../../node_modules/.bin/tsc -p tsconfig.json",
+    "build": "npm run build --workspace=@qke/shared && ../../node_modules/.bin/tsc -p tsconfig.json",
     "dev": "../../node_modules/.bin/tsc -p tsconfig.json && node dist/cli.js --http",
     "start": "node dist/cli.js --http",
     "start:http": "node dist/cli.js --http",
@@ -23,7 +23,8 @@
     "typecheck": "../../node_modules/.bin/tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "pg": "^8.16.3"
+    "pg": "^8.16.3",
+    "@qke/shared": "*"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

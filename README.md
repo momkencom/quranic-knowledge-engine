@@ -18,10 +18,10 @@ An evidence-first, multilingual Quranic knowledge engine for searching, studying
 
 ## Local Setup & Data Commands
 
-Requirements: Node.js 22+, npm 10+ (or pnpm 10+).
+Requirements: Node.js 22+ and npm 10.9.4 (the repository-pinned package manager).
 
 ```bash
-npm install
+npm ci
 npm run data:seed:hafs     # KFGQPC Hafs Smart v8 display layer (runs automatically on predev/prestart)
 npm run data:merge:qul     # Merge approved QUL datasets from resources/qul-bundle.zip into Midad DB
 npm run dev                # Start Next.js web app on http://localhost:3000
