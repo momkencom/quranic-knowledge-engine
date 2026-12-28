@@ -9,6 +9,7 @@ import {
 } from '../packages/database/dist/index.js';
 import { resolveDbDriver as resolveHafsDbDriver } from '../scripts/seed-hafs-smart.mjs';
 import { resolveDbDriver as resolveQulDbDriver } from '../scripts/merge-qul-to-midad.mjs';
+import { resolveDbDriver as resolveMcpDbDriver } from '../apps/mcp/dist/db.js';
 
 test('SQLite is the default in development and production; PostgreSQL requires explicit opt-in', () => {
   assert.equal(resolveDatabaseDriver({}), 'sqlite');
@@ -36,7 +37,7 @@ test('SQLite is the default in development and production; PostgreSQL requires e
     }),
     'sqlite'
   );
-  for (const resolver of [resolveHafsDbDriver, resolveQulDbDriver]) {
+  for (const resolver of [resolveHafsDbDriver, resolveQulDbDriver, resolveMcpDbDriver]) {
     assert.equal(resolver({ NODE_ENV: 'production', DATABASE_URL: 'postgres://user:pass@localhost:5432/qke' }), 'sqlite');
     assert.equal(resolver({ NODE_ENV: 'development', DATABASE_DRIVER: 'postgres', DATABASE_URL: 'postgres://user:pass@localhost:5432/qke' }), 'sqlite');
     assert.equal(resolver({ NODE_ENV: 'test', DATABASE_DRIVER: 'postgres', DATABASE_URL: 'postgres://user:pass@localhost:5432/qke' }), 'postgres');
