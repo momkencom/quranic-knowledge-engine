@@ -19,14 +19,17 @@ export const REPO_ROOT = path.resolve(__dirname, '..');
 const DEFAULT_BUNDLE = path.join(REPO_ROOT, 'resources', 'qul-bundle.zip');
 const RESOURCES_DIR = path.join(REPO_ROOT, 'resources');
 const RESOURCE_SUBDIRS = [
-  'ayah-theme',
   'ayah-topics',
-  'morphology',
   'mutashabihat',
   'quran-metadata',
   'quran-script',
   'similar-ayah'
 ];
+const EXCLUDED_RESOURCE_PREFIXES = ['ayah-theme/', 'morphology/'];
+
+export function isExcludedQulResource(resourcePath) {
+  return EXCLUDED_RESOURCE_PREFIXES.some((prefix) => resourcePath.startsWith(prefix));
+}
 const CANONICAL_SOURCE_ID = '00000000-0000-4000-8200-000000000001';
 const CANONICAL_BATCH_ID = '00000000-0000-4000-8300-000000000001';
 
@@ -226,6 +229,7 @@ export function loadQulBundle(bundlePath = DEFAULT_BUNDLE) {
 
   try {
     for (const [resourcePath, archive] of outer) {
+      if (isExcludedQulResource(resourcePath)) continue;
       if (!/\.(json|db|sqlite)\.(zip|bz2)$/i.test(resourcePath)) continue;
       const isDb = /\.(db|sqlite)\.zip$/i.test(resourcePath);
       const siblingJson = resourcePath.replace(/\.(db|sqlite)\.zip$/i, '.json.zip');
@@ -932,8 +936,6 @@ export function mergeQulSqlite(sqlitePath, bundlePath = DEFAULT_BUNDLE, opts = {
         const sampleMeta = db.prepare('SELECT metadata FROM qke_qul_datasets LIMIT 1').get();
         const parsedMeta = safeJsonParse(sampleMeta?.metadata, {});
         if (parsedMeta?.bundleSha256 === bundleSha256) {
-          const resourcesRoot = path.dirname(bundlePath || DEFAULT_BUNDLE);
-          seedMorphologySqlite(db, resourcesRoot);
           return {
             driver: 'sqlite',
             sqlitePath,
@@ -1157,7 +1159,6 @@ export function mergeQulSqlite(sqlitePath, bundlePath = DEFAULT_BUNDLE, opts = {
       }
 
       const canonicalProjection = seedCanonicalCorpusSqlite(db, now, data.bundleSha256);
-      seedMorphologySqlite(db, resourcesRoot);
 
       db.exec('COMMIT');
 
