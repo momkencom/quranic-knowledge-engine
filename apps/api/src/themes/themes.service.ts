@@ -244,7 +244,7 @@ export class ThemesService {
     if(!body||typeof body!=='object'||Array.isArray(body)) throw new BadRequestException('Request body must be an object.');
     const locale=typeof body.locale==='string'?body.locale.trim().toLowerCase():'';
     const label=typeof body.label==='string'?body.label.trim():'';
-    const labelType=typeof body.labelType==='string'?body.labelType:'alternate';
+    const labelType=typeof body.labelType==='string'?body.labelType:'';
     if(!/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(locale)||!label||label.length>240||
       !['preferred','alternate','transliteration','keyword'].includes(labelType)) throw new BadRequestException('Invalid localized label.');
     try {
