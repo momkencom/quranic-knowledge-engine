@@ -82,8 +82,29 @@ async function runHttp() {
       return writeJson(200, getAuthorizationServerMetadata(baseUrl));
     }
 
+    const configuredBodyLimit = Number(process.env.QKE_MCP_MAX_BODY_BYTES ?? 1_048_576);
+    const maxBodyBytes = Number.isSafeInteger(configuredBodyLimit)
+      ? Math.min(10_485_760, Math.max(1_024, configuredBodyLimit))
+      : 1_048_576;
     const chunks: Buffer[] = [];
-    for await (const chunk of req) chunks.push(chunk as Buffer);
+    let receivedBytes = 0;
+    let bodyTooLarge = false;
+    for await (const chunk of req) {
+      const buffer = chunk as Buffer;
+      receivedBytes += buffer.byteLength;
+      if (receivedBytes > maxBodyBytes) {
+        bodyTooLarge = true;
+        chunks.length = 0;
+        continue;
+      }
+      if (!bodyTooLarge) chunks.push(buffer);
+    }
+    if (bodyTooLarge) {
+      return writeJson(413, {
+        error: 'payload_too_large',
+        error_description: `Request body exceeds the configured ${maxBodyBytes}-byte limit.`
+      });
+    }
     const bodyBuffer = Buffer.concat(chunks);
     const headers = new Headers();
     for (const [k, v] of Object.entries(req.headers)) {
