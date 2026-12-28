@@ -193,6 +193,7 @@ export class ThemesService {
       if (error instanceof HttpException) throw error;
       const message = error instanceof Error ? error.message : 'Theme lifecycle operation failed.';
       if (message.toLowerCase().includes('not found')) throw new NotFoundException(message);
+      if (message.toLowerCase().includes('independent review') || message.toLowerCase().includes('cannot approve') || message.toLowerCase().includes('cannot reject') || message.toLowerCase().includes('cannot supersede')) throw new ConflictException(message);
       if (message.toLowerCase().includes('required') || message.toLowerCase().includes('invalid') || message.toLowerCase().includes('exceeds')) throw new BadRequestException(message);
       throw new ConflictException(message);
     } finally { client.release(); }
