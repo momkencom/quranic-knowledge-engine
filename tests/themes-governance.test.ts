@@ -16,7 +16,7 @@ function executionContext(authorization = 'Bearer valid-token') {
   const request = { headers: { authorization } };
   return {
     context: {
-      switchToHttp: () => ({ getRequest: () => request })
+      switchToHttp: () => ({ getRequest: () => request, getResponse: () => ({ setHeader: () => {} }) })
     } as unknown as ExecutionContext
   };
 }
