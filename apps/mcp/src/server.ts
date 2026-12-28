@@ -169,6 +169,35 @@ export async function handleJsonRpcMessage(
   }
 }
 
+function isAllowedMcpOrigin(request: Request): boolean {
+  const origin = request.headers.get('origin')?.trim();
+  if (!origin) return true;
+  if (origin === 'null') return false;
+
+  let normalizedOrigin: string;
+  try {
+    const parsed = new URL(origin);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+    if (origin !== parsed.origin) return false;
+    normalizedOrigin = parsed.origin;
+  } catch {
+    return false;
+  }
+
+  const allowed = new Set<string>([new URL(request.url).origin]);
+  for (const configured of (process.env.QKE_MCP_ALLOWED_ORIGINS ?? '').split(',')) {
+    const candidate = configured.trim();
+    if (!candidate) continue;
+    try {
+      const parsed = new URL(candidate);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') allowed.add(parsed.origin);
+    } catch {
+      // Ignore malformed configuration entries rather than widening the allowlist.
+    }
+  }
+  return allowed.has(normalizedOrigin);
+}
+
 export function buildMcpCorsHeaders(request: Request): Record<string, string> {
   const origin = request.headers.get('origin')?.trim();
   const headers: Record<string, string> = {
@@ -176,11 +205,11 @@ export function buildMcpCorsHeaders(request: Request): Record<string, string> {
     'Access-Control-Allow-Headers':
       'Authorization, X-API-Key, Content-Type, Accept, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID',
     'Access-Control-Expose-Headers': 'Mcp-Session-Id, WWW-Authenticate',
-    'Cache-Control': 'no-store'
+    'Cache-Control': 'no-store',
+    Vary: 'Origin'
   };
-  if (origin && origin !== 'null') {
-    headers['Access-Control-Allow-Origin'] = origin;
-    headers['Vary'] = 'Origin';
+  if (origin && origin !== 'null' && isAllowedMcpOrigin(request)) {
+    headers['Access-Control-Allow-Origin'] = new URL(origin).origin;
   }
   return headers;
 }
@@ -188,6 +217,13 @@ export function buildMcpCorsHeaders(request: Request): Record<string, string> {
 export async function handleMcpHttpRequest(db: McpDb, request: Request): Promise<Response> {
   const cors = buildMcpCorsHeaders(request);
   const publicBaseUrl = getPublicBaseUrl(request.url);
+
+  if (!isAllowedMcpOrigin(request)) {
+    return new Response(JSON.stringify({ error: 'forbidden', error_description: 'Origin is not allowed.' }), {
+      status: 403,
+      headers: { ...cors, 'Content-Type': 'application/json' }
+    });
+  }
 
   if (request.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: cors });
@@ -255,9 +291,44 @@ export async function handleMcpHttpRequest(db: McpDb, request: Request): Promise
     });
   }
 
+  const configuredBodyLimit = Number(process.env.QKE_MCP_MAX_BODY_BYTES ?? 1_048_576);
+  const maxBodyBytes = Number.isSafeInteger(configuredBodyLimit)
+    ? Math.min(10_485_760, Math.max(1_024, configuredBodyLimit))
+    : 1_048_576;
+  const reader = request.body?.getReader();
+  const chunks: Uint8Array[] = [];
+  let receivedBytes = 0;
+  let bodyTooLarge = false;
+  if (reader) {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      receivedBytes += value.byteLength;
+      if (receivedBytes > maxBodyBytes) {
+        bodyTooLarge = true;
+        chunks.length = 0;
+        await reader.cancel();
+        break;
+      }
+      chunks.push(value);
+    }
+  }
+  if (bodyTooLarge) {
+    return new Response(JSON.stringify({ error: 'payload_too_large', error_description: 'Request body exceeds the configured limit.' }), {
+      status: 413,
+      headers: { ...cors, 'Content-Type': 'application/json' }
+    });
+  }
+
   let body: unknown;
   try {
-    body = await request.json();
+    const bytes = new Uint8Array(receivedBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    body = JSON.parse(new TextDecoder().decode(bytes));
   } catch {
     return new Response(JSON.stringify(jsonRpcError(null, -32700, 'Parse error')), {
       status: 400,
@@ -324,6 +395,12 @@ export async function handleMcpHttpRequest(db: McpDb, request: Request): Promise
 
 export async function handleOAuthTokenRequest(db: McpDb, request: Request): Promise<Response> {
   const cors = buildMcpCorsHeaders(request);
+  if (!isAllowedMcpOrigin(request)) {
+    return new Response(JSON.stringify({ error: 'forbidden', error_description: 'Origin is not allowed.' }), {
+      status: 403,
+      headers: { ...cors, 'Content-Type': 'application/json' }
+    });
+  }
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
 
   const ct = request.headers.get('content-type') ?? '';
@@ -400,6 +477,12 @@ export async function handleOAuthTokenRequest(db: McpDb, request: Request): Prom
 
 export async function handleOAuthRegisterRequest(db: McpDb, request: Request): Promise<Response> {
   const cors = buildMcpCorsHeaders(request);
+  if (!isAllowedMcpOrigin(request)) {
+    return new Response(JSON.stringify({ error: 'forbidden', error_description: 'Origin is not allowed.' }), {
+      status: 403,
+      headers: { ...cors, 'Content-Type': 'application/json' }
+    });
+  }
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   try {
     const body = (await request.json()) as Record<string, unknown>;
@@ -419,6 +502,12 @@ export async function handleOAuthRegisterRequest(db: McpDb, request: Request): P
 
 export async function handleOAuthRevokeRequest(db: McpDb, request: Request): Promise<Response> {
   const cors = buildMcpCorsHeaders(request);
+  if (!isAllowedMcpOrigin(request)) {
+    return new Response(JSON.stringify({ error: 'forbidden', error_description: 'Origin is not allowed.' }), {
+      status: 403,
+      headers: { ...cors, 'Content-Type': 'application/json' }
+    });
+  }
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   const ct = request.headers.get('content-type') ?? '';
   let token = '';
@@ -438,6 +527,12 @@ export async function handleOAuthRevokeRequest(db: McpDb, request: Request): Pro
 
 export async function handleOAuthIntrospectRequest(db: McpDb, request: Request): Promise<Response> {
   const cors = buildMcpCorsHeaders(request);
+  if (!isAllowedMcpOrigin(request)) {
+    return new Response(JSON.stringify({ error: 'forbidden', error_description: 'Origin is not allowed.' }), {
+      status: 403,
+      headers: { ...cors, 'Content-Type': 'application/json' }
+    });
+  }
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
 
   const ct = request.headers.get('content-type') ?? '';

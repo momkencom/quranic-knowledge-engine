@@ -749,3 +749,113 @@ test('MCP confirmation tokens are claimed atomically under concurrent requests',
   assert.equal(approvals.filter(Boolean).length, 1);
   assert.equal(approvals.filter((approved) => !approved).length, 1);
 });
+
+
+test('MCP HTTP rejects untrusted browser origins and supports an explicit origin allowlist', async (t) => {
+  const { db, dir } = createTempMcpDb();
+  const previous = process.env.QKE_MCP_ALLOWED_ORIGINS;
+  t.after(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+    if (previous === undefined) delete process.env.QKE_MCP_ALLOWED_ORIGINS;
+    else process.env.QKE_MCP_ALLOWED_ORIGINS = previous;
+  });
+
+  process.env.QKE_MCP_ALLOWED_ORIGINS = 'https://chatgpt.com, https://claude.ai';
+
+  const blocked = await handleMcpHttpRequest(
+    db,
+    new Request('https://midad.example/mcp', {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://attacker.example' }
+    })
+  );
+  assert.equal(blocked.status, 403);
+  assert.equal(blocked.headers.get('access-control-allow-origin'), null);
+
+  const allowedPreflight = await handleMcpHttpRequest(
+    db,
+    new Request('https://midad.example/mcp', {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://chatgpt.com' }
+    })
+  );
+  assert.equal(allowedPreflight.status, 204);
+  assert.equal(allowedPreflight.headers.get('access-control-allow-origin'), 'https://chatgpt.com');
+
+  const sameOrigin = await handleMcpHttpRequest(
+    db,
+    new Request('https://midad.example/mcp', {
+      method: 'POST',
+      headers: {
+        Origin: 'https://midad.example',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' })
+    })
+  );
+  assert.equal(sameOrigin.status, 401);
+  assert.equal(sameOrigin.headers.get('access-control-allow-origin'), 'https://midad.example');
+
+  const opaqueOrigin = await handleMcpHttpRequest(
+    db,
+    new Request('https://midad.example/mcp', {
+      method: 'OPTIONS',
+      headers: { Origin: 'null' }
+    })
+  );
+  assert.equal(opaqueOrigin.status, 403);
+
+  const pathOrigin = await handleMcpHttpRequest(
+    db,
+    new Request('https://midad.example/mcp', {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://chatgpt.com/untrusted-path' }
+    })
+  );
+  assert.equal(pathOrigin.status, 403);
+
+  const oauthOrigin = await handleOAuthIntrospectRequest(
+    db,
+    new Request('https://midad.example/oauth/introspect', {
+      method: 'POST',
+      headers: {
+        Origin: 'https://attacker.example',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ token: 'irrelevant' })
+    })
+  );
+  assert.equal(oauthOrigin.status, 403);
+
+  const previousLimit = process.env.QKE_MCP_MAX_BODY_BYTES;
+  t.after(() => {
+    if (previousLimit === undefined) delete process.env.QKE_MCP_MAX_BODY_BYTES;
+    else process.env.QKE_MCP_MAX_BODY_BYTES = previousLimit;
+  });
+  process.env.QKE_MCP_MAX_BODY_BYTES = '1024';
+  const userId = 'mcp-body-limit-user';
+  await db.query(
+    "INSERT INTO qke_users (id, email, display_name, password_hash, status, created_at) VALUES ($1,$2,$3,$4,'active',$5)",
+    [userId, 'body-limit@example.com', 'Body Limit User', await hashPassword('StrongPassword123!'), new Date().toISOString()]
+  );
+  await db.query('INSERT INTO qke_user_roles (user_id, role_id) VALUES ($1,$2)', [userId, 'r-admin']);
+  const bodyLimitKey = await createApiKey(db, {
+    label: 'Body limit test',
+    ownerUserId: userId,
+    createdByUserId: userId,
+    tokenKind: 'bearer_pat',
+    scopes: ['quran:read']
+  });
+  const oversized = await handleMcpHttpRequest(
+    db,
+    new Request('https://midad.example/mcp', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${bodyLimitKey.secret}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ padding: 'x'.repeat(2048) })
+    })
+  );
+  assert.equal(oversized.status, 413);
+});
