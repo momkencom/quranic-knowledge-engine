@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { QURANIC_THEME_WRITE_TOOLS } from '../apps/mcp/src/tools-themes-write.ts';
+
+const byName = (name: string) => {
+  const tool = QURANIC_THEME_WRITE_TOOLS.find((item) => item.name === name);
+  assert.ok(tool, `missing MCP tool ${name}`);
+  return tool;
+};
+
+test('Quranic theme MCP mutations are scoped, non-readonly and confirmation-gated', () => {
+  assert.equal(QURANIC_THEME_WRITE_TOOLS.length, 8);
+  for (const tool of QURANIC_THEME_WRITE_TOOLS) {
+    assert.equal(tool.domain, 'themes');
+    assert.equal(tool.readOnly, false);
+    assert.equal(tool.defaultRequiresConfirmation, true);
+    assert.equal(tool.inputSchema.additionalProperties, false);
+  }
+  assert.equal(byName('quran_retire_theme').requiredScope, 'themes:admin');
+  assert.equal(byName('quran_approve_theme').requiredScope, 'themes:review');
+  assert.equal(byName('quran_create_theme').requiredScope, 'themes:write');
+});
+
+test('MCP theme approval rejects self-approval before writing', async () => {
+  const calls: string[] = [];
+  const db = {
+    withTransaction: async (fn: (client: unknown) => Promise<unknown>) => fn({
+      query: async (sql: string) => {
+        calls.push(sql);
+        return { rows: [{ parent_id: null, parent_status: null, created_by: 'author-1', status: 'under_review' }], rowCount: 1 };
+      }
+    })
+  };
+  const tool = byName('quran_approve_theme');
+  await assert.rejects(tool.execute({ themeId: '11111111-1111-4111-8111-111111111111' }, {
+    db: db as never,
+    principal: { userId: 'author-1', displayName: 'Author' } as never,
+    publicBaseUrl: '', policy: {} as never
+  }), /authors cannot approve their own themes/i);
+  assert.equal(calls.length, 1);
+});
+
+test('MCP annotation approval requires an independent reviewer and evidence', async () => {
+  const calls: string[] = [];
+  const db = {
+    withTransaction: async (fn: (client: unknown) => Promise<unknown>) => fn({
+      query: async (sql: string) => {
+        calls.push(sql);
+        if (sql.includes('FROM qke_theme_assignments')) return { rows: [{ claim_id: 'claim-1', created_by: 'author-1', theme_id: 'theme-1', review_status: 'under_review' }], rowCount: 1 };
+        if (sql.includes('FROM qke_theme_nodes')) return { rows: [{ status: 'published' }], rowCount: 1 };
+        if (sql.includes('FROM claim_sources')) return { rows: [{ count: '0' }], rowCount: 1 };
+        return { rows: [], rowCount: 0 };
+      }
+    })
+  };
+  const tool = byName('quran_approve_theme_assignment');
+  await assert.rejects(tool.execute({ assignmentId: '11111111-1111-4111-8111-111111111111' }, {
+    db: db as never,
+    principal: { userId: 'reviewer-2', displayName: 'Reviewer' } as never,
+    publicBaseUrl: '', policy: {} as never
+  }), /supporting source/i);
+  assert.equal(calls.some((sql) => sql.includes("SET review_status='approved'")), false);
+});

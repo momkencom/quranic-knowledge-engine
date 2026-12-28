@@ -14,7 +14,7 @@ function boundedInt(value: unknown, fallback: number, min: number, max: number):
  * Read-only access to Midad-authored, reviewed Quranic themes.
  * Drafts, rejected annotations, and third-party theme datasets are never exposed.
  */
-export const QURANIC_THEME_TOOLS: McpToolDefinition[] = [
+const QURANIC_THEME_TOOLS_READ: McpToolDefinition[] = [
   {
     name: 'quran_list_themes',
     title: 'List Published Quranic Themes',
@@ -113,3 +113,7 @@ export const QURANIC_THEME_TOOLS: McpToolDefinition[] = [
     }
   }
 ];
+
+export { QURANIC_THEME_WRITE_TOOLS } from './tools-themes-write.js';
+import { QURANIC_THEME_WRITE_TOOLS } from './tools-themes-write.js';
+export const QURANIC_THEME_TOOLS: McpToolDefinition[] = [...QURANIC_THEME_TOOLS_READ, ...QURANIC_THEME_WRITE_TOOLS];
