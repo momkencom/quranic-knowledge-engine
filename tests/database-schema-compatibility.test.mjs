@@ -74,3 +74,38 @@ test('PostgreSQL schema capture requests a repeatable-read read-only transaction
   assert.ok(calls.includes('COMMIT'));
   assert.equal(calls.at(-1), 'RELEASE');
 });
+
+test('SQLite schema capture normalizes primary keys and preserves unique indexes and foreign keys', async () => {
+  const client = {
+    async query(sql) {
+      if (sql.includes('sqlite_master')) return { rows: [
+        { name: 'docs', type: 'table', tbl_name: 'docs', sql: 'CREATE TABLE docs (id INTEGER PRIMARY KEY, title TEXT NOT NULL, CHECK (length(title) > 0))' },
+        { name: 'docs_title_uq', type: 'index', tbl_name: 'docs', sql: 'CREATE UNIQUE INDEX docs_title_uq ON docs(title)' }
+      ], rowCount: 2 };
+      if (sql.includes('table_xinfo')) return { rows: [
+        { cid: 0, name: 'id', type: 'INTEGER', notnull: 0, dflt_value: null, pk: 1, hidden: 0 },
+        { cid: 1, name: 'title', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0, hidden: 0 }
+      ], rowCount: 2 };
+      if (sql.includes('index_list')) return { rows: [
+        { name: 'sqlite_autoindex_docs_1', unique: 1, origin: 'pk' },
+        { name: 'docs_title_uq', unique: 1, origin: 'c' }
+      ], rowCount: 2 };
+      if (sql.includes('index_info')) return { rows: [{ name: 'title' }], rowCount: 1 };
+      if (sql.includes('foreign_key_list')) return { rows: [
+        { id: 0, seq: 0, table: 'users', from: 'owner_id', to: 'id', on_update: 'NO ACTION', on_delete: 'CASCADE' }
+      ], rowCount: 1 };
+      return { rows: [], rowCount: 0 };
+    },
+    release() {}
+  };
+  const db = { driver: 'sqlite', async connect() { return client; }, async query() { throw new Error('unexpected pool query'); }, async health() { return true; }, async withTransaction(fn) { return fn(client); } };
+  const result = await captureDatabaseSchema(db);
+  const docs = result.objects.find((item) => item.name === 'docs');
+  assert.ok(docs);
+  assert.equal(docs.columns[0].primaryKeyPosition, 1);
+  assert.equal(docs.columns[0].nullable, false);
+  assert.equal(docs.indexes.length, 1);
+  assert.equal(docs.indexes[0].name, 'docs_title_uq');
+  assert.equal(docs.foreignKeys[0].onDelete, 'CASCADE');
+  assert.equal(docs.constraints.length, 1);
+});
