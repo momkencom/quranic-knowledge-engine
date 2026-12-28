@@ -55,15 +55,15 @@ export async function collectPostgresInventory(client, { exactCounts = false } =
                  a.attgenerated AS generated_kind
           FROM pg_attribute a
           LEFT JOIN pg_attrdef ad ON ad.adrelid = a.attrelid AND ad.adnum = a.attnum
-          WHERE a.attrelid = $1::regclass AND a.attnum > 0 AND NOT a.attisdropped
+          WHERE a.attrelid = to_regclass(format('%I.%I', $1, $2)) AND a.attnum > 0 AND NOT a.attisdropped
           ORDER BY a.attnum
-        `, [`${relation.schema_name}.${relation.table_name}`]),
+        `, [relation.schema_name, relation.table_name]),
         client.query(`
           SELECT con.conname AS constraint_name,
                  con.contype AS constraint_type,
                  pg_get_constraintdef(con.oid, true) AS definition
           FROM pg_constraint con
-          WHERE con.conrelid = $1::regclass
+          WHERE con.conrelid = to_regclass(format('%I.%I', $1, $2))
           ORDER BY con.conname
         `, [`${relation.schema_name}.${relation.table_name}`]),
         client.query(`
