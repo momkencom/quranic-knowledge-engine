@@ -138,6 +138,51 @@ const QURANIC_THEME_TOOLS_READ: McpToolDefinition[] = [
       return{text:`Returned ${result.rows.length} approved Quranic theme relations.`,data:{themeId,relations:result.rows,total:result.rows.length}};
     }
   },
+,
+
+  {
+    name:'quran_get_theme_assignment',
+    title:'Get Quranic Theme Annotation Record',
+    titleAr:'تفاصيل إسناد موضوع قرآني',
+    description:'Retrieve a single Quranic theme annotation and its provenance for editorial review.',
+    domain:'themes',
+    requiredScope:'themes:review',
+    readOnly:true,
+    inputSchema:{type:'object',properties:{assignmentId:{type:'string',format:'uuid'}},required:['assignmentId'],additionalProperties:false},
+    execute:async(args,ctx)=>{
+      const id=stringArg(args,'assignmentId');
+      if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) throw new Error('assignmentId must be a UUID.');
+      const result=await ctx.db.query<Record<string,unknown>>(
+        `SELECT a.*,c.review_status,c.id AS claim_id,v.surah_number,v.ayah_number,
+          COALESCE((SELECT jsonb_agg(jsonb_build_object('sourceReferenceId',cs.source_reference_id,'supportType',cs.support_type,'note',cs.note)
+            ORDER BY cs.source_reference_id,cs.support_type) FROM claim_sources cs WHERE cs.claim_id=c.id),'[]'::jsonb) AS sources
+         FROM qke_theme_assignments a JOIN knowledge_claims c ON c.id=a.claim_id
+         JOIN quran_verses v ON v.id=a.verse_id WHERE a.id=$1`,[id]);
+      if(!result.rows[0]) throw new Error('Theme assignment not found.');
+      return{text:'Quranic theme annotation record retrieved.',data:{assignment:result.rows[0]}};
+    }
+  },
+  {
+    name:'quran_get_theme_relation',
+    title:'Get Quranic Theme Relation Record',
+    titleAr:'تفاصيل علاقة موضوعية قرآنية',
+    description:'Retrieve a single Quranic semantic relation, review status, and source provenance for editorial review.',
+    domain:'themes',
+    requiredScope:'themes:review',
+    readOnly:true,
+    inputSchema:{type:'object',properties:{relationId:{type:'string',format:'uuid'}},required:['relationId'],additionalProperties:false},
+    execute:async(args,ctx)=>{
+      const id=stringArg(args,'relationId');
+      if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) throw new Error('relationId must be a UUID.');
+      const result=await ctx.db.query<Record<string,unknown>>(
+        `SELECT r.*,c.review_status,
+          COALESCE((SELECT jsonb_agg(jsonb_build_object('sourceReferenceId',cs.source_reference_id,'supportType',cs.support_type,'note',cs.note)
+            ORDER BY cs.source_reference_id,cs.support_type) FROM claim_sources cs WHERE cs.claim_id=c.id),'[]'::jsonb) AS sources
+         FROM qke_theme_relations r JOIN knowledge_claims c ON c.id=r.claim_id WHERE r.id=$1`,[id]);
+      if(!result.rows[0]) throw new Error('Theme relation not found.');
+      return{text:'Quranic theme relation record retrieved.',data:{relation:result.rows[0]}};
+    }
+  },
 
 ];
 
