@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  updateThemeAssignment, supersedeThemeAssignment, updateThemeLabel, deleteThemeLabel,
+  updateThemeAssignment, supersedeThemeAssignment, createThemeLabel, updateThemeLabel, deleteThemeLabel,
   createThemeRelation, updateThemeRelation, supersedeThemeRelation, retireTheme
 } from '../packages/shared/dist/theme-lifecycle.js';
 
@@ -94,4 +94,18 @@ test('theme retirement refuses published descendants and active approved annotat
     return {rows:[]};
   }};
   await assert.rejects(()=>retireTheme(assignmentDb,'theme-1','admin-1'),/active reviewed annotations/);
+});
+
+test('theme label creation locks draft theme and records normalized localized label',async()=>{
+  const calls=[];
+  const db={async query(sql,values=[]){calls.push({sql,values});
+    if(sql.includes('SELECT id FROM qke_theme_nodes')) return {rows:[{id:'theme-1'}]};
+    if(sql.includes('INSERT INTO qke_theme_labels')) return {rows:[{id:'label-1',theme_id:'theme-1',locale:'ar',label:'موضوع'}]};
+    return {rows:[]};
+  }};
+  const result=await createThemeLabel(db,'theme-1',{locale:'ar',label:' موضوع  ',labelType:'alternate'},'editor-1');
+  assert.equal(result.id,'label-1');
+  assert.match(calls[0].sql,/FOR UPDATE/);
+  assert.equal(calls.find(x=>x.sql.includes('INSERT INTO qke_theme_labels')).values[3],'موضوع');
+  assert.ok(calls.some(x=>x.sql.includes('UPDATE qke_theme_nodes SET updated_by')));
 });
