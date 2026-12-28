@@ -1,8 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
 
 const MIGRATIONS_DIR = path.resolve(process.cwd(), 'database', 'migrations');
+
+export function resolveMigrationDriver(env = process.env) {
+  const driver = (env.DATABASE_DRIVER || '').trim().toLowerCase();
+  return driver === 'postgres' || driver === 'postgresql' ? 'postgres' : 'sqlite';
+}
 
 async function waitForDatabase(pool, maxAttempts = 20) {
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
@@ -12,21 +18,17 @@ async function waitForDatabase(pool, maxAttempts = 20) {
     } catch (err) {
       if (attempt === maxAttempts) throw err;
       const delayMs = Math.min(4000, attempt * 500);
-      console.log(`[migrations] Waiting for PostgreSQL (${attempt}/${maxAttempts})...`);
+      console.log('[migrations] Waiting for PostgreSQL (' + attempt + '/' + maxAttempts + ')...');
       await new Promise((r) => setTimeout(r, delayMs));
     }
   }
 }
 
 async function main() {
-  const driver = (process.env.DATABASE_DRIVER || '').trim().toLowerCase();
+  const driver = resolveMigrationDriver();
   const dbUrl = (process.env.DATABASE_URL || '').trim();
-  const isPostgres =
-    driver === 'postgres' ||
-    driver === 'postgresql' ||
-    (driver === '' && (dbUrl.startsWith('postgres://') || dbUrl.startsWith('postgresql://')));
 
-  if (!isPostgres) {
+  if (driver !== 'postgres') {
     console.log('[migrations] Skipping PostgreSQL migrations (SQLite auto-initializes on boot).');
     return;
   }
@@ -34,7 +36,7 @@ async function main() {
     throw new Error('DATABASE_URL is required to run PostgreSQL migrations.');
   }
   if (!fs.existsSync(MIGRATIONS_DIR)) {
-    throw new Error(`Migrations directory not found: ${MIGRATIONS_DIR}`);
+    throw new Error('Migrations directory not found: ' + MIGRATIONS_DIR);
   }
 
   const pool = new Pool({
@@ -46,12 +48,7 @@ async function main() {
 
   try {
     await waitForDatabase(pool);
-    await pool.query(`
-      CREATE TABLE IF NOT EXISTS qke_schema_migrations (
-        version text PRIMARY KEY,
-        applied_at timestamptz NOT NULL DEFAULT now()
-      )
-    `);
+    await pool.query('CREATE TABLE IF NOT EXISTS qke_schema_migrations (version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())');
 
     const appliedRes = await pool.query('SELECT version FROM qke_schema_migrations');
     const applied = new Set(appliedRes.rows.map((r) => String(r.version)));
@@ -73,7 +70,7 @@ async function main() {
       const hasTransactionBlock = /\bBEGIN\b/i.test(sql) && /\bCOMMIT\b/i.test(sql);
       const client = await pool.connect();
       try {
-        console.log(`[migrations] Applying ${file}...`);
+        console.log('[migrations] Applying ' + file + '...');
         if (!hasTransactionBlock) await client.query('BEGIN');
         await client.query(sql);
         await client.query(
@@ -81,12 +78,12 @@ async function main() {
           [versionKey]
         );
         if (!hasTransactionBlock) await client.query('COMMIT');
-        console.log(`[migrations] Applied ${versionKey}.`);
+        console.log('[migrations] Applied ' + versionKey + '.');
       } catch (err) {
         if (!hasTransactionBlock) {
           await client.query('ROLLBACK').catch(() => {});
         }
-        throw new Error(`Migration ${file} failed: ${err instanceof Error ? err.message : String(err)}`);
+        throw new Error('Migration ' + file + ' failed: ' + (err instanceof Error ? err.message : String(err)));
       } finally {
         client.release();
       }
@@ -98,7 +95,10 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error('[migrations] Fatal error:', err instanceof Error ? err.message : String(err));
-  process.exit(1);
-});
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  main().catch((err) => {
+    console.error('[migrations] Fatal error:', err instanceof Error ? err.message : String(err));
+    process.exit(1);
+  });
+}
