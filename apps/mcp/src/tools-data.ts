@@ -1662,21 +1662,18 @@ export const DATA_AND_GOVERNANCE_TOOLS: McpToolDefinition[] = [
 
       if (kind === 'thematic') clauses.push(`is_thematic = ${isPg ? 'true' : '1'}`);
       if (kind === 'ontology') clauses.push(`is_ontology = ${isPg ? 'true' : '1'}`);
-      if (q) {
-        const p = bind(`%${q}%`);
-        const idx = params.length;
-        clauses.push(
-          `(${likeExpr('name_en', idx, isPg)} OR ${likeExpr("COALESCE(name_ar, '')", idx, isPg)} OR ${likeExpr("COALESCE(description_clean, '')", idx, isPg)})`
-        );
-        void p;
-      }
       if (surah !== null) {
         const p = bind(`%${surah}:%`);
         clauses.push(`${jsonTextExpr('ayahs_json', isPg)} LIKE ${p}`);
       }
 
-      const fetchLimit = surah !== null ? Math.min(250, limit * 5) : limit;
-      const limitPlaceholder = bind(fetchLimit);
+      // Topic names and descriptions come from multilingual source datasets. SQL
+      // LIKE cannot normalize Arabic alef/hamza, ya/alif-maqsura, or diacritics
+      // consistently across SQLite and PostgreSQL, so normalize and filter the
+      // bounded topic catalogue in application code when a text query is present.
+      const fetchLimit = q ? null : surah !== null ? Math.min(250, limit * 5) : limit;
+      const limitClause = fetchLimit === null ? '' : `LIMIT ${bind(fetchLimit)}`;
+      const normalizedQuery = normalizeArabic(q).toLocaleLowerCase();
       const res = await ctx.db
         .query<{
           id: string;
@@ -1695,7 +1692,7 @@ export const DATA_AND_GOVERNANCE_TOOLS: McpToolDefinition[] = [
            FROM qke_topics
            WHERE ${clauses.join(' AND ')}
            ORDER BY name_en ASC
-           LIMIT ${limitPlaceholder}`,
+           ${limitClause}`,
           params
         )
         .catch(() => ({ rows: [], rowCount: 0 }));
@@ -1716,7 +1713,15 @@ export const DATA_AND_GOVERNANCE_TOOLS: McpToolDefinition[] = [
             relatedTopics: parseSafeJson<number[]>(r.related_topics_json, [])
           };
         })
-        .filter((item) => (surah === null ? true : topicMatchesCoordinate(item.ayahs, surah, ayah)))
+        .filter((item) => {
+          if (q) {
+            const searchableText = [item.nameEn, item.nameAr, item.descriptionClean]
+              .filter((value): value is string => Boolean(value))
+              .map((value) => normalizeArabic(value).toLocaleLowerCase());
+            if (!searchableText.some((value) => value.includes(normalizedQuery))) return false;
+          }
+          return surah === null || topicMatchesCoordinate(item.ayahs, surah, ayah);
+        })
         .slice(0, limit);
 
       return {
