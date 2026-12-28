@@ -111,7 +111,34 @@ const QURANIC_THEME_TOOLS_READ: McpToolDefinition[] = [
         data: { surah, ayah, annotations: result.rows, total: result.rows.length }
       };
     }
-  }
+  },
+
+  {
+    name:'quran_list_theme_relations',
+    title:'List Published Quranic Theme Relations',
+    titleAr:'قائمة العلاقات الموضوعية المنشورة',
+    description:'List evidence-backed semantic relations between published Midad Quranic themes. Only approved relations are visible.',
+    domain:'themes',
+    requiredScope:'themes:read',
+    readOnly:true,
+    inputSchema:{type:'object',properties:{themeId:{type:'string',format:'uuid'},limit:{type:'integer',minimum:1,maximum:100}},required:['themeId'],additionalProperties:false},
+    execute:async(args,ctx)=>{
+      const themeId=stringArg(args,'themeId');
+      if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(themeId)) throw new Error('themeId must be a UUID.');
+      const limit=boundedInt(args.limit,50,1,100);
+      const result=await ctx.db.query<Record<string,unknown>>(
+        `SELECT r.id,r.subject_theme_id,r.relation_type,r.object_theme_id,r.evidence_note,
+                sn.slug AS subject_slug,onode.slug AS object_slug
+         FROM qke_theme_relations r
+         JOIN knowledge_claims c ON c.id=r.claim_id AND c.review_status='approved'
+         JOIN qke_theme_nodes sn ON sn.id=r.subject_theme_id AND sn.status='published'
+         JOIN qke_theme_nodes onode ON onode.id=r.object_theme_id AND onode.status='published'
+         WHERE r.subject_theme_id=$1 OR r.object_theme_id=$1
+         ORDER BY r.relation_type,r.id LIMIT $2`,[themeId,limit]);
+      return{text:`Returned ${result.rows.length} approved Quranic theme relations.`,data:{themeId,relations:result.rows,total:result.rows.length}};
+    }
+  },
+
 ];
 
 import { QURANIC_THEME_WRITE_TOOLS } from './tools-themes-write.js';
@@ -134,7 +161,14 @@ const QURANIC_THEME_EVENT_TOOLS: McpToolDefinition[] = [{
     const limit = boundedInt(args.limit, 100, 1, 500);
     const result = await ctx.db.query<Record<string, unknown>>(
       `SELECT id,event_type,actor_ref,request_id,before_state,after_state,created_at
-       FROM qke_theme_node_events WHERE theme_id=$1 ORDER BY created_at DESC,id DESC LIMIT $2`,
+       FROM qke_theme_node_events WHERE theme_id=$1
+       UNION ALL
+       SELECT e.id,e.event_type,e.actor_ref,e.request_id,NULL::jsonb,jsonb_build_object('note',e.note)||e.event_payload,e.created_at
+       FROM qke_theme_assignment_events e JOIN qke_theme_assignments a ON a.id=e.assignment_id WHERE a.theme_id=$1
+       UNION ALL
+       SELECT id,event_type,actor_ref,request_id,before_state,after_state,created_at
+       FROM qke_theme_editorial_events WHERE theme_id=$1
+       ORDER BY created_at DESC,id DESC LIMIT $2`,
       [themeId, limit]
     );
     return { text: `Returned ${result.rows.length} Quranic theme audit events.`, data: { themeId, events: result.rows, total: result.rows.length } };
