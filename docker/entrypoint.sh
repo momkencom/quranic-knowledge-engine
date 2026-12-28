@@ -11,9 +11,9 @@ fi
 
 if [ "${1:-}" = "web" ] && [ "${SEED_QUL_ON_BOOT:-false}" = "true" ]; then
   if [ -f /app/resources/qul-bundle.zip ]; then
-    node /app/scripts/seed-qul.mjs
+    node /app/scripts/merge-qul-to-midad.mjs
   else
-    echo "[qke-entrypoint] Skipping seed-qul.mjs: /app/resources/qul-bundle.zip is not present."
+    echo "[qke-entrypoint] Skipping QUL import: /app/resources/qul-bundle.zip is not present."
   fi
 fi
 
