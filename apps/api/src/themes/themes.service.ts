@@ -4,7 +4,7 @@ import { PostgresDatabase } from '@qke/database';
 import { DATABASE } from '../database/database.token.js';
 import type { AuthenticatedReviewer } from '../auth/auth.service.js';
 import { validateCreateThemeInput, validateThemeAssignmentInput } from './themes.validation.js';
-import { createThemeDraft, createThemeAssignment, submitThemeAssignment, approveThemeAssignment, rejectThemeAssignment, submitTheme as submitThemeShared, approveTheme as approveThemeShared, retireTheme as retireThemeShared } from '@qke/shared/theme-lifecycle';
+import { createThemeDraft, createThemeAssignment, updateThemeAssignment, supersedeThemeAssignment, updateThemeLabel, deleteThemeLabel, supersedeThemeRelation, submitThemeAssignment, approveThemeAssignment, rejectThemeAssignment, submitTheme as submitThemeShared, approveTheme as approveThemeShared, retireTheme as retireThemeShared } from '@qke/shared/theme-lifecycle';
 
 type ThemeActor = AuthenticatedReviewer & { requestId?: string };
 
@@ -279,6 +279,73 @@ export class ThemesService {
   }
   async submitAssignment(id: string, actor: ThemeActor) {
     return this.runThemeLifecycle(client => submitThemeAssignment(client,id,actor.id), actor.requestId);
+  }
+
+
+  async updateLabel(themeId: string, labelId: string, input: unknown, actor: ThemeActor) {
+    const body=input as Record<string,unknown>;
+    if(!body||typeof body!=='object'||Array.isArray(body)) throw new BadRequestException('Request body must be an object.');
+    const locale=typeof body.locale==='string'?body.locale.trim().toLowerCase():'';
+    const label=typeof body.label==='string'?body.label.trim():'';
+    const labelType=typeof body.labelType==='string'?body.labelType:'alternate';
+    if(!/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(locale)||!label||label.length>240||
+      !['preferred','alternate','transliteration','keyword'].includes(labelType)) throw new BadRequestException('Invalid localized label.');
+    try {
+      const result=await this.runThemeLifecycle(db=>updateThemeLabel(db,themeId,labelId,{locale,label,labelType:labelType as 'preferred'|'alternate'|'transliteration'|'keyword'},actor.id),actor.requestId);
+      return {label:result};
+    } catch(error) { throw this.mapThemeError(error); }
+  }
+
+  async deleteLabel(themeId: string, labelId: string, actor: ThemeActor) {
+    try {
+      return await this.runThemeLifecycle(db=>deleteThemeLabel(db,themeId,labelId,actor.id),actor.requestId);
+    } catch(error) { throw this.mapThemeError(error); }
+  }
+
+  async listThemeRelations(themeId: string) {
+    const result=await this.database.query<Record<string,unknown>>(
+      `SELECT r.id,r.subject_theme_id,r.relation_type,r.object_theme_id,r.evidence_note,r.claim_id,
+              c.review_status,r.created_at,
+              COALESCE((SELECT count(*)::int FROM claim_sources cs WHERE cs.claim_id=r.claim_id),0) AS source_count
+       FROM qke_theme_relations r JOIN knowledge_claims c ON c.id=r.claim_id
+       WHERE r.subject_theme_id=$1 OR r.object_theme_id=$1
+       ORDER BY r.created_at DESC,r.id`,[themeId]
+    );
+    return {relations:result.rows,total:result.rows.length};
+  }
+
+  async supersedeRelation(id: string, rationaleInput: unknown, actor: ThemeActor) {
+    const body=rationaleInput as Record<string,unknown>;
+    const rationale=body&&typeof body.rationale==='string'?body.rationale.trim():'';
+    if(!rationale||rationale.length>8000) throw new BadRequestException('A supersede rationale is required.');
+    try {
+      return await this.runThemeLifecycle(db=>supersedeThemeRelation(db,id,actor.id,rationale),actor.requestId);
+    } catch(error) { throw this.mapThemeError(error); }
+  }
+
+  async updateAssignment(id: string, input: unknown, actor: ThemeActor) {
+    let value;
+    try { value=validateThemeAssignmentInput(input); }
+    catch(error) { throw new BadRequestException(error instanceof Error?error.message:'Invalid annotation input.'); }
+    try {
+      return await this.runThemeLifecycle(db=>updateThemeAssignment(db,id,value,actor.id),actor.requestId);
+    } catch(error) { throw this.mapThemeError(error); }
+  }
+
+  async supersedeAssignment(id: string, rationaleInput: unknown, actor: ThemeActor) {
+    const body=rationaleInput as Record<string,unknown>;
+    const rationale=body&&typeof body.rationale==='string'?body.rationale.trim():'';
+    if(!rationale||rationale.length>8000) throw new BadRequestException('A supersede rationale is required.');
+    try {
+      return await this.runThemeLifecycle(db=>supersedeThemeAssignment(db,id,actor.id,rationale),actor.requestId);
+    } catch(error) { throw this.mapThemeError(error); }
+  }
+
+  private mapThemeError(error: unknown): Error {
+    const message=error instanceof Error?error.message:'Theme operation failed.';
+    if(message.includes('not found')) return new NotFoundException(message);
+    if(message.includes('required')||message.includes('exceeds')||message.includes('Invalid')) return new BadRequestException(message);
+    return new ConflictException(message);
   }
 
   async adminListAssignments(status?: string) {
