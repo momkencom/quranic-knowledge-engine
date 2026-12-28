@@ -152,7 +152,7 @@ Expose equivalent bounded tools, not unrestricted SQL:
 - `theme_assignments_approve`
 - `theme_assignments_reject`
 
-Read tools require the relevant read scope. Mutations require the narrowest corresponding write/review scope. Approval is a separate permission from authoring. Taxonomy retirement requires the dedicated `qke.themes.admin` permission and is restricted to `qke_administrator`. MCP must call the same domain service and validation path as REST; it must not duplicate business rules.
+Read tools require the relevant read scope. Mutations require the narrowest corresponding write/review scope. Approval is a separate permission from authoring. Taxonomy retirement requires the dedicated `qke.themes.admin` permission and is restricted to `qke_administrator`. REST and MCP now consume the same `@qke/shared/quranic-themes` validation contract for taxonomy and assignment creation. The remaining workflow SQL and transaction orchestration in MCP is not yet routed through a shared domain service; this is a tracked architectural follow-up and must be completed before claiming full parity.
 
 ## 7. Authorization matrix
 

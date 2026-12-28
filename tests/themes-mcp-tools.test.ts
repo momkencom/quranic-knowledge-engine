@@ -63,3 +63,40 @@ test('MCP annotation approval requires an independent reviewer and evidence', as
   }), /supporting source/i);
   assert.equal(calls.some((sql) => sql.includes("SET review_status='approved'")), false);
 });
+
+test('MCP theme creation uses the shared REST validation contract before opening a transaction', async () => {
+  let transactions = 0;
+  const tool = byName('quran_create_theme');
+  await assert.rejects(tool.execute({
+    slug: 'shared-validation',
+    labels: [
+      { locale: 'ar', label: 'موضوع', labelType: 'preferred' },
+      { locale: 'ar', label: 'موضوع بديل', labelType: 'preferred' }
+    ]
+  }, {
+    db: { withTransaction: async () => { transactions += 1; return {}; } } as never,
+    principal: { userId: 'editor-1', displayName: 'Editor' } as never,
+    publicBaseUrl: '', policy: {} as never
+  }), /only one preferred label per locale/i);
+  assert.equal(transactions, 0);
+});
+
+test('MCP assignment creation uses the shared REST validation contract before writing', async () => {
+  let transactions = 0;
+  const tool = byName('quran_create_theme_assignment');
+  await assert.rejects(tool.execute({
+    themeId: '11111111-1111-4111-8111-111111111111',
+    surah: 2,
+    ayah: 255,
+    spanStartWord: 8,
+    spanEndWord: 7,
+    assertionKind: 'explicit',
+    evidenceNote: 'Evidence rationale',
+    sources: [{ sourceReferenceId: '22222222-2222-4222-8222-222222222222' }]
+  }, {
+    db: { withTransaction: async () => { transactions += 1; return {}; } } as never,
+    principal: { userId: 'editor-1', displayName: 'Editor' } as never,
+    publicBaseUrl: '', policy: {} as never
+  }), /spanEndWord must be an integer/i);
+  assert.equal(transactions, 0);
+});
