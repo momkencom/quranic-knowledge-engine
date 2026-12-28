@@ -88,7 +88,7 @@ export const QURANIC_THEME_WRITE_TOOLS: McpToolDefinition[] = [
     assertionKind:{type:'string',enum:['explicit','implicit']},evidenceNote:{type:'string',minLength:1,maxLength:8000},
     annotationMethod:{type:'string',enum:['human','llm_suggested','imported_original']},
     confidence:{type:'number',minimum:0,maximum:1},
-    sources:{type:'array',minItems:1,maxItems:20,items:{type:'object',properties:{
+    sources:{type:'array',maxItems:20,items:{type:'object',properties:{
       sourceReferenceId:{type:'string',format:'uuid'},supportType:{type:'string',enum:['supports','contradicts','contextualizes','quotes']},note:{type:'string',maxLength:2000}
     },required:['sourceReferenceId'],additionalProperties:false}}
   },['assignmentId','themeId','surah','ayah','assertionKind','evidenceNote'],async(a,c)=>{
@@ -143,7 +143,7 @@ export const QURANIC_THEME_WRITE_TOOLS: McpToolDefinition[] = [
     relationId:{type:'string',format:'uuid'},objectThemeId:{type:'string',format:'uuid'},
     relationType:{type:'string',enum:['related_to','overlaps_with','contrasts_with','prerequisite_for','part_of','manifestation_of','cause_of','result_of']},
     evidenceNote:{type:'string',minLength:1,maxLength:8000},
-    sources:{type:'array',maxItems:20,items:{type:'object',properties:{
+    sources:{type:'array',minItems:1,maxItems:20,items:{type:'object',properties:{
       sourceReferenceId:{type:'string',format:'uuid'},supportType:{type:'string',enum:['supports','contradicts','contextualizes','quotes']},note:{type:'string',maxLength:2000}
     },required:['sourceReferenceId'],additionalProperties:false}}
   },['relationId','objectThemeId','relationType','evidenceNote','sources'],async(a,c)=>{
