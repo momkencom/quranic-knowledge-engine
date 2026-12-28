@@ -749,3 +749,59 @@ test('MCP confirmation tokens are claimed atomically under concurrent requests',
   assert.equal(approvals.filter(Boolean).length, 1);
   assert.equal(approvals.filter((approved) => !approved).length, 1);
 });
+
+
+test('MCP HTTP rejects untrusted browser origins and supports an explicit origin allowlist', async (t) => {
+  const { db, dir } = createTempMcpDb();
+  const previous = process.env.QKE_MCP_ALLOWED_ORIGINS;
+  t.after(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+    if (previous === undefined) delete process.env.QKE_MCP_ALLOWED_ORIGINS;
+    else process.env.QKE_MCP_ALLOWED_ORIGINS = previous;
+  });
+
+  process.env.QKE_MCP_ALLOWED_ORIGINS = 'https://chatgpt.com, https://claude.ai';
+
+  const blocked = await handleMcpHttpRequest(
+    db,
+    new Request('https://midad.example/mcp', {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://attacker.example' }
+    })
+  );
+  assert.equal(blocked.status, 403);
+  assert.equal(blocked.headers.get('access-control-allow-origin'), null);
+
+  const allowedPreflight = await handleMcpHttpRequest(
+    db,
+    new Request('https://midad.example/mcp', {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://chatgpt.com' }
+    })
+  );
+  assert.equal(allowedPreflight.status, 204);
+  assert.equal(allowedPreflight.headers.get('access-control-allow-origin'), 'https://chatgpt.com');
+
+  const sameOrigin = await handleMcpHttpRequest(
+    db,
+    new Request('https://midad.example/mcp', {
+      method: 'POST',
+      headers: {
+        Origin: 'https://midad.example',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' })
+    })
+  );
+  assert.equal(sameOrigin.status, 401);
+  assert.equal(sameOrigin.headers.get('access-control-allow-origin'), 'https://midad.example');
+
+  const opaqueOrigin = await handleMcpHttpRequest(
+    db,
+    new Request('https://midad.example/mcp', {
+      method: 'OPTIONS',
+      headers: { Origin: 'null' }
+    })
+  );
+  assert.equal(opaqueOrigin.status, 403);
+});
