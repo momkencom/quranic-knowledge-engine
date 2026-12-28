@@ -95,6 +95,15 @@ export class ThemesController {
   @UseGuards(ThemesEditorGuard)
   listRelations(@Param('id', new ParseUUIDPipe()) id: string) { return this.themes.listThemeRelations(id); }
 
+
+  @Patch('admin/theme-relations/:id')
+  @UseGuards(ThemesEditorGuard)
+  updateRelation(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() body: unknown,
+    @Req() request: ThemesAuthenticatedRequest
+  ) { return this.themes.updateRelation(id,body,actor(request)); }
+
   @Post('admin/theme-relations/:id/supersede')
   @UseGuards(ThemesReviewerGuard)
   supersedeRelation(
