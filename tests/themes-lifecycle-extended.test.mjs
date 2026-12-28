@@ -43,7 +43,7 @@ test('theme label update and deletion preserve preferred Arabic label invariant'
   const updateCalls=[];
   const updateDb={async query(sql,values=[]){updateCalls.push({sql,values});
     if(sql.includes('SELECT id FROM qke_theme_nodes')) return {rows:[{id:'theme-1'}]};
-    if(sql.includes('UPDATE qke_theme_labels')) return {rows:[{id:'label-1',theme_id:'theme-1',locale:'ar',label:'الإيمان'}]};
+    if(sql.includes('UPDATE qke_theme_labels')) return {rows:[{id:'label-1',theme_id:values[1],locale:values[2],label:values[3],normalized_label:values[4],label_type:values[5]}]};
     return {rows:[]};
   }};
   const updated=await updateThemeLabel(updateDb,'theme-1','label-1',{locale:'ar',label:'الإيمان  بالله',labelType:'preferred'},'editor-1');
