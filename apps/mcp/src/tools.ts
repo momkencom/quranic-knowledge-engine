@@ -8,6 +8,7 @@ import {
 import { hashPassword } from './crypto.js';
 import { loadUserWithRbac } from './auth.js';
 import { DATA_AND_GOVERNANCE_TOOLS } from './tools-data.js';
+import { KNOWLEDGE_DOMAIN_TOOLS } from './tools-knowledge.js';
 import { DATABASE_ADMIN_TOOLS } from './tools-database.js';
 import { buildAdminTools } from './tools-admin.js';
 import {
@@ -153,7 +154,7 @@ const ADMIN_TOOLS = buildAdminTools({
   executeConfirmedRecord
 });
 
-export const ALL_MCP_TOOLS: McpToolDefinition[] = [...DATA_AND_GOVERNANCE_TOOLS, ...DATABASE_ADMIN_TOOLS, ...ADMIN_TOOLS];
+export const ALL_MCP_TOOLS: McpToolDefinition[] = [...DATA_AND_GOVERNANCE_TOOLS, ...KNOWLEDGE_DOMAIN_TOOLS, ...DATABASE_ADMIN_TOOLS, ...ADMIN_TOOLS];
 
 export function findTool(name: string): McpToolDefinition | undefined {
   return ALL_MCP_TOOLS.find((t) => t.name === name);
