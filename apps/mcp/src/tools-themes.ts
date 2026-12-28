@@ -138,7 +138,6 @@ const QURANIC_THEME_TOOLS_READ: McpToolDefinition[] = [
       return{text:`Returned ${result.rows.length} approved Quranic theme relations.`,data:{themeId,relations:result.rows,total:result.rows.length}};
     }
   },
-,
 
   {
     name:'quran_get_theme_assignment',
