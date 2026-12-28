@@ -104,6 +104,25 @@ export class ThemesController {
     @Req() request: ThemesAuthenticatedRequest
   ) { return this.themes.updateRelation(id,body,actor(request)); }
 
+
+  @Post('admin/theme-relations/:id/submit')
+  @UseGuards(ThemesEditorGuard)
+  submitRelation(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: ThemesAuthenticatedRequest) {
+    return this.themes.submitRelation(id,actor(request));
+  }
+
+  @Post('admin/theme-relations/:id/approve')
+  @UseGuards(ThemesReviewerGuard)
+  approveRelation(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: ThemesAuthenticatedRequest) {
+    return this.themes.approveRelation(id,actor(request));
+  }
+
+  @Post('admin/theme-relations/:id/reject')
+  @UseGuards(ThemesReviewerGuard)
+  rejectRelation(@Param('id', new ParseUUIDPipe()) id: string, @Body() body: unknown, @Req() request: ThemesAuthenticatedRequest) {
+    return this.themes.rejectRelation(id,body,actor(request));
+  }
+
   @Post('admin/theme-relations/:id/supersede')
   @UseGuards(ThemesReviewerGuard)
   supersedeRelation(
