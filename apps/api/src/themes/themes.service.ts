@@ -3,8 +3,8 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { PostgresDatabase } from '@qke/database';
 import { DATABASE } from '../database/database.token.js';
 import type { AuthenticatedReviewer } from '../auth/auth.service.js';
-import { validateCreateThemeInput, validateThemeAssignmentInput } from './themes.validation.js';
-import { createThemeDraft, createThemeAssignment, updateThemeAssignment, supersedeThemeAssignment, updateThemeLabel, deleteThemeLabel, supersedeThemeRelation, submitThemeAssignment, approveThemeAssignment, rejectThemeAssignment, submitTheme as submitThemeShared, approveTheme as approveThemeShared, retireTheme as retireThemeShared } from '@qke/shared/theme-lifecycle';
+import { validateCreateThemeInput, validateThemeAssignmentInput, validateThemePatchInput } from './themes.validation.js';
+import { createThemeDraft, updateThemeDraft, createThemeAssignment, updateThemeAssignment, supersedeThemeAssignment, updateThemeLabel, deleteThemeLabel, supersedeThemeRelation, submitThemeAssignment, approveThemeAssignment, rejectThemeAssignment, submitTheme as submitThemeShared, approveTheme as approveThemeShared, retireTheme as retireThemeShared } from '@qke/shared/theme-lifecycle';
 
 type ThemeActor = AuthenticatedReviewer & { requestId?: string };
 
@@ -94,41 +94,13 @@ export class ThemesService {
   }
 
   async updateDraft(id: string, input: unknown, actor: ThemeActor) {
-    const body = input as Record<string, unknown>;
-    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new BadRequestException('Request body must be an object.');
-    const fields: string[] = [];
-    const values: unknown[] = [];
-    const add = (column: string, value: unknown) => { values.push(value); fields.push(`${column}=$${values.length}`); };
-    if (body.slug !== undefined) { const slug=String(body.slug).trim().toLowerCase(); if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length>120) throw new BadRequestException('slug is invalid.'); add('slug',slug); }
-    if (body.nodeKind !== undefined) { const kind=String(body.nodeKind); if (!['domain','category','theme','concept','other'].includes(kind)) throw new BadRequestException('nodeKind is invalid.'); add('node_kind',kind); }
-    if (body.definition !== undefined) add('definition', body.definition === null ? null : String(body.definition).trim());
-    if (body.scopeNote !== undefined) add('scope_note', body.scopeNote === null ? null : String(body.scopeNote).trim());
-    if (body.sortOrder !== undefined) {
-      const n = Number(body.sortOrder);
-      if (!Number.isInteger(n) || n < 0 || n > 1000000) throw new BadRequestException('sortOrder is invalid.');
-      add('sort_order', n);
-    }
-    if (body.parentId !== undefined) {
-      const parentId = body.parentId === null || body.parentId === '' ? null : String(body.parentId);
-      if (parentId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(parentId)) throw new BadRequestException('parentId must be a UUID.');
-      if (parentId === id) throw new BadRequestException('A theme cannot be its own parent.');
-      add('parent_id', parentId);
-    }
-    if (!fields.length) throw new BadRequestException('No editable fields supplied.');
-    values.push(actor.id,id);
-    const client = await this.database.pool.connect();
+    let patch;
+    try { patch=validateThemePatchInput(input); }
+    catch(error) { throw new BadRequestException(error instanceof Error?error.message:'Invalid theme patch.'); }
     try {
-      await client.query('BEGIN');
-      await this.setRequestContext(client, actor.requestId);
-      const result = await client.query(
-        `UPDATE qke_theme_nodes SET ${fields.join(',')},updated_by=${values.length-1},updated_at=now()
-         WHERE id=${values.length} AND status='draft' RETURNING id,status`, values
-      );
-      if (!result.rows[0]) throw new NotFoundException('Draft theme not found or not editable.');
-      await client.query('COMMIT');
-      return { theme: result.rows[0] };
-    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
-    finally { client.release(); }
+      const theme=await this.runThemeLifecycle(db=>updateThemeDraft(db,id,patch,actor.id),actor.requestId);
+      return {theme};
+    } catch(error) { throw this.mapThemeError(error); }
   }
 
   async addLabel(themeId: string, input: unknown, actor: ThemeActor) {
