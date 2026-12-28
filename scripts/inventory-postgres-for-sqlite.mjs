@@ -93,6 +93,56 @@ export async function collectPostgresInventory(client, { exactCounts = false } =
       });
     }
 
+    const [sequences, views, materializedViews, triggers, routines, enumTypes, extensions, policies] = await Promise.all([
+      client.query(`
+        SELECT schemaname AS schema_name, sequencename AS sequence_name, data_type
+        FROM pg_sequences
+        WHERE schemaname <> ALL($1::text[])
+        ORDER BY schemaname, sequencename
+      `, [[...EXCLUDED_SCHEMAS]]),
+      client.query(`
+        SELECT schemaname AS schema_name, viewname AS view_name
+        FROM pg_views
+        WHERE schemaname <> ALL($1::text[])
+        ORDER BY schemaname, viewname
+      `, [[...EXCLUDED_SCHEMAS]]),
+      client.query(`
+        SELECT schemaname AS schema_name, matviewname AS view_name
+        FROM pg_matviews
+        WHERE schemaname <> ALL($1::text[])
+        ORDER BY schemaname, matviewname
+      `, [[...EXCLUDED_SCHEMAS]]),
+      client.query(`
+        SELECT trigger_schema AS schema_name, trigger_name, event_object_table AS table_name
+        FROM information_schema.triggers
+        WHERE trigger_schema <> ALL($1::text[])
+        ORDER BY trigger_schema, event_object_table, trigger_name
+      `, [[...EXCLUDED_SCHEMAS]]),
+      client.query(`
+        SELECT n.nspname AS schema_name, p.proname AS routine_name
+        FROM pg_proc p
+        JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE n.nspname <> ALL($1::text[])
+        ORDER BY n.nspname, p.proname
+      `, [[...EXCLUDED_SCHEMAS]]),
+      client.query(`
+        SELECT n.nspname AS schema_name, t.typname AS type_name
+        FROM pg_type t
+        JOIN pg_namespace n ON n.oid = t.typnamespace
+        WHERE t.typtype = 'e' AND n.nspname <> ALL($1::text[])
+        ORDER BY n.nspname, t.typname
+      `, [[...EXCLUDED_SCHEMAS]]),
+      client.query(`
+        SELECT extname AS extension_name FROM pg_extension ORDER BY extname
+      `),
+      client.query(`
+        SELECT schemaname AS schema_name, tablename AS table_name, policyname AS policy_name
+        FROM pg_policies
+        WHERE schemaname <> ALL($1::text[])
+        ORDER BY schemaname, tablename, policyname
+      `, [[...EXCLUDED_SCHEMAS]])
+    ]);
+
     const migrationTable = await client.query(`
       SELECT EXISTS (
         SELECT 1 FROM information_schema.tables
@@ -115,6 +165,14 @@ export async function collectPostgresInventory(client, { exactCounts = false } =
       server: server.rows[0],
       table_count: tables.length,
       tables,
+      sequences: sequences.rows,
+      views: views.rows,
+      materialized_views: materializedViews.rows,
+      triggers: triggers.rows,
+      routines: routines.rows,
+      enum_types: enumTypes.rows,
+      extensions: extensions.rows,
+      row_level_security_policies: policies.rows,
       schema_migrations: { present: Boolean(migrationTable.rows[0]?.present), applied: migrations }
     };
   } catch (error) {
