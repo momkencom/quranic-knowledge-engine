@@ -4,7 +4,7 @@ import { PostgresDatabase } from '@qke/database';
 import { DATABASE } from '../database/database.token.js';
 import type { AuthenticatedReviewer } from '../auth/auth.service.js';
 import { validateCreateThemeInput, validateThemeAssignmentInput, validateThemePatchInput } from './themes.validation.js';
-import { createThemeDraft, updateThemeDraft, createThemeAssignment, createThemeRelation, updateThemeRelation, updateThemeAssignment, supersedeThemeAssignment, updateThemeLabel, deleteThemeLabel, supersedeThemeRelation, submitThemeAssignment, approveThemeAssignment, rejectThemeAssignment, submitTheme as submitThemeShared, approveTheme as approveThemeShared, retireTheme as retireThemeShared } from '@qke/shared/theme-lifecycle';
+import { createThemeDraft, updateThemeDraft, createThemeAssignment, createThemeRelation, updateThemeRelation, updateThemeAssignment, supersedeThemeAssignment, updateThemeLabel, deleteThemeLabel, submitThemeRelation, approveThemeRelation, rejectThemeRelation, supersedeThemeRelation, submitThemeAssignment, approveThemeAssignment, rejectThemeAssignment, submitTheme as submitThemeShared, approveTheme as approveThemeShared, retireTheme as retireThemeShared } from '@qke/shared/theme-lifecycle';
 
 type ThemeActor = AuthenticatedReviewer & { requestId?: string };
 
@@ -281,6 +281,26 @@ export class ThemesService {
        ORDER BY r.created_at DESC,r.id`,[themeId]
     );
     return {relations:result.rows,total:result.rows.length};
+  }
+
+
+  async submitRelation(id: string, actor: ThemeActor) {
+    try { return await this.runThemeLifecycle(db=>submitThemeRelation(db,id,actor.id),actor.requestId,actor.id); }
+    catch(error) { throw this.mapThemeError(error); }
+  }
+
+  async approveRelation(id: string, actor: ThemeActor) {
+    if(!actor.permissions.includes('qke.themes.review')) throw new ForbiddenException('Missing qke.themes.review permission.');
+    try { return await this.runThemeLifecycle(db=>approveThemeRelation(db,id,actor.id,actor.displayName),actor.requestId,actor.id); }
+    catch(error) { throw this.mapThemeError(error); }
+  }
+
+  async rejectRelation(id: string, input: unknown, actor: ThemeActor) {
+    const body=input as Record<string,unknown>;
+    const rationale=body&&typeof body.rationale==='string'?body.rationale.trim():'';
+    if(!rationale||rationale.length>8000) throw new BadRequestException('A rejection rationale is required.');
+    try { return await this.runThemeLifecycle(db=>rejectThemeRelation(db,id,actor.id,actor.displayName,rationale),actor.requestId,actor.id); }
+    catch(error) { throw this.mapThemeError(error); }
   }
 
   async supersedeRelation(id: string, rationaleInput: unknown, actor: ThemeActor) {
