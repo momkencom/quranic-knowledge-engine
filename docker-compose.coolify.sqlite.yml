@@ -74,7 +74,7 @@ services:
       interval: 15s
       timeout: 5s
       retries: 6
-      start_period: 25s
+      start_period: 300s
 
   mcp:
     image: *qke-image
