@@ -1,9 +1,12 @@
+import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Inject } from '@nestjs/common';
 import { PostgresDatabase } from '@qke/database';
 import { DATABASE } from '../database/database.token.js';
 import type { AuthenticatedReviewer } from '../auth/auth.service.js';
 import { validateCreateThemeInput, validateThemeAssignmentInput } from './themes.validation.js';
 import { createThemeDraft, createThemeAssignment, submitThemeAssignment, approveThemeAssignment, rejectThemeAssignment, submitTheme as submitThemeShared, approveTheme as approveThemeShared, retireTheme as retireThemeShared } from '@qke/shared/theme-lifecycle';
+
+type ThemeActor = AuthenticatedReviewer & { requestId?: string };
 
 @Injectable()
 export class ThemesService {
@@ -70,7 +73,7 @@ export class ThemesService {
     return { theme: result.rows[0] };
   }
 
-  async create(input: unknown, actor: AuthenticatedReviewer) {
+  async create(input: unknown, actor: ThemeActor) {
     let value;
     try { value = validateCreateThemeInput(input); } catch (error) {
       throw new BadRequestException(error instanceof Error ? error.message : 'Invalid theme input.');
@@ -78,6 +81,7 @@ export class ThemesService {
     const client = await this.database.pool.connect();
     try {
       await client.query('BEGIN');
+      await this.setRequestContext(client, actor.requestId);
       const result = await createThemeDraft(client, value, actor.id);
       await client.query('COMMIT');
       return result;
@@ -89,7 +93,7 @@ export class ThemesService {
     } finally { client.release(); }
   }
 
-  async updateDraft(id: string, input: unknown, actor: AuthenticatedReviewer) {
+  async updateDraft(id: string, input: unknown, actor: ThemeActor) {
     const body = input as Record<string, unknown>;
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new BadRequestException('Request body must be an object.');
     const fields: string[] = [];
@@ -112,15 +116,22 @@ export class ThemesService {
     }
     if (!fields.length) throw new BadRequestException('No editable fields supplied.');
     values.push(actor.id,id);
-    const result = await this.database.query(
-      `UPDATE qke_theme_nodes SET ${fields.join(',')},updated_by=$${values.length-1},updated_at=now()
-       WHERE id=$${values.length} AND status='draft' RETURNING id,status`, values
-    );
-    if (!result.rows[0]) throw new NotFoundException('Draft theme not found or not editable.');
-    return { theme: result.rows[0] };
+    const client = await this.database.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await this.setRequestContext(client, actor.requestId);
+      const result = await client.query(
+        `UPDATE qke_theme_nodes SET ${fields.join(',')},updated_by=${values.length-1},updated_at=now()
+         WHERE id=${values.length} AND status='draft' RETURNING id,status`, values
+      );
+      if (!result.rows[0]) throw new NotFoundException('Draft theme not found or not editable.');
+      await client.query('COMMIT');
+      return { theme: result.rows[0] };
+    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
+    finally { client.release(); }
   }
 
-  async addLabel(themeId: string, input: unknown) {
+  async addLabel(themeId: string, input: unknown, actor: ThemeActor) {
     const body = input as Record<string, unknown>;
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new BadRequestException('Request body must be an object.');
     const locale = typeof body.locale === 'string' ? body.locale.trim().toLowerCase() : '';
@@ -131,17 +142,25 @@ export class ThemesService {
       throw new BadRequestException('Invalid localized label.');
     }
     const normalized = label.normalize('NFKC').replace(/\s+/g,' ').trim();
-    const result = await this.database.query(
-      `INSERT INTO qke_theme_labels(theme_id,locale,label,normalized_label,label_type)
-       SELECT id,$2,$3,$4,$5 FROM qke_theme_nodes WHERE id=$1 AND status='draft'
-       RETURNING id,theme_id,locale,label,label_type`,
-      [themeId,locale,label,normalized,labelType]
-    );
-    if (!result.rows[0]) throw new NotFoundException('Draft theme not found.');
-    return { label: result.rows[0] };
+    const client = await this.database.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await this.setRequestContext(client, actor.requestId);
+      const theme = await client.query("SELECT id FROM qke_theme_nodes WHERE id=$1 AND status='draft' FOR UPDATE",[themeId]);
+      if (!theme.rows[0]) throw new NotFoundException('Draft theme not found.');
+      const result = await client.query(
+        `INSERT INTO qke_theme_labels(theme_id,locale,label,normalized_label,label_type)
+         VALUES($1,$2,$3,$4,$5) RETURNING id,theme_id,locale,label,label_type`,
+        [themeId,locale,label,normalized,labelType]
+      );
+      await client.query('UPDATE qke_theme_nodes SET updated_by=$2,updated_at=now() WHERE id=$1',[themeId,actor.id]);
+      await client.query('COMMIT');
+      return { label: result.rows[0] };
+    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
+    finally { client.release(); }
   }
 
-  async addRelation(themeId: string, input: unknown, actor: AuthenticatedReviewer) {
+  async addRelation(themeId: string, input: unknown, actor: ThemeActor) {
     const body = input as Record<string, unknown>;
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new BadRequestException('Request body must be an object.');
     const objectThemeId = typeof body.objectThemeId === 'string' ? body.objectThemeId.trim() : '';
@@ -158,6 +177,7 @@ export class ThemesService {
     const client = await this.database.pool.connect();
     try {
       await client.query('BEGIN');
+      await this.setRequestContext(client, actor.requestId);
       const themes = await client.query<{ id:string }>(
         `SELECT id FROM qke_theme_nodes WHERE id IN ($1,$2) AND status IN ('draft','under_review','published') FOR SHARE`,
         [themeId,objectThemeId]
@@ -198,10 +218,18 @@ export class ThemesService {
     } finally { client.release(); }
   }
 
-  private async runThemeLifecycle<T>(work: (client: import('@qke/shared/theme-lifecycle').ThemeSqlClient) => Promise<T>): Promise<T> {
+  private async setRequestContext(client: import('@qke/shared/theme-lifecycle').ThemeSqlClient, requestId?: string) {
+    const id = requestId && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)
+      ? requestId : randomUUID();
+    await client.query("SELECT set_config('qke.request_id',$1,true)",[id]);
+    return id;
+  }
+
+  private async runThemeLifecycle<T>(work: (client: import('@qke/shared/theme-lifecycle').ThemeSqlClient) => Promise<T>, requestId?: string): Promise<T> {
     const client = await this.database.pool.connect();
     try {
       await client.query('BEGIN');
+      await this.setRequestContext(client, requestId);
       const result = await work(client);
       await client.query('COMMIT');
       return result;
@@ -214,21 +242,21 @@ export class ThemesService {
     } finally { client.release(); }
   }
 
-  async retireTheme(id: string, actor: AuthenticatedReviewer) {
+  async retireTheme(id: string, actor: ThemeActor) {
     if (!actor.permissions.includes('qke.themes.admin')) throw new ForbiddenException('Missing qke.themes.admin permission.');
-    return { theme: await this.runThemeLifecycle(client => retireThemeShared(client, id, actor.id)) };
+    return { theme: await this.runThemeLifecycle(client => retireThemeShared(client, id, actor.id), actor.requestId) };
   }
 
-  async submit(id: string, actor: AuthenticatedReviewer) {
-    return { theme: await this.runThemeLifecycle(client => submitThemeShared(client, id, actor.id)) };
+  async submit(id: string, actor: ThemeActor) {
+    return { theme: await this.runThemeLifecycle(client => submitThemeShared(client, id, actor.id), actor.requestId) };
   }
 
-  async approveTheme(id: string, actor: AuthenticatedReviewer) {
+  async approveTheme(id: string, actor: ThemeActor) {
     if (!actor.permissions.includes('qke.themes.review')) throw new ForbiddenException('Missing qke.themes.review permission.');
-    return { theme: await this.runThemeLifecycle(client => approveThemeShared(client, id, actor.id)) };
+    return { theme: await this.runThemeLifecycle(client => approveThemeShared(client, id, actor.id), actor.requestId) };
   }
 
-  async createAssignment(input: unknown, actor: AuthenticatedReviewer) {
+  async createAssignment(input: unknown, actor: ThemeActor) {
     let value;
     try { value = validateThemeAssignmentInput(input); } catch (error) {
       throw new BadRequestException(error instanceof Error ? error.message : 'Invalid annotation input.');
@@ -236,6 +264,7 @@ export class ThemesService {
     const client = await this.database.pool.connect();
     try {
       await client.query('BEGIN');
+      await this.setRequestContext(client, actor.requestId);
       const result = await createThemeAssignment(client,value,actor.id);
       await client.query('COMMIT');
       return result;
@@ -248,8 +277,8 @@ export class ThemesService {
       throw error;
     } finally { client.release(); }
   }
-  async submitAssignment(id: string, actor: AuthenticatedReviewer) {
-    return this.runThemeLifecycle(client => submitThemeAssignment(client,id,actor.id));
+  async submitAssignment(id: string, actor: ThemeActor) {
+    return this.runThemeLifecycle(client => submitThemeAssignment(client,id,actor.id), actor.requestId);
   }
 
   async adminListAssignments(status?: string) {
@@ -341,14 +370,14 @@ export class ThemesService {
     return { surahNumber, ayahNumber, annotations: result.rows, total: result.rows.length };
   }
 
-  async rejectAssignment(id: string, actor: AuthenticatedReviewer, rationaleInput: unknown) {
+  async rejectAssignment(id: string, actor: ThemeActor, rationaleInput: unknown) {
     const body = rationaleInput as Record<string, unknown>;
     const rationale = body && typeof body.rationale === 'string' ? body.rationale.trim() : '';
     if (!rationale || rationale.length > 8000) throw new BadRequestException('A rejection rationale is required.');
-    return this.runThemeLifecycle(client => rejectThemeAssignment(client,id,actor.id,actor.displayName,rationale));
+    return this.runThemeLifecycle(client => rejectThemeAssignment(client,id,actor.id,actor.displayName,rationale), actor.requestId);
   }
 
-  async approveAssignment(id: string, actor: AuthenticatedReviewer) {
-    return this.runThemeLifecycle(client => approveThemeAssignment(client,id,actor.id,actor.displayName));
+  async approveAssignment(id: string, actor: ThemeActor) {
+    return this.runThemeLifecycle(client => approveThemeAssignment(client,id,actor.id,actor.displayName), actor.requestId);
   }
 }
