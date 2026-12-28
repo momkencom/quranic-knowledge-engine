@@ -30,6 +30,7 @@ export const ALL_MCP_SCOPES = [
   'themes:read',
   'themes:write',
   'themes:review',
+  'themes:admin',
   'morphology:read',
   'morphology:decide',
   'license:review',
@@ -70,6 +71,7 @@ export const SCOPE_INFO: Record<McpScope, { labelEn: string; labelAr: string; pe
   'themes:read': { labelEn: 'Read published Quranic themes and annotations', labelAr: 'قراءة موضوعات القرآن وإسناداتها المنشورة', permission: 'qke.themes.read' },
   'themes:write': { labelEn: 'Create and edit Quranic theme drafts and annotations', labelAr: 'إنشاء وتعديل مسودات الموضوعات والإسنادات', permission: 'qke.themes.manage' },
   'themes:review': { labelEn: 'Approve or reject Quranic themes and annotations', labelAr: 'اعتماد أو رفض الموضوعات والإسنادات', permission: 'qke.themes.review', admin: true },
+  'themes:admin': { labelEn: 'Retire Quranic theme taxonomy nodes', labelAr: 'إيقاف عقد تصنيف الموضوعات القرآنية', permission: 'qke.themes.admin', admin: true },
   'morphology:read': {
     labelEn: 'Read morphology review queue and history',
     labelAr: 'قراءة قائمة مراجعة الصرف وسجلها',

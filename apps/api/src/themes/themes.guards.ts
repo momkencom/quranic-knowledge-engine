@@ -35,3 +35,19 @@ export class ThemesReviewerGuard implements CanActivate {
     return true;
   }
 }
+
+
+@Injectable()
+export class ThemesAdminGuard implements CanActivate {
+  constructor(private readonly auth: AuthService) {}
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const request = context.switchToHttp().getRequest<ThemesRequest>();
+    const match = /^Bearer\s+(.+)$/i.exec(request.headers.authorization ?? '');
+    if (!match) throw new UnauthorizedException('Quranic Themes administrator authentication is required.');
+    const reviewer = await this.auth.authenticate(match[1]!);
+    if (!reviewer) throw new UnauthorizedException('Administrator session is invalid or expired.');
+    if (!reviewer.permissions.includes('qke.themes.admin')) throw new ForbiddenException('Missing qke.themes.admin permission.');
+    request.reviewer = reviewer;
+    return true;
+  }
+}

@@ -57,8 +57,8 @@ Required gates:
 - A claim must have at least one supporting source reference before approval, unless an explicitly configured first-party editorial policy permits an original analysis without an external citation.
 - Implicit annotations require a non-empty rationale and a reviewer decision.
 - LLM-suggested assignments always enter as drafts.
-- A reviewer cannot approve their own submission when independent review is required by policy.
-- Every workflow transition writes an append-only `qke_theme_assignment_events` event.
+- A reviewer cannot approve a theme node or assignment they authored; independent review is mandatory.
+- Every assignment workflow transition writes an append-only `qke_theme_assignment_events` event.
 - Source license status is checked before source material can be attached or imported.
 
 The migration provides the storage primitives. API services must enforce these cross-table workflow rules transactionally.
@@ -144,7 +144,7 @@ Expose equivalent bounded tools, not unrestricted SQL:
 - `theme_assignments_approve`
 - `theme_assignments_reject`
 
-Read tools require the relevant read scope. Mutations require the narrowest corresponding write/review scope. Approval is a separate permission from authoring. MCP must call the same domain service and validation path as REST; it must not duplicate business rules.
+Read tools require the relevant read scope. Mutations require the narrowest corresponding write/review scope. Approval is a separate permission from authoring. Taxonomy retirement requires the dedicated `qke.themes.admin` permission and is restricted to `qke_administrator`. MCP must call the same domain service and validation path as REST; it must not duplicate business rules.
 
 ## 7. Authorization matrix
 

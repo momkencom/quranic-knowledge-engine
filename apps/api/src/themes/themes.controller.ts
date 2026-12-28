@@ -2,7 +2,7 @@ import {
   Body, Controller, Get, Inject, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards
 } from '@nestjs/common';
 import type { AuthenticatedReviewer } from '../auth/auth.service.js';
-import { ThemesEditorGuard, ThemesReviewerGuard } from './themes.guards.js';
+import { ThemesAdminGuard, ThemesEditorGuard, ThemesReviewerGuard } from './themes.guards.js';
 import { ThemesService } from './themes.service.js';
 
 interface ThemesAuthenticatedRequest { reviewer: AuthenticatedReviewer }
@@ -65,7 +65,7 @@ export class ThemesController {
   }
 
   @Post('admin/themes/:id/retire')
-  @UseGuards(ThemesReviewerGuard)
+  @UseGuards(ThemesAdminGuard)
   retireTheme(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: ThemesAuthenticatedRequest) {
     return this.themes.retireTheme(id, request.reviewer);
   }
