@@ -90,7 +90,7 @@ export class ThemesService {
     const client = await this.database.pool.connect();
     try {
       await client.query('BEGIN');
-      await this.setRequestContext(client, actor.requestId);
+      await this.setRequestContext(client, actor.requestId, actor.id);
       const result = await createThemeDraft(client, value, actor.id);
       await client.query('COMMIT');
       return result;
@@ -107,7 +107,7 @@ export class ThemesService {
     try { patch=validateThemePatchInput(input); }
     catch(error) { throw new BadRequestException(error instanceof Error?error.message:'Invalid theme patch.'); }
     try {
-      const theme=await this.runThemeLifecycle(db=>updateThemeDraft(db,id,patch,actor.id),actor.requestId);
+      const theme=await this.runThemeLifecycle(db=>updateThemeDraft(db,id,patch,actor.id),actor.requestId, actor.id);
       return {theme};
     } catch(error) { throw this.mapThemeError(error); }
   }
@@ -126,7 +126,7 @@ export class ThemesService {
     const client = await this.database.pool.connect();
     try {
       await client.query('BEGIN');
-      await this.setRequestContext(client, actor.requestId);
+      await this.setRequestContext(client, actor.requestId, actor.id);
       const theme = await client.query("SELECT id FROM qke_theme_nodes WHERE id=$1 AND status='draft' FOR UPDATE",[themeId]);
       if (!theme.rows[0]) throw new NotFoundException('Draft theme not found.');
       const result = await client.query(
@@ -160,7 +160,7 @@ export class ThemesService {
     try {
       return await this.runThemeLifecycle(db=>createThemeRelation(db,{
         subjectThemeId:themeId,objectThemeId,relationType,evidenceNote,sources
-      },actor.id),actor.requestId);
+      },actor.id),actor.requestId, actor.id);
     } catch(error) { throw this.mapThemeError(error); }
   }
 
@@ -180,22 +180,22 @@ export class ThemesService {
         !['supports','contradicts','contextualizes','quotes'].includes(supportType)) throw new BadRequestException('Invalid source reference.');
       return {sourceReferenceId,supportType,note:typeof item.note==='string'?item.note.trim().slice(0,2000):null};
     });
-    try { return await this.runThemeLifecycle(db=>updateThemeRelation(db,id,{objectThemeId,relationType,evidenceNote,sources},actor.id),actor.requestId); }
+    try { return await this.runThemeLifecycle(db=>updateThemeRelation(db,id,{objectThemeId,relationType,evidenceNote,sources},actor.id),actor.requestId, actor.id); }
     catch(error) { throw this.mapThemeError(error); }
   }
 
-  private async setRequestContext(client: import('@qke/shared/theme-lifecycle').ThemeSqlClient, requestId?: string) {
+  private async setRequestContext(client: import('@qke/shared/theme-lifecycle').ThemeSqlClient, requestId?: string, actorId?: string) {
     const id = requestId && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)
       ? requestId : randomUUID();
-    await client.query("SELECT set_config('qke.request_id',$1,true),set_config('qke.actor_ref',$2,true)",[id, 'qke-api']);
+    await client.query("SELECT set_config('qke.request_id',$1,true),set_config('qke.actor_ref',$2,true)",[id, actorId ?? 'qke-api']);
     return id;
   }
 
-  private async runThemeLifecycle<T>(work: (client: import('@qke/shared/theme-lifecycle').ThemeSqlClient) => Promise<T>, requestId?: string): Promise<T> {
+  private async runThemeLifecycle<T>(work: (client: import('@qke/shared/theme-lifecycle').ThemeSqlClient) => Promise<T>, requestId?: string, actorId?: string): Promise<T> {
     const client = await this.database.pool.connect();
     try {
       await client.query('BEGIN');
-      await this.setRequestContext(client, requestId);
+      await this.setRequestContext(client, requestId, actorId);
       const result = await work(client);
       await client.query('COMMIT');
       return result;
@@ -231,7 +231,7 @@ export class ThemesService {
     const client = await this.database.pool.connect();
     try {
       await client.query('BEGIN');
-      await this.setRequestContext(client, actor.requestId);
+      await this.setRequestContext(client, actor.requestId, actor.id);
       const result = await createThemeAssignment(client,value,actor.id);
       await client.query('COMMIT');
       return result;
@@ -245,7 +245,7 @@ export class ThemesService {
     } finally { client.release(); }
   }
   async submitAssignment(id: string, actor: ThemeActor) {
-    return this.runThemeLifecycle(client => submitThemeAssignment(client,id,actor.id), actor.requestId);
+    return this.runThemeLifecycle(client => submitThemeAssignment(client,id,actor.id), actor.requestId, actor.id);
   }
 
 
@@ -258,14 +258,14 @@ export class ThemesService {
     if(!/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(locale)||!label||label.length>240||
       !['preferred','alternate','transliteration','keyword'].includes(labelType)) throw new BadRequestException('Invalid localized label.');
     try {
-      const result=await this.runThemeLifecycle(db=>updateThemeLabel(db,themeId,labelId,{locale,label,labelType:labelType as 'preferred'|'alternate'|'transliteration'|'keyword'},actor.id),actor.requestId);
+      const result=await this.runThemeLifecycle(db=>updateThemeLabel(db,themeId,labelId,{locale,label,labelType:labelType as 'preferred'|'alternate'|'transliteration'|'keyword'},actor.id),actor.requestId, actor.id);
       return {label:result};
     } catch(error) { throw this.mapThemeError(error); }
   }
 
   async deleteLabel(themeId: string, labelId: string, actor: ThemeActor) {
     try {
-      return await this.runThemeLifecycle(db=>deleteThemeLabel(db,themeId,labelId,actor.id),actor.requestId);
+      return await this.runThemeLifecycle(db=>deleteThemeLabel(db,themeId,labelId,actor.id),actor.requestId, actor.id);
     } catch(error) { throw this.mapThemeError(error); }
   }
 
@@ -286,7 +286,7 @@ export class ThemesService {
     const rationale=body&&typeof body.rationale==='string'?body.rationale.trim():'';
     if(!rationale||rationale.length>8000) throw new BadRequestException('A supersede rationale is required.');
     try {
-      return await this.runThemeLifecycle(db=>supersedeThemeRelation(db,id,actor.id,rationale),actor.requestId);
+      return await this.runThemeLifecycle(db=>supersedeThemeRelation(db,id,actor.id,rationale),actor.requestId, actor.id);
     } catch(error) { throw this.mapThemeError(error); }
   }
 
@@ -295,7 +295,7 @@ export class ThemesService {
     try { value=validateThemeAssignmentInput(input); }
     catch(error) { throw new BadRequestException(error instanceof Error?error.message:'Invalid annotation input.'); }
     try {
-      return await this.runThemeLifecycle(db=>updateThemeAssignment(db,id,value,actor.id),actor.requestId);
+      return await this.runThemeLifecycle(db=>updateThemeAssignment(db,id,value,actor.id),actor.requestId, actor.id);
     } catch(error) { throw this.mapThemeError(error); }
   }
 
@@ -304,7 +304,7 @@ export class ThemesService {
     const rationale=body&&typeof body.rationale==='string'?body.rationale.trim():'';
     if(!rationale||rationale.length>8000) throw new BadRequestException('A supersede rationale is required.');
     try {
-      return await this.runThemeLifecycle(db=>supersedeThemeAssignment(db,id,actor.id,rationale),actor.requestId);
+      return await this.runThemeLifecycle(db=>supersedeThemeAssignment(db,id,actor.id,rationale),actor.requestId, actor.id);
     } catch(error) { throw this.mapThemeError(error); }
   }
 
@@ -409,10 +409,10 @@ export class ThemesService {
     const body = rationaleInput as Record<string, unknown>;
     const rationale = body && typeof body.rationale === 'string' ? body.rationale.trim() : '';
     if (!rationale || rationale.length > 8000) throw new BadRequestException('A rejection rationale is required.');
-    return this.runThemeLifecycle(client => rejectThemeAssignment(client,id,actor.id,actor.displayName,rationale), actor.requestId);
+    return this.runThemeLifecycle(client => rejectThemeAssignment(client,id,actor.id,actor.displayName,rationale), actor.requestId, actor.id);
   }
 
   async approveAssignment(id: string, actor: ThemeActor) {
-    return this.runThemeLifecycle(client => approveThemeAssignment(client,id,actor.id,actor.displayName), actor.requestId);
+    return this.runThemeLifecycle(client => approveThemeAssignment(client,id,actor.id,actor.displayName), actor.requestId, actor.id);
   }
 }
