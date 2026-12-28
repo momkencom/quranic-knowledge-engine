@@ -4,6 +4,8 @@ ALTER TABLE qke_theme_relations ADD COLUMN IF NOT EXISTS created_by text;
 
 ALTER TABLE qke_theme_assignment_events
   ADD COLUMN IF NOT EXISTS request_id uuid NOT NULL DEFAULT gen_random_uuid();
+ALTER TABLE qke_theme_assignment_events ALTER COLUMN created_at SET DEFAULT clock_timestamp();
+ALTER TABLE qke_theme_node_events ALTER COLUMN created_at SET DEFAULT clock_timestamp();
 
 CREATE TABLE IF NOT EXISTS qke_theme_editorial_events (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -15,7 +17,7 @@ CREATE TABLE IF NOT EXISTS qke_theme_editorial_events (
   request_id uuid NOT NULL,
   before_state jsonb,
   after_state jsonb,
-  created_at timestamptz NOT NULL DEFAULT now()
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
 CREATE INDEX IF NOT EXISTS idx_qke_theme_editorial_events_theme_time
   ON qke_theme_editorial_events(theme_id,created_at DESC);
