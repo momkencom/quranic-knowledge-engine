@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   updateThemeAssignment, supersedeThemeAssignment, updateThemeLabel, deleteThemeLabel,
-  createThemeRelation, updateThemeRelation, supersedeThemeRelation
+  createThemeRelation, updateThemeRelation, supersedeThemeRelation, retireTheme
 } from '../packages/shared/dist/theme-lifecycle.js';
 
 test('assignment update locks draft, revalidates span and replaces provenance atomically', async () => {
@@ -78,4 +78,20 @@ test('semantic relation create, update and supersede retain claim provenance', a
   assert.equal(superseded.reviewStatus,'superseded');
   assert.ok(calls.some(x=>x.sql.includes('qke_theme_relations SET evidence_note=evidence_note')));
   assert.ok(calls.some(x=>x.sql.includes("decision,rationale")&&x.values.includes('Relation no longer supported.')));
+});
+
+test('theme retirement refuses published descendants and active approved annotations',async()=>{
+  const descendantDb={async query(sql){
+    if(sql.includes('SELECT id,status FROM qke_theme_nodes')) return {rows:[{id:'theme-1',status:'published'}]};
+    if(sql.includes('WITH RECURSIVE tree')) return {rows:[{count:'1'}]};
+    return {rows:[]};
+  }};
+  await assert.rejects(()=>retireTheme(descendantDb,'theme-1','admin-1'),/descendant themes/);
+  const assignmentDb={async query(sql){
+    if(sql.includes('SELECT id,status FROM qke_theme_nodes')) return {rows:[{id:'theme-1',status:'published'}]};
+    if(sql.includes('WITH RECURSIVE tree')) return {rows:[{count:'0'}]};
+    if(sql.includes('FROM qke_theme_assignments a')) return {rows:[{count:'1'}]};
+    return {rows:[]};
+  }};
+  await assert.rejects(()=>retireTheme(assignmentDb,'theme-1','admin-1'),/active reviewed annotations/);
 });
