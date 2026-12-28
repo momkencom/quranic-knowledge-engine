@@ -6,20 +6,23 @@ import {
   resolveDatabaseDriver,
   resolveSqlitePath
 } from '../packages/database/dist/index.js';
+import { resolveDbDriver as resolveHafsDbDriver } from '../scripts/seed-hafs-smart.mjs';
+import { resolveDbDriver as resolveQulDbDriver } from '../scripts/merge-qul-to-midad.mjs';
 
-test('resolveDatabaseDriver defaults to sqlite in development and switches for postgres', () => {
+test('SQLite is the default in development and production; PostgreSQL requires explicit opt-in', () => {
   assert.equal(resolveDatabaseDriver({}), 'sqlite');
   assert.equal(resolveDatabaseDriver({ DATABASE_DRIVER: 'sqlite' }), 'sqlite');
   assert.equal(resolveDatabaseDriver({ DATABASE_DRIVER: 'postgres' }), 'postgres');
   assert.equal(resolveDatabaseDriver({ DATABASE_DRIVER: 'postgresql' }), 'postgres');
   assert.equal(resolveDatabaseDriver({ DATABASE_URL: 'postgres://user:pass@localhost:5432/qke' }), 'sqlite');
+  assert.equal(resolveDatabaseDriver({ NODE_ENV: 'production' }), 'sqlite');
   assert.equal(
     resolveDatabaseDriver({ NODE_ENV: 'production', DATABASE_URL: 'postgres://user:pass@localhost:5432/qke' }),
-    'postgres'
+    'sqlite'
   );
   assert.equal(
     resolveDatabaseDriver({ NODE_ENV: 'production', DATABASE_URL: 'postgresql://user:pass@localhost:5432/qke' }),
-    'postgres'
+    'sqlite'
   );
   assert.equal(
     resolveDatabaseDriver({
@@ -29,6 +32,11 @@ test('resolveDatabaseDriver defaults to sqlite in development and switches for p
     }),
     'sqlite'
   );
+  for (const resolver of [resolveHafsDbDriver, resolveQulDbDriver]) {
+    assert.equal(resolver({ NODE_ENV: 'production', DATABASE_URL: 'postgres://user:pass@localhost:5432/qke' }), 'sqlite');
+    assert.equal(resolver({ NODE_ENV: 'production', DATABASE_DRIVER: 'postgres', DATABASE_URL: 'postgres://user:pass@localhost:5432/qke' }), 'postgres');
+    assert.equal(resolver({ NODE_ENV: 'production', DATABASE_DRIVER: 'sqlite', DATABASE_URL: 'postgres://user:pass@localhost:5432/qke' }), 'sqlite');
+  }
 });
 
 test('resolveSqlitePath honors explicit SQLITE_PATH and defaults to :memory: in test mode', () => {
