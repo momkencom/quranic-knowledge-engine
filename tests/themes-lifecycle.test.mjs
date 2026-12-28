@@ -75,3 +75,45 @@ test('assignment guard rejects intersecting spans but permits disjoint spans', a
     themeId:'theme-1',verseId:'verse-1',spanStartWord:6,spanEndWord:8
   }));
 });
+
+
+test('shared assignment submission locks claim, transitions status and records event', async () => {
+  const calls=[];
+  const db={async query(sql,values=[]){calls.push({sql,values});
+    if(sql.includes('SELECT a.claim_id,c.review_status')) return {rows:[{claim_id:'claim-1',review_status:'draft'}]};
+    if(sql.includes("UPDATE knowledge_claims SET review_status='under_review'")) return {rows:[{id:'claim-1'}]};
+    return {rows:[]};
+  }};
+  const {submitThemeAssignment}=await import('../packages/shared/dist/theme-lifecycle.js');
+  assert.deepEqual(await submitThemeAssignment(db,'assignment-1','reviewer-1'),{assignmentId:'assignment-1',reviewStatus:'under_review'});
+  assert.match(calls[0].sql,/FOR UPDATE OF a,c/);
+  assert.ok(calls.some(x=>x.sql.includes("event_type,note")||x.sql.includes("VALUES($1,'submitted'")));
+});
+
+test('shared assignment approval enforces independent reviewer, published theme and supporting evidence', async () => {
+  const calls=[];
+  const db={async query(sql,values=[]){calls.push({sql,values});
+    if(sql.includes('SELECT a.claim_id,a.created_by,a.theme_id,c.review_status')) return {rows:[{claim_id:'claim-1',created_by:'author-1',theme_id:'theme-1',review_status:'under_review'}]};
+    if(sql.includes('SELECT status FROM qke_theme_nodes')) return {rows:[{status:'published'}]};
+    if(sql.includes('SELECT count(*)::text AS count FROM claim_sources')) return {rows:[{count:'1'}]};
+    if(sql.includes("UPDATE knowledge_claims SET review_status='approved'")) return {rows:[{id:'claim-1'}]};
+    return {rows:[]};
+  }};
+  const {approveThemeAssignment}=await import('../packages/shared/dist/theme-lifecycle.js');
+  assert.deepEqual(await approveThemeAssignment(db,'assignment-1','reviewer-1','Reviewer'),{assignmentId:'assignment-1',reviewStatus:'approved'});
+  assert.ok(calls.some(x=>x.sql.includes("decision,rationale")&&x.sql.includes("'approve'")));
+  await assert.rejects(()=>approveThemeAssignment(db,'assignment-1','author-1','Author'),/cannot approve their own annotation/);
+});
+
+test('shared assignment rejection requires rationale and records review decision', async () => {
+  const calls=[];
+  const db={async query(sql,values=[]){calls.push({sql,values});
+    if(sql.includes('SELECT a.claim_id,a.created_by,c.review_status')) return {rows:[{claim_id:'claim-1',created_by:'author-1',review_status:'under_review'}]};
+    if(sql.includes("UPDATE knowledge_claims SET review_status='rejected'")) return {rows:[{id:'claim-1'}]};
+    return {rows:[]};
+  }};
+  const {rejectThemeAssignment}=await import('../packages/shared/dist/theme-lifecycle.js');
+  await assert.rejects(()=>rejectThemeAssignment(db,'assignment-1','reviewer-1','Reviewer',' '),/rationale is required/);
+  assert.deepEqual(await rejectThemeAssignment(db,'assignment-1','reviewer-1','Reviewer','Insufficient evidence.'),{assignmentId:'assignment-1',reviewStatus:'rejected'});
+  assert.ok(calls.some(x=>x.sql.includes("'reject'")&&x.values.includes('Insufficient evidence.')));
+});
