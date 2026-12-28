@@ -65,7 +65,7 @@ export async function collectPostgresInventory(client, { exactCounts = false } =
           FROM pg_constraint con
           WHERE con.conrelid = to_regclass(format('%I.%I', $1, $2))
           ORDER BY con.conname
-        `, [`${relation.schema_name}.${relation.table_name}`]),
+        `, [relation.schema_name, relation.table_name]),
         client.query(`
           SELECT indexname, indexdef
           FROM pg_indexes
