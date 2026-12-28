@@ -261,13 +261,14 @@ export async function updateThemeAssignment(
 export async function supersedeThemeAssignment(db: ThemeSqlClient, assignmentId: string, actorId: string, rationaleInput: string) {
   const rationale=rationaleInput.trim();
   if(!rationale||rationale.length>8000) throw new Error('A supersede rationale is required (max 8000 characters).');
-  const selected=await db.query<{claim_id:string;review_status:string}>(
-    `SELECT a.claim_id,c.review_status FROM qke_theme_assignments a
+  const selected=await db.query<{claim_id:string;created_by:string|null;review_status:string}>(
+    `SELECT a.claim_id,a.created_by,c.review_status FROM qke_theme_assignments a
      JOIN knowledge_claims c ON c.id=a.claim_id WHERE a.id=$1 FOR UPDATE OF a,c`,[assignmentId]
   );
   const row=selected.rows[0];
   if(!row) throw new Error('Theme assignment not found.');
   if(row.review_status==='superseded') throw new Error('Theme assignment is already superseded.');
+  if(row.created_by===actorId) throw new Error('Independent review is required; the annotation author cannot supersede their own annotation.');
   const updated=await db.query(`UPDATE knowledge_claims SET review_status='superseded'
     WHERE id=$1 AND review_status=$2 RETURNING id`,[row.claim_id,row.review_status]);
   if(!updated.rows[0]) throw new Error('Assignment state changed before superseding.');
@@ -283,7 +284,7 @@ export async function updateThemeLabel(
   actorId: string
 ) {
   const locale=input.locale.trim().toLowerCase(), label=input.label.trim();
-  if(!/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(locale)||!label||label.length>240) throw new Error('Invalid localized label.');
+  if(!/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(locale)||!label||label.length>240||!['preferred','alternate','transliteration','keyword'].includes(input.labelType)) throw new Error('Invalid localized label.');
   const theme=await db.query<{id:string}>("SELECT id FROM qke_theme_nodes WHERE id=$1 AND status='draft' FOR UPDATE",[themeId]);
   if(!theme.rows[0]) throw new Error('Draft theme not found.');
   const updated=await db.query(`UPDATE qke_theme_labels SET locale=$3,label=$4,normalized_label=$5,label_type=$6
