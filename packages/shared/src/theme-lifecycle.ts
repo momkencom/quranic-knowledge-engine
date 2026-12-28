@@ -92,6 +92,21 @@ export async function retireTheme(db: ThemeSqlClient, themeId: string, actorId: 
     'SELECT id,status FROM qke_theme_nodes WHERE id=$1 FOR UPDATE', [themeId]
   );
   if (!selected.rows[0] || selected.rows[0].status === 'retired') throw new Error('Theme not found or already retired.');
+  const descendants = await db.query<{count:string}>(
+    `WITH RECURSIVE tree(id,status) AS (
+       SELECT id,status FROM qke_theme_nodes WHERE parent_id=$1
+       UNION ALL
+       SELECT child.id,child.status FROM qke_theme_nodes child JOIN tree parent ON child.parent_id=parent.id
+     )
+     SELECT count(*)::text AS count FROM tree WHERE status IN ('under_review','published')`,[themeId]
+  );
+  if(Number(descendants.rows[0]?.count??0)>0) throw new Error('Retire published or under-review descendant themes before retiring this theme.');
+  const activeAssignments=await db.query<{count:string}>(
+    `SELECT count(*)::text AS count FROM qke_theme_assignments a
+     JOIN knowledge_claims c ON c.id=a.claim_id
+     WHERE a.theme_id=$1 AND c.review_status IN ('under_review','approved')`,[themeId]
+  );
+  if(Number(activeAssignments.rows[0]?.count??0)>0) throw new Error('Supersede active reviewed annotations before retiring this theme.');
   const result = await db.query(
     "UPDATE qke_theme_nodes SET status='retired',updated_by=$2,updated_at=now() WHERE id=$1 AND status IN ('draft','under_review','published') RETURNING id,status",
     [themeId, actorId]
