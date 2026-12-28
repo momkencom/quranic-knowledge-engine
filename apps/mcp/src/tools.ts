@@ -359,7 +359,7 @@ export async function invokeMcpTool(
           principal,
           publicBaseUrl,
           policy,
-          confirmationToken: confirmationToken || undefined
+          confirmationToken
         });
         await markConfirmationExecuted(txDb, verified.record.id, principal.userId, out.data);
         return { out, execArgs: verified.record.args };
@@ -385,7 +385,7 @@ export async function invokeMcpTool(
         principal,
         publicBaseUrl,
         policy,
-        confirmationToken: confirmationToken || undefined
+        confirmationToken
       });
     }
 
