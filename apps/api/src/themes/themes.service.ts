@@ -226,10 +226,11 @@ export class ThemesService {
   }
 
   async approveTheme(id: string, actor: AuthenticatedReviewer) {
-    const parent = await this.database.query<{ parent_id:string | null; parent_status:string | null }>(
-      'SELECT n.parent_id,p.status AS parent_status FROM qke_theme_nodes n LEFT JOIN qke_theme_nodes p ON p.id=n.parent_id WHERE n.id=$1', [id]
+    const parent = await this.database.query<{ parent_id:string | null; parent_status:string | null; created_by:string | null }>(
+      'SELECT n.parent_id,p.status AS parent_status,n.created_by FROM qke_theme_nodes n LEFT JOIN qke_theme_nodes p ON p.id=n.parent_id WHERE n.id=$1', [id]
     );
     if (!parent.rows[0]) throw new NotFoundException('Theme not found.');
+    if (parent.rows[0].created_by && parent.rows[0].created_by === actor.id) throw new ConflictException('Independent review is required; the author cannot approve their own theme.');
     if (parent.rows[0].parent_id && parent.rows[0].parent_status !== 'published') throw new ConflictException('Parent theme must be published first.');
     const result = await this.database.query(
       `UPDATE qke_theme_nodes SET status='published',updated_by=$2,updated_at=now()
