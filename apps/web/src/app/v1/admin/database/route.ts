@@ -153,6 +153,146 @@ export async function POST(request: Request) {
       return NextResponse.json({ maintenance }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
+    if (action === 'run_seeds') {
+      const target = String(body.target ?? 'all');
+      if (!['all', 'hafs', 'qul'].includes(target)) {
+        return NextResponse.json({ error: 'Invalid seed target.' }, { status: 400 });
+      }
+      const force = Boolean(body.force);
+      const fs = await import('node:fs');
+      const path = await import('node:path');
+      const { execFile } = await import('node:child_process');
+      const { promisify } = await import('node:util');
+      const execFileAsync = promisify(execFile);
+
+      const candidates = [
+        process.cwd(),
+        path.resolve(process.cwd(), '..'),
+        path.resolve(process.cwd(), '../..')
+      ];
+      const repoRoot = candidates.find((dir) =>
+        fs.existsSync(path.join(dir, 'scripts', 'seed-hafs-smart.mjs')) &&
+        fs.existsSync(path.join(dir, 'scripts', 'merge-qul-to-midad.mjs'))
+      );
+      if (!repoRoot) {
+        return NextResponse.json(
+          { error: 'Seed scripts directory could not be located on the server.' },
+          { status: 500, headers: { 'Cache-Control': 'no-store' } }
+        );
+      }
+
+      const scriptsDir = path.resolve(repoRoot, 'scripts');
+      const plan: Array<{ id: 'hafs' | 'qul'; label: string; scriptName: string; args: string[] }> = [];
+      if (target === 'all' || target === 'hafs') {
+        plan.push({
+          id: 'hafs',
+          label: 'Hafs Smart Mushaf',
+          scriptName: 'seed-hafs-smart.mjs',
+          args: []
+        });
+      }
+      if (target === 'all' || target === 'qul') {
+        plan.push({
+          id: 'qul',
+          label: 'QUL Corpus & Morphology',
+          scriptName: 'merge-qul-to-midad.mjs',
+          args: force ? ['--force'] : []
+        });
+      }
+
+      const totalStartMs = Date.now();
+      const steps: Array<{ id: string; label: string; ok: boolean; durationMs: number; output: string }> = [];
+      const combinedLines: string[] = [];
+
+      for (const step of plan) {
+        const scriptPath = path.resolve(scriptsDir, step.scriptName);
+        if (!scriptPath.startsWith(scriptsDir + path.sep)) {
+          throw new Error('Invalid seed script path.');
+        }
+        const stepStartMs = Date.now();
+        try {
+          const { stdout, stderr } = await execFileAsync(process.execPath, [scriptPath, ...step.args], {
+            cwd: repoRoot,
+            timeout: 120_000,
+            maxBuffer: 4 * 1024 * 1024,
+            encoding: 'utf8'
+          });
+          const output = [stdout.trim(), stderr.trim()].filter(Boolean).join('\n').slice(0, 2500);
+          const stepDurationMs = Date.now() - stepStartMs;
+          steps.push({ id: step.id, label: step.label, ok: true, durationMs: stepDurationMs, output });
+          combinedLines.push(`[${step.label}] (${stepDurationMs}ms)\n${output || 'Completed.'}`);
+        } catch (err: unknown) {
+          const stepDurationMs = Date.now() - stepStartMs;
+          const execErr = err as { stdout?: string; stderr?: string; message?: string };
+          const output = [execErr.stderr?.trim(), execErr.stdout?.trim(), execErr.message]
+            .filter(Boolean)
+            .join('\n')
+            .slice(0, 2500);
+          steps.push({ id: step.id, label: step.label, ok: false, durationMs: stepDurationMs, output });
+          combinedLines.push(`[${step.label}] FAILED (${stepDurationMs}ms)\n${output}`);
+          const durationMs = Date.now() - totalStartMs;
+          await recordAuditLog(db, {
+            actorUserId: actor.id,
+            actorLabel: actor.displayName,
+            authMethod: 'web_session',
+            clientName: 'Database Console',
+            toolName: 'admin_run_seeds',
+            actionKind: 'database',
+            scopes: ['db:admin'],
+            inputSummary: { target, force, failedStep: step.id },
+            outcome: 'error',
+            errorMessage: output.slice(0, 500),
+            durationMs
+          });
+          return NextResponse.json(
+            {
+              error: `${step.label} failed.`,
+              seedReport: {
+                target,
+                force,
+                ok: false,
+                durationMs,
+                steps
+              },
+              output: combinedLines.join('\n\n').slice(0, 4000)
+            },
+            { status: 500, headers: { 'Cache-Control': 'no-store' } }
+          );
+        }
+      }
+
+      const durationMs = Date.now() - totalStartMs;
+      const combinedOutput = combinedLines.join('\n\n').slice(0, 4000);
+      await recordAuditLog(db, {
+        actorUserId: actor.id,
+        actorLabel: actor.displayName,
+        authMethod: 'web_session',
+        clientName: 'Database Console',
+        toolName: 'admin_run_seeds',
+        actionKind: 'database',
+        scopes: ['db:admin'],
+        inputSummary: { target, force, steps: steps.map((s) => ({ id: s.id, ok: s.ok, durationMs: s.durationMs })) },
+        outcome: 'ok',
+        durationMs
+      });
+
+      return NextResponse.json(
+        {
+          ok: true,
+          durationMs,
+          output: combinedOutput,
+          seedReport: {
+            target,
+            force,
+            ok: true,
+            durationMs,
+            steps
+          }
+        },
+        { headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+
     return NextResponse.json({ error: `Unknown database action: ${action}` }, { status: 400 });
   } catch (err) {
     const status = (err as { status?: number }).status ?? 400;

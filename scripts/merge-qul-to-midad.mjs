@@ -610,6 +610,56 @@ function ensureSqliteSchema(db) {
       normalized_text TEXT NOT NULL,
       PRIMARY KEY (import_batch_id, source_record_key)
     );
+
+    CREATE TABLE IF NOT EXISTS roots (
+      id TEXT PRIMARY KEY,
+      root_text TEXT NOT NULL UNIQUE
+    );
+
+    CREATE TABLE IF NOT EXISTS lemmas (
+      id TEXT PRIMARY KEY,
+      lemma_text TEXT NOT NULL UNIQUE
+    );
+
+    CREATE TABLE IF NOT EXISTS qke_morphology_source_datasets (
+      id TEXT PRIMARY KEY,
+      source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE RESTRICT,
+      dataset_key TEXT NOT NULL UNIQUE,
+      dataset_version TEXT NOT NULL,
+      license_status TEXT NOT NULL DEFAULT 'pending' CHECK (license_status IN ('pending', 'approved', 'restricted', 'rejected')),
+      commercial_use_allowed INTEGER NOT NULL DEFAULT 0 CHECK (commercial_use_allowed IN (0, 1)),
+      redistribution_allowed INTEGER NOT NULL DEFAULT 0 CHECK (redistribution_allowed IN (0, 1)),
+      license_reviewed_at TEXT,
+      license_reviewed_by TEXT,
+      license_reviewed_by_user_id TEXT,
+      license_review_note TEXT,
+      license_review_rationale TEXT,
+      terms_url TEXT,
+      terms_snapshot TEXT,
+      file_sha256 TEXT,
+      metadata TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS word_analyses (
+      id TEXT PRIMARY KEY,
+      word_occurrence_id TEXT NOT NULL REFERENCES quran_word_occurrences(id) ON DELETE CASCADE,
+      lemma_id TEXT REFERENCES lemmas(id),
+      root_id TEXT REFERENCES roots(id),
+      part_of_speech TEXT,
+      features TEXT,
+      review_status TEXT NOT NULL DEFAULT 'unreviewed' CHECK (review_status IN ('unreviewed', 'suggested', 'reviewed', 'rejected')),
+      source_claim_id TEXT,
+      source_dataset_id TEXT REFERENCES qke_morphology_source_datasets(id),
+      source_record_key TEXT,
+      source_analysis_key TEXT,
+      source_version TEXT,
+      confidence REAL,
+      analysis_payload_sha256 TEXT,
+      reviewed_at TEXT,
+      reviewed_by TEXT,
+      review_rationale TEXT
+    );
   `);
 }
 
