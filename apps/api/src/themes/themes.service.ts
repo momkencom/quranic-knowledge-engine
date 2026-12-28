@@ -3,7 +3,7 @@ import { PostgresDatabase } from '@qke/database';
 import { DATABASE } from '../database/database.token.js';
 import type { AuthenticatedReviewer } from '../auth/auth.service.js';
 import { validateCreateThemeInput, validateThemeAssignmentInput } from './themes.validation.js';
-import { createThemeDraft, submitTheme as submitThemeShared, approveTheme as approveThemeShared, retireTheme as retireThemeShared } from '@qke/shared/theme-lifecycle';
+import { createThemeDraft, assertNoOverlappingThemeAssignment, submitTheme as submitThemeShared, approveTheme as approveThemeShared, retireTheme as retireThemeShared } from '@qke/shared/theme-lifecycle';
 
 @Injectable()
 export class ThemesService {
@@ -246,6 +246,10 @@ export class ThemesService {
         [value.themeId]
       );
       if (!theme.rows[0]) throw new NotFoundException('Theme not found.');
+      await assertNoOverlappingThemeAssignment(client, {
+        themeId:value.themeId, verseId:verse.rows[0].id,
+        spanStartWord:value.spanStartWord, spanEndWord:value.spanEndWord
+      });
       if (value.spanStartWord !== null) {
         const wordCount = await client.query<{ count: string }>(
           `SELECT max(w.position)::text AS count FROM quran_word_occurrences w
