@@ -38,7 +38,8 @@ test('theme author cannot approve their own submission', async () => {
     service.approveTheme('theme-id', reviewer),
     (error: unknown) => error instanceof ConflictException && /author cannot approve/i.test(error.message)
   );
-  assert.equal(calls.length, 1, 'the theme status must not be updated after self-review is detected');
+  assert.equal(calls.filter(sql => sql.includes('UPDATE qke_theme_nodes')).length, 0, 'the theme status must not be updated after self-review is detected');
+  assert.ok(calls.some(sql => sql.includes('FOR UPDATE')), 'the theme row must be locked before rejecting self-review');
 });
 
 test('theme retirement is rejected by the domain service without the admin permission', async () => {
