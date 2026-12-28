@@ -833,16 +833,29 @@ test('MCP HTTP rejects untrusted browser origins and supports an explicit origin
     else process.env.QKE_MCP_MAX_BODY_BYTES = previousLimit;
   });
   process.env.QKE_MCP_MAX_BODY_BYTES = '1024';
+  const userId = 'mcp-body-limit-user';
+  await db.query(
+    "INSERT INTO qke_users (id, email, display_name, password_hash, status, created_at) VALUES ($1,$2,$3,$4,'active',$5)",
+    [userId, 'body-limit@example.com', 'Body Limit User', await hashPassword('StrongPassword123!'), new Date().toISOString()]
+  );
+  await db.query('INSERT INTO qke_user_roles (user_id, role_id) VALUES ($1,$2)', [userId, 'r-admin']);
+  const bodyLimitKey = await createApiKey(db, {
+    label: 'Body limit test',
+    ownerUserId: userId,
+    createdByUserId: userId,
+    tokenKind: 'bearer_pat',
+    scopes: ['quran:read']
+  });
   const oversized = await handleMcpHttpRequest(
     db,
     new Request('https://midad.example/mcp', {
       method: 'POST',
       headers: {
-        Authorization: 'Bearer invalid',
+        Authorization: `Bearer ${bodyLimitKey.secret}`,
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({ padding: 'x'.repeat(2048) })
     })
   );
-  assert.equal(oversized.status, 401, 'authentication occurs before JSON body parsing');
+  assert.equal(oversized.status, 413);
 });
