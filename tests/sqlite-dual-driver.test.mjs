@@ -15,10 +15,18 @@ test('resolveDatabaseDriver defaults to sqlite in development and switches for p
   assert.equal(resolveDatabaseDriver({ DATABASE_URL: 'postgres://user:pass@localhost:5432/qke' }), 'sqlite');
   assert.equal(
     resolveDatabaseDriver({ NODE_ENV: 'production', DATABASE_URL: 'postgres://user:pass@localhost:5432/qke' }),
-    'postgres'
+    'sqlite'
   );
   assert.equal(
     resolveDatabaseDriver({ NODE_ENV: 'production', DATABASE_URL: 'postgresql://user:pass@localhost:5432/qke' }),
+    'sqlite'
+  );
+  assert.equal(
+    resolveDatabaseDriver({
+      NODE_ENV: 'production',
+      DATABASE_DRIVER: 'postgres',
+      DATABASE_URL: 'postgres://user:pass@localhost:5432/qke'
+    }),
     'postgres'
   );
   assert.equal(
