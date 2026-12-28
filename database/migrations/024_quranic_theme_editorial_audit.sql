@@ -1,5 +1,7 @@
 BEGIN;
 
+ALTER TABLE qke_theme_relations ADD COLUMN IF NOT EXISTS created_by text;
+
 ALTER TABLE qke_theme_assignment_events
   ADD COLUMN IF NOT EXISTS request_id uuid NOT NULL DEFAULT gen_random_uuid();
 
@@ -8,7 +10,7 @@ CREATE TABLE IF NOT EXISTS qke_theme_editorial_events (
   subject_type text NOT NULL CHECK (subject_type IN ('label','relation')),
   subject_id uuid NOT NULL,
   theme_id uuid NOT NULL REFERENCES qke_theme_nodes(id) ON DELETE RESTRICT,
-  event_type text NOT NULL CHECK (event_type IN ('created','updated','deleted','superseded')),
+  event_type text NOT NULL CHECK (event_type IN ('created','updated','deleted','submitted','approved','rejected','superseded')),
   actor_ref text,
   request_id uuid NOT NULL,
   before_state jsonb,
