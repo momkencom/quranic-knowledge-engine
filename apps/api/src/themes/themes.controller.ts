@@ -15,6 +15,9 @@ export class ThemesController {
   @Get('themes/tree')
   tree() { return this.themes.tree(); }
 
+  @Get('themes/:id/relations')
+  publishedRelations(@Param('id', new ParseUUIDPipe()) id: string) { return this.themes.listPublishedThemeRelations(id); }
+
   @Get('themes/:id')
   get(@Param('id', new ParseUUIDPipe()) id: string) { return this.themes.get(id); }
 
@@ -45,6 +48,10 @@ export class ThemesController {
     return this.themes.listThemeEvents(id, Number(limit ?? 100));
   }
 
+  @Get('admin/themes/:id')
+  @UseGuards(ThemesEditorGuard)
+  adminGetTheme(@Param('id', new ParseUUIDPipe()) id: string) { return this.themes.adminGetTheme(id); }
+
   @Get('admin/themes')
   @UseGuards(ThemesEditorGuard)
   adminList(@Query('status') status?: string) {
@@ -55,6 +62,12 @@ export class ThemesController {
   @UseGuards(ThemesEditorGuard)
   create(@Body() body: unknown, @Req() request: ThemesAuthenticatedRequest) {
     return this.themes.create(body, actor(request));
+  }
+
+  @Delete('admin/themes/:id')
+  @UseGuards(ThemesAdminGuard)
+  deleteTheme(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: ThemesAuthenticatedRequest) {
+    return this.themes.retireTheme(id,actor(request));
   }
 
   @Patch('admin/themes/:id')
@@ -95,6 +108,10 @@ export class ThemesController {
   @UseGuards(ThemesEditorGuard)
   listRelations(@Param('id', new ParseUUIDPipe()) id: string) { return this.themes.listThemeRelations(id); }
 
+
+  @Get('admin/theme-relations/:id')
+  @UseGuards(ThemesEditorGuard)
+  getRelation(@Param('id', new ParseUUIDPipe()) id: string) { return this.themes.getThemeRelation(id); }
 
   @Patch('admin/theme-relations/:id')
   @UseGuards(ThemesEditorGuard)
@@ -158,6 +175,10 @@ export class ThemesController {
   approveTheme(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: ThemesAuthenticatedRequest) {
     return this.themes.approveTheme(id, actor(request));
   }
+
+  @Get('admin/theme-assignments/:id')
+  @UseGuards(ThemesEditorGuard)
+  getAssignment(@Param('id', new ParseUUIDPipe()) id: string) { return this.themes.getAssignment(id); }
 
   @Get('admin/theme-assignments')
   @UseGuards(ThemesEditorGuard)
