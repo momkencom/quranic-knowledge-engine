@@ -82,14 +82,14 @@ test('semantic relation create, update and supersede retain claim provenance', a
 
 test('theme retirement refuses published descendants and active approved annotations',async()=>{
   const descendantDb={async query(sql){
-    if(sql.includes('SELECT id,status FROM qke_theme_nodes')) return {rows:[{id:'theme-1',status:'published'}]};
     if(sql.includes('WITH RECURSIVE tree')) return {rows:[{count:'1'}]};
+    if(sql.includes('SELECT id,status FROM qke_theme_nodes')) return {rows:[{id:'theme-1',status:'published'}]};
     return {rows:[]};
   }};
   await assert.rejects(()=>retireTheme(descendantDb,'theme-1','admin-1'),/descendant themes/);
   const assignmentDb={async query(sql){
-    if(sql.includes('SELECT id,status FROM qke_theme_nodes')) return {rows:[{id:'theme-1',status:'published'}]};
     if(sql.includes('WITH RECURSIVE tree')) return {rows:[{count:'0'}]};
+    if(sql.includes('SELECT id,status FROM qke_theme_nodes')) return {rows:[{id:'theme-1',status:'published'}]};
     if(sql.includes('FROM qke_theme_assignments a')) return {rows:[{count:'1'}]};
     return {rows:[]};
   }};
