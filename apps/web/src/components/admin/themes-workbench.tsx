@@ -10,7 +10,8 @@ import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { StatusAlert } from '@/components/shared';
 
-type Assignment = { id:string; theme_id:string; surah_number:number; ayah_number:number; evidence_note:string; review_status:string; theme_label:string; supporting_sources:number; span_start_word:number|null; span_end_word:number|null };
+type Assignment = { id:string; theme_id:string; surah_number:number; ayah_number:number; evidence_note:string; review_status:string; theme_label:string; supporting_sources:number; span_start_word:number|null; span_end_word:number|null; assertion_kind:string; annotation_method:string; confidence:number|null; sources:Array<{sourceReferenceId:string;supportType:string;note:string|null}> };
+type ThemeRelation = {id:string;subject_theme_id:string;object_theme_id:string;relation_type:string;evidence_note:string;claim_id:string;review_status:string;source_count:number};
 type SourceRef = { id:string; title:string; author_or_organization:string|null; locator:string|null; page:string|null; quotation:string|null };
 type Theme = {
   id: string; parent_id: string | null; slug: string; node_kind: string;
@@ -23,6 +24,7 @@ export function ThemesWorkbench({ locale }: { locale: string }) {
   const t = (en: string, aa: string) => ar ? aa : en;
   const [themes,setThemes] = useState<Theme[]>([]);
   const [assignments,setAssignments] = useState<Assignment[]>([]);
+  const [relations,setRelations] = useState<ThemeRelation[]>([]);
   const [sources,setSources] = useState<SourceRef[]>([]);
   const [selectedTheme,setSelectedTheme] = useState('');
   const [surah,setSurah] = useState('1');
@@ -40,6 +42,9 @@ export function ThemesWorkbench({ locale }: { locale: string }) {
   const [parentId,setParentId] = useState('root');
   const [definition,setDefinition] = useState('');
   const [scopeNote,setScopeNote] = useState('');
+  const [relationTarget,setRelationTarget] = useState('');
+  const [relationType,setRelationType] = useState('related_to');
+  const [relationEvidence,setRelationEvidence] = useState('');
 
   async function refresh() {
     setLoading(true); setError('');
@@ -60,6 +65,39 @@ export function ThemesWorkbench({ locale }: { locale: string }) {
     } catch (e) { setError(e instanceof Error ? e.message : t('Request failed.','فشل الطلب.')); }
     finally { setLoading(false); }
   }
+  async function refreshRelations(themeId=selectedTheme) {
+    if(!themeId) { setRelations([]); return; }
+    try { const response=await fetch('/api/admin/themes/'+encodeURIComponent(themeId)+'/relations',{cache:'no-store'}); const data=await response.json(); if(response.ok) setRelations(data.relations||[]); }
+    catch { /* Keep the primary workbench usable if the optional relation list is unavailable. */ }
+  }
+  useEffect(()=>{ if(selectedTheme) void refreshRelations(selectedTheme); },[selectedTheme]);
+
+  async function editLabel(theme:Theme,item:Theme['labels'][number]) {
+    const next=window.prompt(t('Edit localized label','تعديل التسمية'),item.label);
+    if(next===null||!next.trim()) return;
+    setBusy(true);setError('');setSuccess('');
+    try { const response=await fetch('/api/admin/themes/'+encodeURIComponent(theme.id)+'/labels/'+encodeURIComponent(item.id),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({locale:item.locale,label:next.trim(),labelType:item.labelType})}); const data=await response.json(); if(!response.ok) throw new Error(data.message||data.error||t('Could not update label.','تعذر تحديث التسمية.')); setSuccess(t('Label updated.','تم تحديث التسمية.')); await refresh(); }
+    catch(e){setError(e instanceof Error?e.message:t('Request failed.','فشل الطلب.'));} finally{setBusy(false);}
+  }
+  async function removeLabel(theme:Theme,item:Theme['labels'][number]) {
+    if(!window.confirm(t('Delete this label?','حذف هذه التسمية؟'))) return;
+    setBusy(true);setError('');setSuccess('');
+    try { const response=await fetch('/api/admin/themes/'+encodeURIComponent(theme.id)+'/labels/'+encodeURIComponent(item.id),{method:'DELETE'}); const data=await response.json(); if(!response.ok) throw new Error(data.message||data.error||t('Could not delete label.','تعذر حذف التسمية.')); setSuccess(t('Label deleted.','تم حذف التسمية.')); await refresh(); }
+    catch(e){setError(e instanceof Error?e.message:t('Request failed.','فشل الطلب.'));} finally{setBusy(false);}
+  }
+  async function createRelation(event:FormEvent) {
+    event.preventDefault(); if(!selectedTheme||!relationTarget||!sourceId) return;
+    setBusy(true);setError('');setSuccess('');
+    try { const response=await fetch('/api/admin/themes/'+encodeURIComponent(selectedTheme)+'/relations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({objectThemeId:relationTarget,relationType,evidenceNote:relationEvidence,sources:[{sourceReferenceId:sourceId,supportType:'supports'}]})}); const data=await response.json(); if(!response.ok) throw new Error(data.message||data.error||t('Could not create relation.','تعذر إنشاء العلاقة.')); setRelationEvidence('');setSuccess(t('Draft relation created.','تم إنشاء مسودة العلاقة.')); await refreshRelations(); }
+    catch(e){setError(e instanceof Error?e.message:t('Request failed.','فشل الطلب.'));} finally{setBusy(false);}
+  }
+  async function supersedeRelation(id:string) {
+    const rationale=window.prompt(t('Why should this relation be superseded?','ما سبب إيقاف هذه العلاقة؟'))?.trim()||''; if(!rationale) return;
+    setBusy(true);setError('');setSuccess('');
+    try { const response=await fetch('/api/admin/theme-relations/'+encodeURIComponent(id)+'/supersede',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rationale})}); const data=await response.json(); if(!response.ok) throw new Error(data.message||data.error||t('Could not supersede relation.','تعذر إيقاف العلاقة.')); setSuccess(t('Relation superseded.','تم إيقاف العلاقة.')); await refreshRelations(); }
+    catch(e){setError(e instanceof Error?e.message:t('Request failed.','فشل الطلب.'));} finally{setBusy(false);}
+  }
+
   // Refresh when the selected taxonomy status filter changes.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { void refresh(); }, [status]);
@@ -106,16 +144,24 @@ export function ThemesWorkbench({ locale }: { locale: string }) {
     finally { setBusy(false); }
   }
 
-  async function assignmentAction(id:string, actionName:'submit'|'approve'|'reject') {
+  async function updateAssignment(item:Assignment) {
+    const next=window.prompt(t('Edit evidence note','تعديل وجه الاستدلال'),item.evidence_note);
+    if(next===null||!next.trim()) return;
+    setBusy(true);setError('');setSuccess('');
+    try { const response=await fetch('/api/admin/theme-assignments/'+encodeURIComponent(item.id),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({themeId:item.theme_id,surahNumber:item.surah_number,ayahNumber:item.ayah_number,spanStartWord:item.span_start_word,spanEndWord:item.span_end_word,assertionKind:item.assertion_kind,evidenceNote:next.trim(),annotationMethod:item.annotation_method,confidence:item.confidence,sources:item.sources})}); const data=await response.json(); if(!response.ok) throw new Error(data.message||data.error||t('Could not update annotation.','تعذر تحديث الإسناد.')); setSuccess(t('Annotation updated.','تم تحديث الإسناد.')); await refresh(); }
+    catch(e){setError(e instanceof Error?e.message:t('Request failed.','فشل الطلب.'));} finally{setBusy(false);}
+  }
+  async function assignmentAction(id:string, actionName:'submit'|'approve'|'reject'|'supersede') {
     setBusy(true); setError(''); setSuccess('');
     try {
       let body: string | undefined;
-      if (actionName === 'reject') {
-        const rationale = window.prompt(t('Rejection rationale','مبرر الرفض'))?.trim() || '';
+      if (actionName === 'reject' || actionName === 'supersede') {
+        const rationale = window.prompt(actionName==='supersede'?t('Supersede rationale','مبرر الاستبدال'):t('Rejection rationale','مبرر الرفض'))?.trim() || '';
         if (!rationale) return;
         body = JSON.stringify({rationale});
       }
-      const response = await fetch('/api/admin/theme-assignments/'+encodeURIComponent(id)+'/'+actionName,{method:'POST',headers:body ? {'Content-Type':'application/json'} : undefined,body});
+      const routeAction = actionName === 'supersede' ? 'supersede' : actionName;
+      const response = await fetch('/api/admin/theme-assignments/'+encodeURIComponent(id)+'/'+routeAction,{method:'POST',headers:body ? {'Content-Type':'application/json'} : undefined,body});
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || data.error || t('Review action failed.','تعذر تنفيذ قرار المراجعة.'));
       setSuccess(t('Annotation workflow updated.','تم تحديث حالة الإسناد.'));
@@ -174,13 +220,24 @@ export function ThemesWorkbench({ locale }: { locale: string }) {
         <div className="md:col-span-2"><Button type="submit" disabled={busy || !selectedTheme}><Plus className="mr-2 size-4"/>{t('Create annotation draft','إنشاء مسودة الإسناد')}</Button></div>
       </form></CardContent>
     </Card>
+    <Card><CardHeader><CardTitle>{t('Semantic theme relations','العلاقات الدلالية بين الموضوعات')}</CardTitle><CardDescription>{t('Relations are evidence-backed claims and remain reviewable independently of the hierarchy.','العلاقات ادعاءات موثقة بالأدلة وتخضع للمراجعة بصورة مستقلة عن التسلسل الهرمي.')}</CardDescription></CardHeader>
+      <CardContent className="space-y-4">
+        <form onSubmit={createRelation} className="grid gap-3 md:grid-cols-2">
+          <div className="space-y-2"><label className="text-sm font-medium">{t('Related theme','الموضوع المرتبط')}</label><Select value={relationTarget} onValueChange={setRelationTarget}><SelectTrigger><SelectValue placeholder={t('Choose a theme','اختر موضوعًا')}/></SelectTrigger><SelectContent>{themes.filter(x=>x.id!==selectedTheme&&x.status!=='retired').map(x=><SelectItem key={x.id} value={x.id}>{labelOf(x)}</SelectItem>)}</SelectContent></Select></div>
+          <div className="space-y-2"><label className="text-sm font-medium">{t('Relation type','نوع العلاقة')}</label><Select value={relationType} onValueChange={setRelationType}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent>{['related_to','overlaps_with','contrasts_with','prerequisite_for','part_of','manifestation_of','cause_of','result_of'].map(x=><SelectItem key={x} value={x}>{x}</SelectItem>)}</SelectContent></Select></div>
+          <div className="space-y-2 md:col-span-2"><label className="text-sm font-medium">{t('Relation evidence','دليل العلاقة')}</label><Textarea value={relationEvidence} onChange={e=>setRelationEvidence(e.target.value)} required rows={2}/></div>
+          <div className="md:col-span-2"><Button type="submit" disabled={busy||!selectedTheme||!relationTarget||!sourceId}>{t('Create relation draft','إنشاء مسودة العلاقة')}</Button></div>
+        </form>
+        {relations.length>0&&<div className="space-y-2">{relations.map(r=><div key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2 text-sm"><div><span className="font-medium">{r.relation_type}</span><span className="text-muted-foreground"> · {r.evidence_note} · {r.review_status} · {r.source_count} {t('sources','مراجع')}</span></div>{r.review_status!=='superseded'&&<Button size="sm" variant="outline" disabled={busy} onClick={()=>void supersedeRelation(r.id)}>{t('Supersede','استبدال')}</Button>}</div>)}</div>}
+      </CardContent>
+    </Card>
     <Card><CardHeader><CardTitle>{t('Annotation review queue','قائمة مراجعة الإسنادات')}</CardTitle><CardDescription>{t('Independent reviewers approve only when a supporting source citation is attached.','لا يعتمد المراجع المستقل الإسناد إلا بوجود مرجع داعم.')}</CardDescription></CardHeader>
-      <CardContent>{assignments.length===0 ? <p className="py-6 text-center text-muted-foreground">{t('No annotations awaiting review.','لا توجد إسنادات بانتظار المراجعة.')}</p> : <div className="space-y-3">{assignments.map(item=><div key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"><div className="space-y-1"><div className="font-medium">{item.theme_label} · {item.surah_number}:{item.ayah_number}</div><p className="text-sm text-muted-foreground">{item.evidence_note}</p><p className="text-xs text-muted-foreground">{t('Supporting references','المراجع الداعمة')}: {item.supporting_sources}</p></div><div className="flex gap-2">{item.review_status==='draft' ? <Button size="sm" disabled={busy} onClick={()=>void assignmentAction(item.id,'submit')}>{t('Submit for review','إرسال للمراجعة')}</Button> : <><Button size="sm" variant="outline" disabled={busy} onClick={()=>void assignmentAction(item.id,'reject')}>{t('Reject','رفض')}</Button><Button size="sm" disabled={busy || item.supporting_sources<1} onClick={()=>void assignmentAction(item.id,'approve')}>{t('Approve','اعتماد')}</Button></>}</div></div>)}</div>}</CardContent>
+      <CardContent>{assignments.length===0 ? <p className="py-6 text-center text-muted-foreground">{t('No annotations awaiting review.','لا توجد إسنادات بانتظار المراجعة.')}</p> : <div className="space-y-3">{assignments.map(item=><div key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"><div className="space-y-1"><div className="font-medium">{item.theme_label} · {item.surah_number}:{item.ayah_number}</div><p className="text-sm text-muted-foreground">{item.evidence_note}</p><p className="text-xs text-muted-foreground">{t('Supporting references','المراجع الداعمة')}: {item.supporting_sources}</p></div><div className="flex gap-2">{item.review_status==='draft' ? <><Button size="sm" variant="outline" disabled={busy} onClick={()=>void updateAssignment(item)}>{t('Edit','تعديل')}</Button><Button size="sm" disabled={busy} onClick={()=>void assignmentAction(item.id,'submit')}>{t('Submit for review','إرسال للمراجعة')}</Button></> : <><Button size="sm" variant="outline" disabled={busy} onClick={()=>void assignmentAction(item.id,'reject')}>{t('Reject','رفض')}</Button><Button size="sm" variant="outline" disabled={busy} onClick={()=>void assignmentAction(item.id,'supersede')}>{t('Supersede','استبدال')}</Button><Button size="sm" disabled={busy || item.supporting_sources<1} onClick={()=>void assignmentAction(item.id,'approve')}>{t('Approve','اعتماد')}</Button></>}</div></div>)}</div>}</CardContent>
     </Card>
     <Card><CardHeader><CardTitle>{t('Theme taxonomy','شجرة الموضوعات')}</CardTitle><CardDescription>{t('Up to 500 nodes. Publishing requires the reviewer permission; only published nodes are exposed publicly.','حتى 500 عقدة. النشر يتطلب صلاحية المراجع، ولا تظهر للعامة إلا العقد المنشورة.')}</CardDescription></CardHeader>
       <CardContent>{loading ? <p className="py-8 text-center text-muted-foreground">{t('Loading…','جارٍ التحميل…')}</p> : themes.length === 0 ? <p className="py-8 text-center text-muted-foreground">{t('No themes in this view.','لا توجد موضوعات في هذا العرض.')}</p> :
         <div className="space-y-3">{themes.map(theme=><div key={theme.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
-          <div className="min-w-0 space-y-1"><div className="flex flex-wrap items-center gap-2"><span className="font-medium">{labelOf(theme)}</span><Badge variant="outline">{statusLabel(theme.status)}</Badge><Badge variant="secondary">{theme.node_kind}</Badge></div><p className="text-xs text-muted-foreground" dir="ltr">{theme.slug} · {theme.id}</p>{theme.definition && <p className="text-sm text-muted-foreground">{theme.definition}</p>}</div>
+          <div className="min-w-0 space-y-1"><div className="flex flex-wrap items-center gap-2"><span className="font-medium">{labelOf(theme)}</span><Badge variant="outline">{statusLabel(theme.status)}</Badge><Badge variant="secondary">{theme.node_kind}</Badge></div><p className="text-xs text-muted-foreground" dir="ltr">{theme.slug} · {theme.id}</p>{theme.definition && <p className="text-sm text-muted-foreground">{theme.definition}</p>}{theme.status === 'draft' && theme.labels?.length>0 && <div className="flex flex-wrap gap-2 pt-2">{theme.labels.map(item=><span key={item.id} className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs">{item.locale}: {item.label}<button type="button" className="underline" disabled={busy} onClick={()=>void editLabel(theme,item)}>{t('Edit','تعديل')}</button><button type="button" className="underline text-destructive" disabled={busy} onClick={()=>void removeLabel(theme,item)}>{t('Delete','حذف')}</button></span>)}</div>}</div>
           <div className="flex flex-wrap gap-2">
             {theme.status === 'draft' && <><Button size="sm" variant="outline" disabled={busy} onClick={()=>void saveDraft(theme)}>{t('Edit definition','تعديل التعريف')}</Button><Button size="sm" disabled={busy} onClick={()=>void action(theme.id,'submit')}><Send className="mr-1 size-3"/>{t('Submit','إرسال')}</Button></>}
             {theme.status === 'under_review' && <Button size="sm" disabled={busy} onClick={()=>void action(theme.id,'approve')}><CheckCircle2 className="mr-1 size-3"/>{t('Approve & publish','اعتماد ونشر')}</Button>}
