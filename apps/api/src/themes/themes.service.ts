@@ -243,7 +243,8 @@ export class ThemesService {
       await client.query('ROLLBACK').catch(() => {});
       const message = error instanceof Error ? error.message : 'Unable to create theme annotation.';
       if (message.includes('not found')) throw new NotFoundException(message);
-      if (message.includes('overlapping') || message.includes('exceeds')) throw new ConflictException(message);
+      if (message.includes('exceeds')) throw new BadRequestException(message);
+      if (message.includes('overlapping')) throw new ConflictException(message);
       throw error;
     } finally { client.release(); }
   }
