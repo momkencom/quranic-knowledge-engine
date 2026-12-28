@@ -174,5 +174,25 @@ export const QURANIC_THEME_WRITE_TOOLS: McpToolDefinition[] = [
     const result=await withThemeTransaction(c,db=>updateThemeDraft(db,id,patch,c.principal.userId));
     return{text:'Draft Quranic theme updated.',data:{theme:result}};
   }),
+,
+
+  tool('quran_submit_theme_relation','Submit Quranic theme relation for review','themes:write',{
+    relationId:{type:'string',format:'uuid'}
+  },['relationId'],async(a,c)=>{
+    const result=await withThemeTransaction(c,db=>submitThemeRelation(db,uuid(a,'relationId'),c.principal.userId));
+    return{text:'Theme relation submitted for independent review.',data:{relation:result}};
+  }),
+  tool('quran_approve_theme_relation','Approve evidence-backed Quranic theme relation','themes:review',{
+    relationId:{type:'string',format:'uuid'}
+  },['relationId'],async(a,c)=>{
+    const result=await withThemeTransaction(c,db=>approveThemeRelation(db,uuid(a,'relationId'),c.principal.userId,c.principal.displayName));
+    return{text:'Theme relation independently approved.',data:{relation:result}};
+  }),
+  tool('quran_reject_theme_relation','Reject Quranic theme relation','themes:review',{
+    relationId:{type:'string',format:'uuid'},rationale:{type:'string',minLength:1,maxLength:8000}
+  },['relationId','rationale'],async(a,c)=>{
+    const result=await withThemeTransaction(c,db=>rejectThemeRelation(db,uuid(a,'relationId'),c.principal.userId,c.principal.displayName,text(a,'rationale')));
+    return{text:'Theme relation rejected; rationale recorded.',data:{relation:result}};
+  }),
 
 ];
