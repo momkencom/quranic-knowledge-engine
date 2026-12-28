@@ -950,18 +950,20 @@ export function QuranReader({
       </div>
 
       {/* Enhanced Word Occurrence & Morphology Drawer */}
-      {selectedWord && <WordOccurrenceDrawer
-        selectedWord={selectedWord}
-        currentSurahNumber={selectedSurah.number}
-        onClose={() => setSelectedWord(null)}
-        onSelectVerse={(s, a) => {
-          setSelectedWord(null);
-          if (s === selectedSurah.number) {
-            const el = document.getElementById(`ayah-${a}`);
-            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          }
-        }}
-      />}
+      {selectedWord ? (
+        <WordOccurrenceDrawer
+          selectedWord={selectedWord}
+          currentSurahNumber={selectedSurah.number}
+          onClose={() => setSelectedWord(null)}
+          onSelectVerse={(s, a) => {
+            setSelectedWord(null);
+            if (s === selectedSurah.number) {
+              const el = document.getElementById(`ayah-${a}`);
+              if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+          }}
+        />
+      ) : null}
 
       {/* Reading bookmarks drawer */}
       <Sheet open={bookmarksOpen} onOpenChange={setBookmarksOpen}>
