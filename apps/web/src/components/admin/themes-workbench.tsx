@@ -45,6 +45,7 @@ export function ThemesWorkbench({ locale }: { locale: string }) {
   const [definition,setDefinition] = useState('');
   const [scopeNote,setScopeNote] = useState('');
   const [relationTarget,setRelationTarget] = useState('');
+  const [editingRelationId,setEditingRelationId] = useState<string|null>(null);
   const [relationType,setRelationType] = useState('related_to');
   const [relationEvidence,setRelationEvidence] = useState('');
 
@@ -110,16 +111,16 @@ export function ThemesWorkbench({ locale }: { locale: string }) {
   async function createRelation(event:FormEvent) {
     event.preventDefault(); if(!selectedTheme||!relationTarget||!sourceId) return;
     setBusy(true);setError('');setSuccess('');
-    try { const response=await fetch('/api/admin/themes/'+encodeURIComponent(selectedTheme)+'/relations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({objectThemeId:relationTarget,relationType,evidenceNote:relationEvidence,sources:[{sourceReferenceId:sourceId,supportType:'supports'}]})}); const data=await response.json(); if(!response.ok) throw new Error(data.message||data.error||t('Could not create relation.','تعذر إنشاء العلاقة.')); setRelationEvidence('');setSuccess(t('Draft relation created.','تم إنشاء مسودة العلاقة.')); await refreshRelations(); }
+    try { const url=editingRelationId?'/api/admin/theme-relations/'+encodeURIComponent(editingRelationId):'/api/admin/themes/'+encodeURIComponent(selectedTheme)+'/relations'; const response=await fetch(url,{method:editingRelationId?'PATCH':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({objectThemeId:relationTarget,relationType,evidenceNote:relationEvidence,sources:[{sourceReferenceId:sourceId,supportType:'supports'}]})}); const data=await response.json(); if(!response.ok) throw new Error(data.message||data.error||t('Could not save relation.','تعذر حفظ العلاقة.')); setEditingRelationId(null);setRelationEvidence('');setSuccess(editingRelationId?t('Relation updated.','تم تحديث العلاقة.'):t('Draft relation created.','تم إنشاء مسودة العلاقة.')); await refreshRelations(); }
     catch(e){setError(e instanceof Error?e.message:t('Request failed.','فشل الطلب.'));} finally{setBusy(false);}
   }
-  async function editRelation(item:ThemeRelation) {
-    const next=window.prompt(t('Edit relation evidence','تعديل دليل العلاقة'),item.evidence_note);
-    if(next===null||!next.trim()) return;
-    setBusy(true);setError('');setSuccess('');
-    try { const response=await fetch('/api/admin/theme-relations/'+encodeURIComponent(item.id),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({objectThemeId:item.object_theme_id,relationType:item.relation_type,evidenceNote:next.trim(),sources:item.sources})}); const data=await response.json(); if(!response.ok) throw new Error(data.message||data.error||t('Could not update relation.','تعذر تحديث العلاقة.')); setSuccess(t('Relation updated.','تم تحديث العلاقة.')); await refreshRelations(); }
-    catch(e){setError(e instanceof Error?e.message:t('Request failed.','فشل الطلب.'));} finally{setBusy(false);}
+  function editRelation(item:ThemeRelation) {
+    setEditingRelationId(item.id);
+    setRelationTarget(item.object_theme_id);
+    setRelationType(item.relation_type);
+    setRelationEvidence(item.evidence_note);
   }
+
 
   async function relationAction(item:ThemeRelation, actionName:'submit'|'approve'|'reject') {
     setBusy(true);setError('');setSuccess('');
@@ -284,7 +285,7 @@ export function ThemesWorkbench({ locale }: { locale: string }) {
           <div className="space-y-2"><label className="text-sm font-medium">{t('Related theme','الموضوع المرتبط')}</label><Select value={relationTarget} onValueChange={setRelationTarget}><SelectTrigger><SelectValue placeholder={t('Choose a theme','اختر موضوعًا')}/></SelectTrigger><SelectContent>{themes.filter(x=>x.id!==selectedTheme&&x.status!=='retired').map(x=><SelectItem key={x.id} value={x.id}>{labelOf(x)}</SelectItem>)}</SelectContent></Select></div>
           <div className="space-y-2"><label className="text-sm font-medium">{t('Relation type','نوع العلاقة')}</label><Select value={relationType} onValueChange={setRelationType}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent>{['related_to','overlaps_with','contrasts_with','prerequisite_for','part_of','manifestation_of','cause_of','result_of'].map(x=><SelectItem key={x} value={x}>{x}</SelectItem>)}</SelectContent></Select></div>
           <div className="space-y-2 md:col-span-2"><label className="text-sm font-medium">{t('Relation evidence','دليل العلاقة')}</label><Textarea value={relationEvidence} onChange={e=>setRelationEvidence(e.target.value)} required rows={2}/></div>
-          <div className="md:col-span-2"><Button type="submit" disabled={busy||!selectedTheme||!relationTarget||!sourceId}>{t('Create relation draft','إنشاء مسودة العلاقة')}</Button></div>
+          <div className="md:col-span-2 flex gap-2"><Button type="submit" disabled={busy||!selectedTheme||!relationTarget||!sourceId}>{editingRelationId?t('Save relation','حفظ العلاقة'):t('Create relation draft','إنشاء مسودة العلاقة')}</Button>{editingRelationId&&<Button type="button" variant="outline" disabled={busy} onClick={()=>{setEditingRelationId(null);setRelationEvidence('');}}>{t('Cancel','إلغاء')}</Button>}</div>
         </form>
         {relations.length>0&&<div className="space-y-2">{relations.map(r=><div key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2 text-sm"><div><span className="font-medium">{r.relation_type}</span><span className="text-muted-foreground"> · {r.evidence_note} · {r.review_status} · {r.source_count} {t('sources','مراجع')}</span></div>{(r.review_status==='draft'||r.review_status==='rejected')&&<><Button size="sm" variant="outline" disabled={busy} onClick={()=>void editRelation(r)}>{t('Edit','تعديل')}</Button><Button size="sm" disabled={busy} onClick={()=>void relationAction(r,'submit')}>{t('Submit','إرسال')}</Button></>}{r.review_status==='under_review'&&<><Button size="sm" variant="outline" disabled={busy} onClick={()=>void relationAction(r,'reject')}>{t('Reject','رفض')}</Button><Button size="sm" disabled={busy} onClick={()=>void relationAction(r,'approve')}>{t('Approve','اعتماد')}</Button></>}{r.review_status!=='superseded'&&<Button size="sm" variant="outline" disabled={busy} onClick={()=>void supersedeRelation(r.id)}>{t('Supersede','استبدال')}</Button>}</div>)}</div>}
       </CardContent>
