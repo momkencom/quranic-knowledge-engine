@@ -15,7 +15,7 @@ export class ThemesEditorGuard implements CanActivate {
     if (!match) throw new UnauthorizedException('Quranic Themes editor authentication is required.');
     const reviewer = await this.auth.authenticate(match[1]!);
     if (!reviewer) throw new UnauthorizedException('Editor session is invalid or expired.');
-    if (!reviewer.permissions.includes('qke.themes.manage')) throw new ForbiddenException('Missing qke.themes.manage permission.');
+    if (!reviewer.permissions.includes('qke.themes.manage') && !reviewer.permissions.includes('qke.themes.review')) throw new ForbiddenException('Missing qke.themes.manage or qke.themes.review permission.');
     request.reviewer = reviewer;
     return true;
   }
