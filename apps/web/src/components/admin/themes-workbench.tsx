@@ -71,6 +71,7 @@ export function ThemesWorkbench({ locale }: { locale: string }) {
       setAssignments((queueData.assignments || []).filter((x:Assignment)=>x.review_status==='draft' || x.review_status==='under_review' || x.review_status==='rejected' || x.review_status==='approved'));
       setSources(sourceData.sourceReferences || []);
       if (!selectedTheme && (data.themes || []).length) setSelectedTheme(data.themes.find((x:Theme)=>x.status==='published')?.id || data.themes[0].id);
+      else if (selectedTheme) await refreshRelations(selectedTheme);
     } catch (e) { setError(e instanceof Error ? e.message : t('Request failed.','فشل الطلب.')); }
     finally { setLoading(false); }
   }
@@ -82,11 +83,15 @@ export function ThemesWorkbench({ locale }: { locale: string }) {
 
   async function refreshRelations(themeId=selectedTheme) {
     if(!themeId) { setRelations([]); return; }
-    try { const response=await fetch('/api/admin/themes/'+encodeURIComponent(themeId)+'/relations',{cache:'no-store'}); const data=await response.json(); if(response.ok) setRelations(data.relations||[]); }
-    catch { /* Keep the primary workbench usable if the optional relation list is unavailable. */ }
+    try {
+      const response=await fetch('/api/admin/themes/'+encodeURIComponent(themeId)+'/relations',{cache:'no-store'});
+      const data=await response.json();
+      if(response.ok) setRelations(data.relations||[]);
+      await refreshAudit(themeId);
+    } catch { /* Keep the primary workbench usable if the optional relation list is unavailable. */ }
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(()=>{ if(selectedTheme) { void refreshRelations(selectedTheme); void refreshAudit(selectedTheme); } },[selectedTheme]);
+  useEffect(()=>{ if(selectedTheme) void refreshRelations(selectedTheme); },[selectedTheme]);
 
 
   async function addLabel(theme:Theme) {
