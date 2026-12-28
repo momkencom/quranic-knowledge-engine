@@ -13,6 +13,7 @@ import {
   Plug,
   Scale,
   Search,
+  Settings,
   Shapes,
   Sun,
   Users
@@ -100,6 +101,11 @@ export function CommandMenu({
       href: '/admin/database',
       label: ar ? 'إدارة قاعدة البيانات' : 'Database management',
       icon: Database
+    },
+    (perms.has('qke.mcp.manage') || perms.has('qke.users.manage')) && {
+      href: '/admin/settings',
+      label: ar ? 'الإعدادات والتهيئة' : 'Settings & configurations',
+      icon: Settings
     },
     perms.has('qke.users.manage') && {
       href: '/admin/users',

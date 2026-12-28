@@ -1,6 +1,6 @@
 'use client';
 
-import { BookOpenText, LayoutGrid, Menu, Search, Tag } from 'lucide-react';
+import { BookOpenText, Home, Menu, Search, Tag } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Link, usePathname } from '@/i18n/navigation';
 import { useSidebar } from '@/components/ui/sidebar';
@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 type TabLink = {
   href: string;
   label: string;
-  icon: typeof LayoutGrid;
+  icon: typeof Home;
   match: (pathname: string) => boolean;
 };
 
@@ -24,20 +24,20 @@ export function MobileTabBar() {
     {
       href: '/',
       label: t('home'),
-      icon: LayoutGrid,
+      icon: Home,
       match: (p) => p === '/'
-    },
-    {
-      href: '/search',
-      label: t('search'),
-      icon: Search,
-      match: (p) => p.startsWith('/search')
     },
     {
       href: '/quran',
       label: t('quran'),
       icon: BookOpenText,
       match: (p) => p.startsWith('/quran')
+    },
+    {
+      href: '/search',
+      label: t('search'),
+      icon: Search,
+      match: (p) => p.startsWith('/search')
     },
     {
       href: '/topics',
@@ -66,7 +66,7 @@ export function MobileTabBar() {
               className={cn(
                 'relative flex min-h-[44px] min-w-[44px] flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium transition-colors duration-150 active:scale-[0.96]',
                 active
-                  ? 'text-primary'
+                  ? 'text-primary font-semibold'
                   : 'text-muted-foreground hover:text-foreground'
               )}
             >
@@ -90,17 +90,17 @@ export function MobileTabBar() {
 
         <button
           type="button"
-          onClick={() => setOpenMobile(true)}
+          onClick={() => setOpenMobile(!openMobile)}
           aria-expanded={openMobile}
-          aria-label={ar ? 'المزيد من الأقسام' : 'More sections'}
+          aria-label={ar ? 'فتح القائمة الجانبية' : 'Open side navigation'}
           className={cn(
             'relative flex min-h-[44px] min-w-[44px] flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium transition-colors duration-150 active:scale-[0.96]',
-            isSecondaryRoute || openMobile
-              ? 'text-primary'
+            openMobile || isSecondaryRoute
+              ? 'text-primary font-semibold'
               : 'text-muted-foreground hover:text-foreground'
           )}
         >
-          {(isSecondaryRoute || openMobile) && (
+          {openMobile && (
             <span
               aria-hidden="true"
               className="absolute inset-x-auto top-0 h-[3px] w-7 rounded-b-full bg-primary"
@@ -108,11 +108,11 @@ export function MobileTabBar() {
           )}
           <Menu
             className="size-5 shrink-0"
-            strokeWidth={isSecondaryRoute || openMobile ? 2.25 : 1.75}
+            strokeWidth={openMobile || isSecondaryRoute ? 2.25 : 1.75}
             aria-hidden="true"
           />
           <span className="max-w-full truncate leading-tight whitespace-nowrap">
-            {ar ? 'المزيد' : 'More'}
+            {ar ? 'القائمة' : 'Menu'}
           </span>
         </button>
       </div>

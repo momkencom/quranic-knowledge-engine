@@ -43,6 +43,7 @@ import { CiteVerseMenu, EmptyState, PageHeader, StatusAlert } from '@/components
 import { formatNumber } from '@/lib/format';
 import type { AyahKnowledgeEntry, SurahKnowledgeContext } from '@/lib/qke-qul-knowledge';
 import type { SurahMeta } from '@/lib/qke-surahs';
+import { WordOccurrenceDrawer } from '@/components/quran/word-occurrence-drawer';
 import { loadLastRead, saveLastRead, type LastReadPosition } from '@/lib/reading-position';
 
 export type SurahWithCount = SurahMeta & { indexedAyahs: number };
@@ -426,22 +427,8 @@ export function QuranReader({
     }
   }
 
-  async function openWord(surah: number, ayah: number, word: ReaderWord) {
+  function openWord(surah: number, ayah: number, word: ReaderWord) {
     setSelectedWord({ surah, ayah, word });
-    setAnalyses([]);
-    setAnalysesError('');
-    if (!word.occurrenceId) return;
-    setLoadingAnalyses(true);
-    try {
-      const res = await fetch(`/v1/words/${encodeURIComponent(word.occurrenceId)}/analyses`, { cache: 'no-store' });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? t('Could not load analyses.', 'تعذر تحميل التحليلات.'));
-      setAnalyses(data.analyses ?? []);
-    } catch (e) {
-      setAnalysesError(e instanceof Error ? e.message : t('Could not load analyses.', 'تعذر تحميل التحليلات.'));
-    } finally {
-      setLoadingAnalyses(false);
-    }
   }
 
   const reviewLabel = (status: string) => {
@@ -957,137 +944,19 @@ export function QuranReader({
         </Card>
       </div>
 
-      {/* Word analysis drawer */}
-      <Sheet open={Boolean(selectedWord)} onOpenChange={(open) => { if (!open) setSelectedWord(null); }}>
-        <SheetContent
-          side={ar ? 'left' : 'right'}
-          className="flex w-full max-w-md flex-col gap-0 bg-card p-0 sm:max-w-md"
-        >
-          {selectedWord && (
-            <>
-              <SheetHeader className="border-b border-border px-5 py-4">
-                <SheetDescription className="text-[11px] font-medium">
-                  {t('Word provenance & analysis', 'موضع الكلمة وتحليلها')}
-                </SheetDescription>
-                <SheetTitle className="font-mono text-xs tabular-nums" dir="ltr">
-                  {selectedWord.surah}:{selectedWord.ayah}:{selectedWord.word.position}
-                </SheetTitle>
-              </SheetHeader>
-
-              <ScrollArea className="flex-1" dir={ar ? 'rtl' : 'ltr'}>
-                <div className="space-y-5 p-5">
-                  <Card className="bg-muted/40 py-6 text-center shadow-none">
-                    <p className="quran-text text-4xl leading-relaxed text-foreground" dir="rtl">
-                      {selectedWord.word.text}
-                    </p>
-                  </Card>
-
-                  <div className="grid gap-2">
-                    <Button asChild className="w-full gap-2">
-                      <Link
-                        href={`/search?q=${encodeURIComponent(selectedWord.word.text)}&scope=words&mode=word&normalize=true`}
-                      >
-                        <Search className="size-4" />
-                        {t('Search all occurrences in Quran', 'البحث عن جميع مواضع الكلمة')}
-                      </Link>
-                    </Button>
-                    <Button variant="outline" asChild className="w-full gap-2">
-                      <Link
-                        href={`/search?q=${encodeURIComponent(selectedWord.word.text)}&scope=verses&mode=word&normalize=true`}
-                      >
-                        <BookOpenText className="size-4" />
-                        {t('Find verses containing this word', 'عرض الآيات المحتوية على الكلمة')}
-                      </Link>
-                    </Button>
-                  </div>
-
-                  {selectedWord.word.occurrenceId && (
-                    <>
-                      <Separator />
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-muted-foreground">{t('Occurrence record', 'سجل الموضع')}</span>
-                        <Button variant="link" size="sm" asChild className="h-auto px-0 text-xs">
-                          <Link href={`/words/${selectedWord.word.occurrenceId}`}>
-                            {t('Full word page', 'صفحة الكلمة')}
-                            <ExternalLink className="size-3.5" />
-                          </Link>
-                        </Button>
-                      </div>
-                    </>
-                  )}
-
-                  <Separator />
-
-                  <div className="space-y-3">
-                    <h3 className="text-xs font-semibold text-foreground">
-                      {t('Documented morphology analyses', 'التحليلات الصرفية الموثقة')}
-                    </h3>
-
-                    {loadingAnalyses ? (
-                      <div className="flex items-center gap-2 py-6 text-xs text-muted-foreground">
-                        <Spinner className="size-3.5" />
-                        <span>{t('Loading analyses…', 'جارٍ تحميل التحليلات…')}</span>
-                      </div>
-                    ) : analysesError ? (
-                      <StatusAlert tone="error">{analysesError}</StatusAlert>
-                    ) : analyses.length === 0 ? (
-                      <Card className="bg-muted/30 p-4 text-xs leading-6 text-muted-foreground shadow-none">
-                        {t(
-                          'No morphology analyses are attached to this word yet. This system never infers roots or lemmas automatically.',
-                          'لا توجد تحليلات صرفية مرتبطة بهذه الكلمة حالياً. لا يستنتج النظام الجذور أو الأصول الصرفية تلقائياً.'
-                        )}
-                      </Card>
-                    ) : (
-                      <Card className="divide-y divide-border p-0 shadow-none">
-                        {analyses.map((a) => (
-                          <div key={a.analysis_id} className="space-y-2 p-4 text-xs">
-                            <div className="flex items-center justify-between gap-2">
-                              <Badge variant={a.review_status === 'reviewed' ? 'default' : 'outline'}>
-                                {reviewLabel(a.review_status)}
-                              </Badge>
-                              <span className="font-mono text-[11px] text-muted-foreground">
-                                {a.part_of_speech ?? '—'}
-                              </span>
-                            </div>
-                            <dl className="grid grid-cols-2 gap-2">
-                              <div>
-                                <dt className="text-muted-foreground">{t('Lemma', 'الأصل')}</dt>
-                                <dd className="quran-text text-base text-foreground">{a.lemma_text ?? '—'}</dd>
-                              </div>
-                              <div>
-                                <dt className="text-muted-foreground">{t('Root', 'الجذر')}</dt>
-                                <dd className="quran-text text-base text-foreground">
-                                  {a.root_id && a.root_text ? (
-                                    <Link href={`/roots/${a.root_id}`} className="text-primary hover:underline">
-                                      {a.root_text}
-                                    </Link>
-                                  ) : (
-                                    a.root_text ?? '—'
-                                  )}
-                                </dd>
-                              </div>
-                            </dl>
-                            {(a.source_title || a.dataset_key) && (
-                              <p className="text-[11px] text-muted-foreground">
-                                {t('Source', 'المصدر')}: {a.source_title ?? a.dataset_key}
-                                {a.dataset_version ? ` · v${a.dataset_version}` : ''}
-                                {a.license_status ? ` · ${a.license_status}` : ''}
-                              </p>
-                            )}
-                            {a.review_rationale && (
-                              <p className="text-[11px] leading-5 text-muted-foreground">{a.review_rationale}</p>
-                            )}
-                          </div>
-                        ))}
-                      </Card>
-                    )}
-                  </div>
-                </div>
-              </ScrollArea>
-            </>
-          )}
-        </SheetContent>
-      </Sheet>
+      {/* Enhanced Word Occurrence & Morphology Drawer */}
+      <WordOccurrenceDrawer
+        selectedWord={selectedWord}
+        currentSurahNumber={selectedSurah.number}
+        onClose={() => setSelectedWord(null)}
+        onSelectVerse={(s, a) => {
+          setSelectedWord(null);
+          if (s === selectedSurah.number) {
+            const el = document.getElementById(`ayah-${a}`);
+            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        }}
+      />
 
       {/* Reading bookmarks drawer */}
       <Sheet open={bookmarksOpen} onOpenChange={setBookmarksOpen}>

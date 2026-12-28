@@ -9,17 +9,19 @@ import {
   ClipboardCheck,
   Database,
   GitCompareArrows,
+  Home,
   Languages,
   Layers,
-  LayoutGrid,
   Moon,
   Plug,
   Scale,
   Search,
+  Settings,
   Shapes,
   Sun,
   Tag,
-  Users
+  Users,
+  X
 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Link, usePathname } from '@/i18n/navigation';
@@ -47,7 +49,8 @@ import {
   SidebarProvider,
   SidebarRail,
   SidebarSeparator,
-  SidebarTrigger
+  SidebarTrigger,
+  useSidebar
 } from '@/components/ui/sidebar';
 import { CommandMenu } from '@/components/layout/command-menu';
 import { MobileTabBar } from '@/components/layout/mobile-tab-bar';
@@ -71,22 +74,21 @@ function routeTitle(pathname: string, ar: boolean): string {
   if (pathname.startsWith('/admin/datasets')) return ar ? 'حزم QUL والمعرفة' : 'QUL Datasets';
   if (pathname.startsWith('/admin/mcp')) return ar ? 'خادم MCP' : 'MCP Server';
   if (pathname.startsWith('/admin/database')) return ar ? 'قاعدة البيانات' : 'Database';
+  if (pathname.startsWith('/admin/settings')) return ar ? 'الإعدادات والتهيئة' : 'Settings & Config';
   if (pathname.startsWith('/admin/users')) return ar ? 'المستخدمون والأدوار' : 'Users & Roles';
   if (pathname.startsWith('/words')) return ar ? 'تحليل الكلمة' : 'Word Analysis';
   if (pathname.startsWith('/roots')) return ar ? 'استكشاف الجذر' : 'Root Explorer';
   return ar ? 'مساحة العمل' : 'Workspace';
 }
 
-type NavItem = { href: string; label: string; icon: typeof LayoutGrid; permission?: string };
+type NavItem = { href: string; label: string; icon: typeof Home; permission?: string };
 
-export function CloudShell({
+function CloudShellContent({
   children,
-  currentUser = null,
-  defaultSidebarOpen = true
+  currentUser = null
 }: {
   children: ReactNode;
   currentUser?: CurrentUserSummary | null;
-  defaultSidebarOpen?: boolean;
 }) {
   const t = useTranslations('navigation');
   const locale = useLocale();
@@ -94,6 +96,7 @@ export function CloudShell({
   const pathname = usePathname();
   const otherLocale = ar ? 'en' : 'ar';
   const [dark, setDark] = useState(false);
+  const { isMobile, setOpenMobile } = useSidebar();
 
   useEffect(() => {
     const htmlDark = document.documentElement.classList.contains('dark');
@@ -124,11 +127,11 @@ export function CloudShell({
   }
 
   const primaryLinks: NavItem[] = [
-    { href: '/', label: t('home'), icon: LayoutGrid },
-    { href: '/search', label: t('search'), icon: Search },
-    { href: '/collections', label: t('collections'), icon: Shapes },
+    { href: '/', label: t('home'), icon: Home },
     { href: '/quran', label: t('quran'), icon: BookOpenText },
+    { href: '/search', label: t('search'), icon: Search },
     { href: '/topics', label: ar ? 'الموضوعات' : 'Topics', icon: Tag },
+    { href: '/collections', label: t('collections'), icon: Shapes },
     { href: '/mutashabihat', label: ar ? 'المتشابهات' : 'Mutashabihat', icon: GitCompareArrows },
     { href: '/divisions', label: ar ? 'التقسيمات' : 'Divisions', icon: Layers }
   ];
@@ -174,6 +177,12 @@ export function CloudShell({
         permission: 'qke.mcp.manage'
       },
       {
+        href: '/admin/settings',
+        label: ar ? 'الإعدادات والتهيئة' : 'Settings & config',
+        icon: Settings,
+        permission: 'qke.mcp.manage'
+      },
+      {
         href: '/admin/users',
         label: ar ? 'المستخدمون والأدوار' : 'Users & roles',
         icon: Users,
@@ -192,7 +201,7 @@ export function CloudShell({
           perms.has('qke.mcp.manage')
         );
       }
-      if (item.href === '/admin/mcp' || item.href === '/admin/database') {
+      if (item.href === '/admin/mcp' || item.href === '/admin/database' || item.href === '/admin/settings') {
         return perms.has('qke.mcp.manage') || perms.has('qke.users.manage');
       }
       return !item.permission || perms.has(item.permission);
@@ -220,6 +229,11 @@ export function CloudShell({
                   href={href}
                   prefetch={disablePrefetch ? false : undefined}
                   aria-current={active ? 'page' : undefined}
+                  onClick={() => {
+                    if (isMobile) {
+                      setOpenMobile(false);
+                    }
+                  }}
                 >
                   <Icon strokeWidth={active ? 2.1 : 1.75} />
                   <span>{label}</span>
@@ -233,31 +247,127 @@ export function CloudShell({
   }
 
   return (
-    <SidebarProvider defaultOpen={defaultSidebarOpen}>
+    <>
       <Sidebar
         side={ar ? 'right' : 'left'}
         collapsible="icon"
         aria-label={ar ? 'التنقل الجانبي' : 'Sidebar navigation'}
       >
-        <SidebarHeader className="h-[52px] justify-center border-b border-sidebar-border px-2">
-          <SidebarMenu>
-            <SidebarMenuItem>
-              <SidebarMenuButton size="lg" asChild tooltip={ar ? 'مِداد' : 'Midad'}>
-                <Link href="/" className="font-semibold tracking-tight">
-                  <span className="grid size-7 shrink-0 place-items-center rounded-[var(--radius)] bg-primary text-primary-foreground">
-                    <BookOpen className="size-4" />
-                  </span>
-                  <div className="grid flex-1 text-start text-sm leading-tight">
-                    <span className="truncate font-semibold">{ar ? 'مِداد' : 'Midad'}</span>
-                    <span className="truncate text-[11px] font-normal text-muted-foreground">
-                      {ar ? 'خادم المعرفة القرآنية' : 'Quranic Cloud'}
+        <SidebarHeader className="h-[52px] justify-center border-b border-sidebar-border px-3">
+          <div className="flex items-center justify-between gap-2">
+            <SidebarMenu className="flex-1">
+              <SidebarMenuItem>
+                <SidebarMenuButton size="lg" asChild tooltip={ar ? 'مِداد' : 'Midad'}>
+                  <Link
+                    href="/"
+                    onClick={() => {
+                      if (isMobile) setOpenMobile(false);
+                    }}
+                    className="font-semibold tracking-tight"
+                  >
+                    <span className="grid size-7 shrink-0 place-items-center rounded-[var(--radius)] bg-primary text-primary-foreground">
+                      <BookOpen className="size-4" />
                     </span>
-                  </div>
-                </Link>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          </SidebarMenu>
+                    <div className="grid flex-1 text-start text-sm leading-tight">
+                      <span className="truncate font-semibold">{ar ? 'مِداد' : 'Midad'}</span>
+                      <span className="truncate text-[11px] font-normal text-muted-foreground">
+                        {ar ? 'خادم المعرفة القرآنية' : 'Quranic Cloud'}
+                      </span>
+                    </div>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+
+            {/* Mobile close button in drawer header */}
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => setOpenMobile(false)}
+              className="size-9 shrink-0 text-muted-foreground hover:text-foreground md:hidden"
+              aria-label={ar ? 'إغلاق القائمة الجانبية' : 'Close navigation'}
+            >
+              <X className="size-5" />
+            </Button>
+          </div>
         </SidebarHeader>
+
+        {/* Mobile quick controls strip inside drawer */}
+        <div className="border-b border-sidebar-border p-3 md:hidden">
+          <div className="grid grid-cols-3 gap-1.5 text-xs">
+            {/* Language toggle */}
+            <Button
+              variant="outline"
+              size="sm"
+              asChild
+              className="h-9 justify-center gap-1.5 px-2 text-xs"
+            >
+              <Link
+                href={pathname}
+                locale={otherLocale}
+                onClick={() => setOpenMobile(false)}
+                aria-label={otherLocale === 'ar' ? 'التبديل إلى العربية' : 'Switch to English'}
+              >
+                <Languages className="size-3.5 text-muted-foreground" />
+                <span>{otherLocale === 'ar' ? 'العربية' : 'English'}</span>
+              </Link>
+            </Button>
+
+            {/* Theme toggle */}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={toggleTheme}
+              className="h-9 justify-center gap-1.5 px-2 text-xs"
+              aria-label={
+                dark
+                  ? ar
+                    ? 'تفعيل الوضع الفاتح'
+                    : 'Switch to light mode'
+                  : ar
+                    ? 'تفعيل الوضع الداكن'
+                    : 'Switch to dark mode'
+              }
+            >
+              {dark ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />}
+              <span>{dark ? (ar ? 'فاتح' : 'Light') : (ar ? 'داكن' : 'Dark')}</span>
+            </Button>
+
+            {/* Quick search link */}
+            <Button
+              variant="outline"
+              size="sm"
+              asChild
+              className="h-9 justify-center gap-1.5 px-2 text-xs"
+            >
+              <Link
+                href="/search"
+                onClick={() => setOpenMobile(false)}
+                aria-label={ar ? 'البحث القرآني' : 'Quran search'}
+              >
+                <Search className="size-3.5 text-muted-foreground" />
+                <span>{ar ? 'بحث' : 'Search'}</span>
+              </Link>
+            </Button>
+          </div>
+
+          {/* User profile / Reviewer sign in */}
+          <div className="mt-2.5 flex items-center justify-between rounded-md bg-muted/50 px-2.5 py-1.5">
+            <div className="flex items-center gap-2 truncate text-xs">
+              <span className="truncate font-medium">
+                {currentUser ? currentUser.displayName || currentUser.email : (ar ? 'زائر' : 'Guest')}
+              </span>
+              {currentUser?.roles?.[0] && (
+                <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary">
+                  {currentUser.roles[0]}
+                </span>
+              )}
+            </div>
+            <UserMenu user={currentUser} />
+          </div>
+        </div>
 
         <SidebarContent>
           <SidebarGroup>
@@ -289,10 +399,11 @@ export function CloudShell({
       </Sidebar>
 
       <SidebarInset className="min-w-0 bg-background">
-        <header className="fluent-acrylic sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border px-2.5 sm:px-4 md:h-[52px] md:gap-3">
+        {/* Desktop Header - Hidden on mobile viewports (< md) */}
+        <header className="fluent-acrylic sticky top-0 z-30 hidden h-[52px] shrink-0 items-center justify-between gap-3 border-b border-border px-4 md:flex">
           <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
             <SidebarTrigger
-              className="size-10 shrink-0 md:size-8"
+              className="size-8 shrink-0"
               aria-label={ar ? 'طي أو توسيع الشريط الجانبي' : 'Toggle sidebar'}
             />
             <span className="truncate text-sm font-semibold tracking-tight text-foreground sm:hidden">
@@ -334,11 +445,11 @@ export function CloudShell({
                     ? 'تفعيل الوضع الداكن'
                     : 'Switch to dark mode'
               }
-              className="size-10 text-muted-foreground md:size-8"
+              className="size-8 text-muted-foreground"
             >
               {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
             </Button>
-            <Button variant="outline" size="sm" asChild className="h-9 gap-1.5 px-2.5 text-xs md:h-8">
+            <Button variant="outline" size="sm" asChild className="h-8 gap-1.5 px-2.5 text-xs">
               <Link
                 href={pathname}
                 locale={otherLocale}
@@ -362,6 +473,24 @@ export function CloudShell({
 
         <MobileTabBar />
       </SidebarInset>
+    </>
+  );
+}
+
+export function CloudShell({
+  children,
+  currentUser = null,
+  defaultSidebarOpen = true
+}: {
+  children: ReactNode;
+  currentUser?: CurrentUserSummary | null;
+  defaultSidebarOpen?: boolean;
+}) {
+  return (
+    <SidebarProvider defaultOpen={defaultSidebarOpen}>
+      <CloudShellContent currentUser={currentUser}>
+        {children}
+      </CloudShellContent>
     </SidebarProvider>
   );
 }

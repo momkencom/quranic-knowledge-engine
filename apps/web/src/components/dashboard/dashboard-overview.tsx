@@ -14,6 +14,7 @@ import {
   LogIn,
   Scale,
   Search,
+  Settings,
   Shapes,
   Tags,
   Upload,
@@ -124,6 +125,7 @@ export function DashboardOverview({
   const canReview = perms.has('qke.morphology.review.read');
   const canLicenses = perms.has('qke.morphology.license.review');
   const canUsers = perms.has('qke.users.manage');
+  const canSettings = perms.has('qke.mcp.manage') || perms.has('qke.users.manage');
   const canManageDatasets =
     perms.has('qke.quran.import') ||
     perms.has('qke.morphology.review.decide') ||
@@ -219,6 +221,16 @@ export function DashboardOverview({
         : 'Invite reviewers, toggle account status, and assign single-instance roles.',
       href: '/admin/users',
       action: ar ? 'إدارة المستخدمين' : 'Manage users',
+      disablePrefetch: true
+    },
+    canSettings && {
+      icon: Settings,
+      title: ar ? 'الإعدادات والتهيئة' : 'Settings & configurations',
+      description: ar
+        ? 'ضبط سياسات المنصة، وضع الصيانة، مفاتيح التهيئة المخصصة، وتشخيص البيئة.'
+        : 'Configure workspace defaults, maintenance notices, custom keys, and runtime diagnostics.',
+      href: '/admin/settings',
+      action: ar ? 'فتح الإعدادات' : 'Open settings',
       disablePrefetch: true
     }
   ].filter(Boolean) as Array<{
