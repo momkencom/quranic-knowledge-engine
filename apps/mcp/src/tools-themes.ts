@@ -26,7 +26,7 @@ export const QURANIC_THEME_TOOLS: McpToolDefinition[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        parentId: { type: 'string', description: 'Optional parent theme UUID. Use null or omit for root themes.' },
+        parentId: { type: 'string', description: 'Optional parent theme UUID. Omit to list all published themes, including root nodes.' },
         locale: { type: 'string', description: 'Label locale, such as ar or en. Defaults to ar.' },
         search: { type: 'string', description: 'Optional substring search over published labels and slugs.' },
         limit: { type: 'integer', minimum: 1, maximum: 100 }
