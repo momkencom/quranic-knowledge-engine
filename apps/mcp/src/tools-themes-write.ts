@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { validateCreateThemeInput, validateThemeAssignmentInput, validateThemePatchInput } from '@qke/shared/quranic-themes';
-import { createThemeDraft, updateThemeDraft, createThemeAssignment, updateThemeAssignment, supersedeThemeAssignment, updateThemeLabel, deleteThemeLabel, createThemeRelation, updateThemeRelation, submitThemeRelation, approveThemeRelation, rejectThemeRelation, supersedeThemeRelation, submitTheme, approveTheme, retireTheme, submitThemeAssignment, approveThemeAssignment, rejectThemeAssignment } from '@qke/shared/theme-lifecycle';
+import { createThemeDraft, updateThemeDraft, createThemeAssignment, updateThemeAssignment, supersedeThemeAssignment, createThemeLabel, updateThemeLabel, deleteThemeLabel, createThemeRelation, updateThemeRelation, submitThemeRelation, approveThemeRelation, rejectThemeRelation, supersedeThemeRelation, submitTheme, approveTheme, retireTheme, submitThemeAssignment, approveThemeAssignment, rejectThemeAssignment } from '@qke/shared/theme-lifecycle';
 import type { McpToolDefinition } from './types.js';
 
 async function withThemeTransaction<T>(ctx: Parameters<NonNullable<McpToolDefinition['execute']>>[1], work: (db: import('./types.js').McpDbClient) => Promise<T>): Promise<T> {
@@ -194,6 +194,18 @@ export const QURANIC_THEME_WRITE_TOOLS: McpToolDefinition[] = [
   },['relationId','rationale'],async(a,c)=>{
     const result=await withThemeTransaction(c,db=>rejectThemeRelation(db,uuid(a,'relationId'),c.principal.userId,c.principal.displayName,text(a,'rationale')));
     return{text:'Theme relation rejected; rationale recorded.',data:{relation:result}};
+  }),
+
+  tool('quran_create_theme_label','Add localized Quranic theme label','themes:write',{
+    themeId:{type:'string',format:'uuid'},locale:{type:'string',minLength:2,maxLength:16},
+    label:{type:'string',minLength:1,maxLength:240},
+    labelType:{type:'string',enum:['preferred','alternate','transliteration','keyword']}
+  },['themeId','locale','label'],async(a,c)=>{
+    const result=await withThemeTransaction(c,db=>createThemeLabel(db,uuid(a,'themeId'),{
+      locale:text(a,'locale',16),label:text(a,'label',240),
+      labelType:(typeof a.labelType==='string'?a.labelType:'alternate') as 'preferred'|'alternate'|'transliteration'|'keyword'
+    },c.principal.userId));
+    return{text:'Localized Quranic theme label created.',data:{label:result}};
   }),
 
 ];
