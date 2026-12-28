@@ -5,6 +5,19 @@ import { randomUUID } from 'node:crypto';
 import { createThemeAssignment, createThemeRelation, submitThemeRelation, approveThemeRelation } from '../packages/shared/dist/theme-lifecycle.js';
 
 const databaseUrl=process.env.DATABASE_URL;
+
+async function ensureFixtureVerse(client) {
+  const existing=await client.query('SELECT id,surah_number,ayah_number FROM quran_verses ORDER BY surah_number,ayah_number LIMIT 1');
+  if(existing.rows[0]) return existing.rows[0];
+  await client.query(`INSERT INTO quran_surahs(surah_number,name_ar,name_en,revelation_type,verse_count)
+    VALUES(114,'سورة اختبار التكامل','Integration Fixture','meccan',6)
+    ON CONFLICT(surah_number) DO NOTHING`);
+  const inserted=await client.query(`INSERT INTO quran_verses(surah_number,ayah_number)
+    VALUES(114,1) ON CONFLICT(surah_number,ayah_number) DO UPDATE SET surah_number=EXCLUDED.surah_number
+    RETURNING id,surah_number,ayah_number`);
+  return inserted.rows[0];
+}
+
 test('PostgreSQL serializes concurrent overlapping Quranic theme assignments and preserves request IDs', {skip:!databaseUrl}, async()=>{
   const pool=new pg.Pool({connectionString:databaseUrl,max:4});
   const setup=await pool.connect();
@@ -22,7 +35,7 @@ test('PostgreSQL serializes concurrent overlapping Quranic theme assignments and
     const requestId=randomUUID();
     await first.query('BEGIN');
     await first.query("SELECT set_config('qke.request_id',$1,true),set_config('qke.actor_ref','themes-integration',true)",[requestId]);
-    const input={themeId,surahNumber:verse.rows[0].surah_number,ayahNumber:verse.rows[0].ayah_number,
+    const input={themeId,surahNumber:verseRow.surah_number,ayahNumber:verseRow.ayah_number,
       spanStartWord:null,spanEndWord:null,assertionKind:'explicit',evidenceNote:'Integration test evidence.',
       annotationMethod:'human',confidence:0.8,sources:[]};
     const created=await createThemeAssignment(first,input,'integration-author');
@@ -63,9 +76,8 @@ test('PostgreSQL rolls back partial annotation creation when a source FK fails',
   const client=await pool.connect();
   let themeId,verse;
   try {
-    const found=await client.query('SELECT id,surah_number,ayah_number FROM quran_verses ORDER BY surah_number,ayah_number LIMIT 1');
-    assert.ok(found.rows[0],'CI Quran seed must include canonical verses');
-    verse=found.rows[0];
+    verse=await ensureFixtureVerse(client);
+    assert.ok(verse,'PostgreSQL canonical verse fixture must be available');
     const theme=await client.query(`INSERT INTO qke_theme_nodes(slug,node_kind,created_by,updated_by)
       VALUES($1,'theme','themes-rollback','themes-rollback') RETURNING id`,[`rollback-${randomUUID()}`]);
     themeId=theme.rows[0].id;
