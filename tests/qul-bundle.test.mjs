@@ -5,6 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { unzipEntries, licenseFor, normalizeRecords as makeRecords, coordinates, sqliteTables, flattenJsonEntries } from '../scripts/seed-qul.mjs';
+import { isExcludedQulResource, loadQulBundle } from '../scripts/merge-qul-to-midad.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BUNDLE = path.join(ROOT, 'resources', 'qul-bundle.zip');
@@ -13,6 +14,22 @@ test('outer bundle and all nested archives are readable', () => {
   const outer = unzipEntries(fs.readFileSync(BUNDLE));
   assert.equal(outer.size, 40);
   assert.equal([...outer.keys()].filter((n) => /\.(json|db|sqlite)\.(zip|bz2)$/i.test(n)).length, 39);
+});
+
+
+test('Ayah Theme and Morphology datasets are excluded from the QUL import set', () => {
+  assert.equal(isExcludedQulResource('ayah-theme/ayah-theme/ayah-themes.db.zip'), true);
+  assert.equal(isExcludedQulResource('morphology/word-lemma/word-lemma.db.zip'), true);
+  assert.equal(isExcludedQulResource('quran-script/uthmani-ayah-by-ayah/uthmani.json.zip'), false);
+
+  const imported = loadQulBundle(BUNDLE);
+  assert.ok(imported.datasets.length > 0);
+  assert.ok(imported.datasets.every((dataset) =>
+    !dataset.resourcePath.startsWith('ayah-theme/') &&
+    !dataset.resourcePath.startsWith('morphology/')
+  ));
+  assert.equal(imported.datasets.some((dataset) => dataset.key.includes('ayah.theme')), false);
+  assert.equal(imported.datasets.some((dataset) => dataset.key.includes('morphology')), false);
 });
 
 test('multi-file Mutashabihat archive preserves legacy keys and imports both JSON files', () => {
