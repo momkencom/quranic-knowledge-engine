@@ -336,7 +336,7 @@ export async function invokeMcpTool(
         return {
           content: [{
             type: 'text',
-            text: `Confirmation required for "${tool.name}".\\nPreview: ${preview.summary}\\nRe-call "${tool.name}" with confirmationToken="${challenge.confirmationToken}" before ${challenge.expiresAt} (or approve confirmation ${challenge.id} in /admin/mcp).`
+            text: `Confirmation required for "${tool.name}".\nPreview: ${preview.summary}\nRe-call "${tool.name}" with confirmationToken="${challenge.confirmationToken}" before ${challenge.expiresAt} (or approve confirmation ${challenge.id} in /admin/mcp).`
           }],
           structuredContent: {
             confirmationRequired: true,
