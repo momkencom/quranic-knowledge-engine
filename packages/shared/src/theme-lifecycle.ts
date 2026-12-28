@@ -327,7 +327,7 @@ export async function updateThemeLabel(
   if(!theme.rows[0]) throw new Error('Draft theme not found.');
   const updated=await db.query(`UPDATE qke_theme_labels SET locale=$3,label=$4,normalized_label=$5,label_type=$6
     WHERE id=$1 AND theme_id=$2 RETURNING id,theme_id,locale,label,normalized_label,label_type`,
-    [labelId,themeId,locale,label,label.normalize('NFKC').replace(/\\s+/g,' ').trim(),input.labelType]);
+    [labelId,themeId,locale,label,label.normalize('NFKC').replace(/\s+/g,' ').trim(),input.labelType]);
   if(!updated.rows[0]) throw new Error('Theme label not found.');
   await db.query(`UPDATE qke_theme_nodes SET updated_by=$2,updated_at=now() WHERE id=$1`,[themeId,actorId]);
   return updated.rows[0];
