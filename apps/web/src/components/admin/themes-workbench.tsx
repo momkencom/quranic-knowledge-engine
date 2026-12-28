@@ -10,7 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { StatusAlert } from '@/components/shared';
 
-type Assignment = { id:string; theme_id:string; surah_number:number; ayah_number:number; evidence_note:string; review_status:string; theme_label:string; supporting_sources:number; span_start_word:number|null; span_end_word:number|null };
+type Assignment = { id:string; theme_id:string; surah_number:number; ayah_number:number; evidence_note:string; review_status:string; theme_label:string; supporting_sources:number; review_status:string; span_start_word:number|null; span_end_word:number|null };
 type SourceRef = { id:string; title:string; author_or_organization:string|null; locator:string|null; page:string|null; quotation:string|null };
 type Theme = {
   id: string; parent_id: string | null; slug: string; node_kind: string;
@@ -49,12 +49,12 @@ export function ThemesWorkbench({ locale }: { locale: string }) {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || t('Could not load themes.','تعذر تحميل الموضوعات.'));
       setThemes(data.themes || []);
-      const [queueResponse,sourceResponse] = await Promise.all([fetch('/api/admin/theme-assignments?status=under_review',{cache:'no-store'}),fetch('/api/admin/themes/source-references',{cache:'no-store'})]);
+      const [queueResponse,sourceResponse] = await Promise.all([fetch('/api/admin/theme-assignments',{cache:'no-store'}),fetch('/api/admin/themes/source-references',{cache:'no-store'})]);
       const queueData = await queueResponse.json();
       const sourceData = await sourceResponse.json();
       if (!queueResponse.ok) throw new Error(queueData.error || t('Could not load annotation queue.','تعذر تحميل قائمة الإسنادات.'));
       if (!sourceResponse.ok) throw new Error(sourceData.error || t('Could not load evidence sources.','تعذر تحميل المراجع.'));
-      setAssignments(queueData.assignments || []);
+      setAssignments((queueData.assignments || []).filter((x:Assignment)=>x.review_status==='draft' || x.review_status==='under_review'));
       setSources(sourceData.sourceReferences || []);
       if (!selectedTheme && (data.themes || []).length) setSelectedTheme(data.themes.find((x:Theme)=>x.status==='published')?.id || data.themes[0].id);
     } catch (e) { setError(e instanceof Error ? e.message : t('Request failed.','فشل الطلب.')); }
@@ -173,7 +173,7 @@ export function ThemesWorkbench({ locale }: { locale: string }) {
       </form></CardContent>
     </Card>
     <Card><CardHeader><CardTitle>{t('Annotation review queue','قائمة مراجعة الإسنادات')}</CardTitle><CardDescription>{t('Independent reviewers approve only when a supporting source citation is attached.','لا يعتمد المراجع المستقل الإسناد إلا بوجود مرجع داعم.')}</CardDescription></CardHeader>
-      <CardContent>{assignments.length===0 ? <p className="py-6 text-center text-muted-foreground">{t('No annotations awaiting review.','لا توجد إسنادات بانتظار المراجعة.')}</p> : <div className="space-y-3">{assignments.map(item=><div key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"><div className="space-y-1"><div className="font-medium">{item.theme_label} · {item.surah_number}:{item.ayah_number}</div><p className="text-sm text-muted-foreground">{item.evidence_note}</p><p className="text-xs text-muted-foreground">{t('Supporting references','المراجع الداعمة')}: {item.supporting_sources}</p></div><div className="flex gap-2"><Button size="sm" variant="outline" disabled={busy} onClick={()=>void assignmentAction(item.id,'reject')}>{t('Reject','رفض')}</Button><Button size="sm" disabled={busy || item.supporting_sources<1} onClick={()=>void assignmentAction(item.id,'approve')}>{t('Approve','اعتماد')}</Button></div></div>)}</div>}</CardContent>
+      <CardContent>{assignments.length===0 ? <p className="py-6 text-center text-muted-foreground">{t('No annotations awaiting review.','لا توجد إسنادات بانتظار المراجعة.')}</p> : <div className="space-y-3">{assignments.map(item=><div key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"><div className="space-y-1"><div className="font-medium">{item.theme_label} · {item.surah_number}:{item.ayah_number}</div><p className="text-sm text-muted-foreground">{item.evidence_note}</p><p className="text-xs text-muted-foreground">{t('Supporting references','المراجع الداعمة')}: {item.supporting_sources}</p></div><div className="flex gap-2">{item.review_status==='draft' ? <Button size="sm" disabled={busy} onClick={()=>void assignmentAction(item.id,'submit')}>{t('Submit for review','إرسال للمراجعة')}</Button> : <><Button size="sm" variant="outline" disabled={busy} onClick={()=>void assignmentAction(item.id,'reject')}>{t('Reject','رفض')}</Button><Button size="sm" disabled={busy || item.supporting_sources<1} onClick={()=>void assignmentAction(item.id,'approve')}>{t('Approve','اعتماد')}</Button></>}</div></div>)}</div>}</CardContent>
     </Card>
     <Card><CardHeader><CardTitle>{t('Theme taxonomy','شجرة الموضوعات')}</CardTitle><CardDescription>{t('Up to 500 nodes. Publishing requires the reviewer permission; only published nodes are exposed publicly.','حتى 500 عقدة. النشر يتطلب صلاحية المراجع، ولا تظهر للعامة إلا العقد المنشورة.')}</CardDescription></CardHeader>
       <CardContent>{loading ? <p className="py-8 text-center text-muted-foreground">{t('Loading…','جارٍ التحميل…')}</p> : themes.length === 0 ? <p className="py-8 text-center text-muted-foreground">{t('No themes in this view.','لا توجد موضوعات في هذا العرض.')}</p> :
