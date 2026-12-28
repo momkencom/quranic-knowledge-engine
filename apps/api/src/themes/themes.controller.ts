@@ -26,6 +26,12 @@ export class ThemesController {
     return this.themes.listThemeVerses(id, Number(limit ?? 50), Number(offset ?? 0));
   }
 
+  @Get('admin/themes')
+  @UseGuards(ThemesEditorGuard)
+  adminList(@Query('status') status?: string) {
+    return this.themes.adminList(status);
+  }
+
   @Post('admin/themes')
   @UseGuards(ThemesEditorGuard)
   create(@Body() body: unknown, @Req() request: ThemesAuthenticatedRequest) {
