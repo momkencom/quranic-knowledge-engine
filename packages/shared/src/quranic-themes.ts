@@ -117,3 +117,29 @@ export function validateThemeAssignmentInput(value: unknown): CreateThemeAssignm
   if (annotationMethod === 'llm_suggested' && input.status === 'published') throw new Error('LLM-suggested annotations cannot be published at creation.');
   return { themeId, surahNumber, ayahNumber, spanStartWord, spanEndWord, assertionKind, evidenceNote, annotationMethod, confidence, sources };
 }
+
+/** Validate a partial draft-theme update without silently defaulting omitted fields. */
+export function validateThemePatchInput(value: unknown): Partial<CreateThemeInput> {
+  const input=record(value);
+  const patch: Partial<CreateThemeInput> = {};
+  if(input.slug!==undefined){
+    const slug=requiredText(input.slug,'slug',120).toLowerCase();
+    if(!SLUG.test(slug)) throw new Error('slug must contain lowercase letters, numbers, and single hyphens only.');
+    patch.slug=slug;
+  }
+  if(input.nodeKind!==undefined){
+    const kind=input.nodeKind as ThemeNodeKind;
+    if(!NODE_KINDS.has(kind)) throw new Error('nodeKind is invalid.');
+    patch.nodeKind=kind;
+  }
+  if(input.parentId!==undefined){
+    const parentId=input.parentId===null||input.parentId===''?null:requiredText(input.parentId,'parentId',36);
+    if(parentId&&!UUID.test(parentId)) throw new Error('parentId must be a UUID.');
+    patch.parentId=parentId;
+  }
+  if(input.definition!==undefined) patch.definition=optionalText(input.definition,'definition');
+  if(input.scopeNote!==undefined) patch.scopeNote=optionalText(input.scopeNote,'scopeNote');
+  if(input.sortOrder!==undefined) patch.sortOrder=integer(input.sortOrder,'sortOrder',0,1000000);
+  if(!Object.keys(patch).length) throw new Error('No editable fields supplied.');
+  return patch;
+}
