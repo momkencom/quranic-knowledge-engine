@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { validateCreateThemeInput, validateThemeAssignmentInput, validateThemePatchInput } from '@qke/shared/quranic-themes';
-import { createThemeDraft, updateThemeDraft, createThemeAssignment, updateThemeAssignment, supersedeThemeAssignment, updateThemeLabel, deleteThemeLabel, createThemeRelation, updateThemeRelation, supersedeThemeRelation, submitTheme, approveTheme, retireTheme, submitThemeAssignment, approveThemeAssignment, rejectThemeAssignment } from '@qke/shared/theme-lifecycle';
+import { createThemeDraft, updateThemeDraft, createThemeAssignment, updateThemeAssignment, supersedeThemeAssignment, updateThemeLabel, deleteThemeLabel, createThemeRelation, updateThemeRelation, submitThemeRelation, approveThemeRelation, rejectThemeRelation, supersedeThemeRelation, submitTheme, approveTheme, retireTheme, submitThemeAssignment, approveThemeAssignment, rejectThemeAssignment } from '@qke/shared/theme-lifecycle';
 import type { McpToolDefinition } from './types.js';
 
 async function withThemeTransaction<T>(ctx: Parameters<NonNullable<McpToolDefinition['execute']>>[1], work: (db: import('./types.js').McpDbClient) => Promise<T>): Promise<T> {
