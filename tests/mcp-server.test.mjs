@@ -315,6 +315,16 @@ test('MCP supports API keys, Bearer PATs, scope enforcement, tool disabling, con
   assert.match(buildPluginIconSvg(), /<svg /);
   assert.match(buildPluginReadme('https://midad.example'), /https:\/\/midad\.example\/mcp/);
   assert.ok(ALL_MCP_TOOLS.length >= 41);
+  for (const name of [
+    'knowledge_sources_list',
+    'knowledge_claims_list',
+    'knowledge_lexicon_search',
+    'knowledge_topics_list',
+    'knowledge_entities_search',
+    'knowledge_chronology_list',
+    'knowledge_reports_list'
+  ]) assert.ok(ALL_MCP_TOOLS.some((tool) => tool.name === name), `missing ${name}`);
+
   const toolNames = ALL_MCP_TOOLS.map((tool) => tool.name);
   assert.equal(new Set(toolNames).size, toolNames.length, 'MCP tool names must be unique');
   for (const name of ['db_create_row', 'db_update_row', 'db_delete_record']) {
