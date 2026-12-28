@@ -28,11 +28,12 @@
     "mcp:build": "npm run build --workspace=apps/mcp",
     "mcp:start": "npm run start:http --workspace=apps/mcp",
     "mcp:stdio": "npm run start:stdio --workspace=apps/mcp",
-    "data:seed:qul": "node scripts/seed-qul.mjs",
+    "data:seed:qul": "node scripts/merge-qul-to-midad.mjs",
     "data:merge:qul": "node scripts/merge-qul-to-midad.mjs",
     "data:seed:hafs": "node scripts/seed-hafs-smart.mjs",
     "data:seed:all": "node scripts/seed-hafs-smart.mjs && node scripts/merge-qul-to-midad.mjs",
-    "api:build": "npm run build --workspace=apps/api"
+    "api:build": "npm run build --workspace=apps/api",
+    "data:seed:qul:postgres": "node scripts/seed-qul.mjs"
   },
   "devDependencies": {
     "eslint": "^9.39.0",
