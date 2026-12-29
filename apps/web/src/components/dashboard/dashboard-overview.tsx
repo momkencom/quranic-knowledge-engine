@@ -243,7 +243,7 @@ export function DashboardOverview({
   }>;
 
   return (
-    <div className="container-shell space-y-5 py-4 sm:space-y-6 sm:py-6 md:py-8">
+    <div className="container-shell space-y-5 py-5 sm:space-y-6 sm:py-7 md:py-9">
       <PageHeader
         eyebrow={
           ar
@@ -294,7 +294,7 @@ export function DashboardOverview({
         </TabsList>
 
         <TabsContent value="overview" className="space-y-5 sm:space-y-6">
-          {/* 4-column Fluent 2 KPI grid (2-col on mobile for crisp thumb scanning) */}
+          {/* Four-column KPI grid with two-column mobile scanning. */}
           <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             <KpiCard
               title={ar ? 'الآيات المفهرسة' : 'Indexed verses'}

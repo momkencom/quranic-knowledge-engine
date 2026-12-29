@@ -62,3 +62,10 @@ test("Quran reader uses semantic control surfaces without glass over sacred text
   assert.match(reader, /quran-text leading-\[2\.3\] text-foreground/);
   assert.doesNotMatch(reader, /material-glass/);
 });
+
+test("dashboard keeps a balanced mobile KPI grid and shared card composition", async () => {
+  const dashboard = await read("../apps/web/src/components/dashboard/dashboard-overview.tsx");
+  assert.match(dashboard, /container-shell space-y-5 py-5 sm:space-y-6 sm:py-7 md:py-9/);
+  assert.match(dashboard, /grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4/);
+  assert.match(dashboard, /<Card className=\"flex flex-col justify-between gap-2 p-4\">/);
+});
