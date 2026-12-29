@@ -629,7 +629,7 @@ export function QuranReader({
                   variant={viewMode === 'continuous' ? 'secondary' : 'ghost'}
                   onClick={() => handleViewModeChange('continuous')}
                   aria-pressed={viewMode === 'continuous'}
-                  className="h-9 shrink-0 gap-1 whitespace-nowrap px-2.5 text-xs sm:h-7"
+                  className="h-11 shrink-0 gap-1 whitespace-nowrap px-2.5 text-xs sm:h-7"
                 >
                   <AlignJustify className="size-3.5" />
                   <span className="hidden sm:inline">{t('Continuous', 'متصل')}</span>
