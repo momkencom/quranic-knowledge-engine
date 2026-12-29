@@ -53,7 +53,7 @@ export function MobileTabBar() {
   return (
     <nav
       aria-label={ar ? 'التنقل السريع للجوال' : 'Mobile quick navigation'}
-      className="fluent-acrylic pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-border md:hidden"
+      className="material-glass pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-border md:hidden"
     >
       <div className="grid h-14 grid-cols-5 items-stretch">
         {tabs.map(({ href, label, icon: Icon, match }) => {

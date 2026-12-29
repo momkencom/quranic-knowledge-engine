@@ -243,7 +243,7 @@ export function SearchPanel() {
                   placeholder={t('placeholder')}
                   required
                   autoComplete="off"
-                  className={query ? 'pe-9' : undefined}
+                  className={query ? 'pe-12' : undefined}
                 />
                 {query && (
                   <button
@@ -253,7 +253,7 @@ export function SearchPanel() {
                       inputRef.current?.focus();
                     }}
                     aria-label={ar ? 'مسح عبارة البحث' : 'Clear query'}
-                    className="absolute end-1.5 top-1/2 -translate-y-1/2 cursor-pointer rounded p-1.5 text-muted-foreground transition-colors hover:text-foreground"
+                    className="absolute end-1.5 top-1/2 flex size-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-[var(--radius-control)] text-muted-foreground transition-colors hover:bg-surface-secondary hover:text-foreground"
                   >
                     <X className="size-3.5" />
                   </button>
@@ -262,7 +262,7 @@ export function SearchPanel() {
             </LabeledField>
 
             <div className="flex items-center gap-2 lg:hidden">
-              <Button type="submit" className="h-10 flex-1" disabled={loading || !query.trim()}>
+              <Button type="submit" className="h-11 flex-1 sm:h-10" disabled={loading || !query.trim()}>
                 {loading ? (
                   <>
                     <Spinner className="size-4" />
@@ -280,7 +280,7 @@ export function SearchPanel() {
                 variant={filtersOpen || activeFilterCount > 0 ? 'secondary' : 'outline'}
                 onClick={() => setFiltersOpen((prev) => !prev)}
                 aria-expanded={filtersOpen}
-                className="h-10 shrink-0 gap-1.5 px-3"
+                className="h-11 shrink-0 gap-1.5 px-3 sm:h-10"
               >
                 <SlidersHorizontal className="size-4" />
                 <span>
@@ -305,7 +305,7 @@ export function SearchPanel() {
                     setMode('contains');
                   }}
                 >
-                  <SelectTrigger id="scope" className="h-10 w-full md:h-9">
+                  <SelectTrigger id="scope" className="h-11 w-full md:h-9">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -317,7 +317,7 @@ export function SearchPanel() {
 
               <LabeledField htmlFor="mode" label={t('mode')}>
                 <Select dir={ar ? 'rtl' : 'ltr'} value={mode} onValueChange={setMode}>
-                  <SelectTrigger id="mode" className="h-10 w-full md:h-9">
+                  <SelectTrigger id="mode" className="h-11 w-full md:h-9">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -329,7 +329,7 @@ export function SearchPanel() {
                 </Select>
               </LabeledField>
 
-              <div className="flex min-h-[36px] items-center gap-2.5 lg:min-h-0">
+              <div className="flex min-h-11 items-center gap-2.5 lg:min-h-0">
                 <Checkbox
                   id="normalize"
                   checked={normalize}
@@ -386,7 +386,7 @@ export function SearchPanel() {
                     variant="ghost"
                     size="sm"
                     onClick={resetFilters}
-                    className="h-8 w-full justify-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                    className="h-11 w-full justify-center gap-1.5 text-xs text-muted-foreground hover:text-foreground sm:h-8"
                   >
                     <RotateCcw className="size-3.5" />
                     <span>{ar ? 'إعادة تعيين المرشحات' : 'Reset filters'}</span>
@@ -461,7 +461,7 @@ export function SearchPanel() {
               {results.map((item, index) => (
                 <article
                   key={`${item.source_record_key}-${index}`}
-                  className="p-4 transition-colors duration-150 hover:bg-muted/60 sm:p-5"
+                  className="p-4 transition-colors duration-150 hover:bg-surface-secondary/70 sm:p-5"
                 >
                   <div className="mb-2 flex items-center justify-between gap-3 text-xs text-muted-foreground">
                     <span className="tabular-nums">
@@ -483,14 +483,14 @@ export function SearchPanel() {
                     />
                   </p>
                   <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-                    <Button variant="link" size="sm" asChild className="h-auto min-h-[32px] px-0 text-xs sm:min-h-0">
+                    <Button variant="link" size="sm" asChild className="h-auto min-h-11 px-0 text-xs sm:min-h-0">
                       <Link href={`/quran?surah=${item.surah_number}&ayah=${item.ayah_number}`}>
                         <BookOpenText className="size-3.5" />
                         {ar ? 'افتح في القارئ' : 'Open in reader'}
                       </Link>
                     </Button>
                     {item.word_occurrence_id && (
-                      <Button variant="link" size="sm" asChild className="h-auto min-h-[32px] px-0 text-xs sm:min-h-0">
+                      <Button variant="link" size="sm" asChild className="h-auto min-h-11 px-0 text-xs sm:min-h-0">
                         <Link href={`/words/${item.word_occurrence_id}`}>
                           <BookText className="size-3.5" />
                           {ar ? 'استكشاف التحليل الصرفي' : 'Explore morphology'}
@@ -565,7 +565,7 @@ export function SearchPanel() {
                       variant="outline"
                       size="sm"
                       onClick={() => void runExampleQuery(sample)}
-                      className="quran-text h-9 rounded-full px-4 text-sm font-normal"
+                      className="quran-text h-11 rounded-full px-4 text-sm font-normal sm:h-9"
                       dir="rtl"
                     >
                       {sample}

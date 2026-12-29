@@ -410,7 +410,7 @@ function CloudShellContent({
 
       <SidebarInset className="min-w-0 bg-background">
         {/* Desktop Header - Hidden on mobile viewports (< md) */}
-        <header className="fluent-acrylic sticky top-0 z-30 hidden h-[52px] shrink-0 items-center justify-between gap-3 border-b border-border px-4 md:flex">
+        <header className="material-glass sticky top-0 z-30 hidden h-[52px] shrink-0 items-center justify-between gap-3 border-b border-border px-4 md:flex">
           <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
             <SidebarTrigger
               className="size-8 shrink-0"
