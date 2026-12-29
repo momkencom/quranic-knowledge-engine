@@ -218,7 +218,7 @@ export function TopicsExplorer({
   const selectedWiki = safeWikiHref(selected?.wikiLink ?? null);
 
   return (
-    <main className="container-shell space-y-5 py-4 sm:space-y-6 sm:py-6 md:py-8">
+    <main className="container-shell space-y-5 py-5 sm:space-y-6 sm:py-7 md:py-9">
       <PageHeader
         eyebrow={ar ? 'المعرفة القرآنية · QUL' : 'Quranic Knowledge · QUL'}
         icon={<Tag className="size-3.5" />}
@@ -230,10 +230,10 @@ export function TopicsExplorer({
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" asChild className="h-10 whitespace-nowrap shrink-0 sm:h-9">
+            <Button variant="outline" size="sm" asChild className="h-11 whitespace-nowrap shrink-0 sm:h-9">
               <Link href="/mutashabihat">{ar ? 'المتشابهات' : 'Mutashabihat'}</Link>
             </Button>
-            <Button variant="outline" size="sm" asChild className="h-10 whitespace-nowrap shrink-0 sm:h-9">
+            <Button variant="outline" size="sm" asChild className="h-11 whitespace-nowrap shrink-0 sm:h-9">
               <Link href="/divisions">{ar ? 'التقسيمات' : 'Divisions'}</Link>
             </Button>
           </div>
@@ -282,7 +282,7 @@ export function TopicsExplorer({
 
         <div
           dir={ar ? 'rtl' : 'ltr'}
-          className="no-scrollbar inline-flex max-w-full items-center overflow-x-auto rounded-[var(--radius)] border border-border bg-muted/40 p-1"
+          className="no-scrollbar inline-flex max-w-full items-center overflow-x-auto rounded-[var(--radius-control)] border border-border bg-surface-secondary/80 p-1"
           role="tablist"
           aria-label={ar ? 'تصفية نوع الموضوع' : 'Filter topic kind'}
         >
@@ -299,9 +299,9 @@ export function TopicsExplorer({
                   setPage(0);
                 }}
                 className={cn(
-                  'h-10 whitespace-nowrap shrink-0 rounded-[calc(var(--radius)-2px)] px-3 text-xs font-medium transition-colors sm:h-7',
+                  'h-10 whitespace-nowrap shrink-0 rounded-[calc(var(--radius-control)-2px)] px-3 text-xs font-medium transition-colors sm:h-7',
                   active
-                    ? 'bg-background text-foreground shadow-xs'
+                    ? 'bg-surface-elevated text-foreground shadow-xs'
                     : 'text-muted-foreground hover:text-foreground'
                 )}
               >
@@ -358,7 +358,7 @@ export function TopicsExplorer({
                   <button
                     type="button"
                     onClick={() => setSelected(topic)}
-                    className="flex w-full flex-col gap-1 px-4 py-3.5 text-start transition-colors hover:bg-muted/40 focus-visible:bg-muted/50 focus-visible:outline-none sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+                    className="flex w-full flex-col gap-1 px-4 py-3.5 text-start transition-colors hover:bg-surface-secondary/70 focus-visible:bg-surface-secondary focus-visible:outline-none sm:flex-row sm:items-center sm:justify-between sm:gap-4"
                   >
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
@@ -407,7 +407,7 @@ export function TopicsExplorer({
                 size="sm"
                 disabled={page === 0 || loading}
                 onClick={() => setPage((p) => Math.max(0, p - 1))}
-                className="h-9 gap-1.5 whitespace-nowrap shrink-0 sm:h-8"
+                className="h-11 gap-1.5 whitespace-nowrap shrink-0 sm:h-8"
               >
                 <PrevIcon className="size-3.5" />
                 <span>{ar ? 'السابق' : 'Previous'}</span>
@@ -417,7 +417,7 @@ export function TopicsExplorer({
                 size="sm"
                 disabled={page + 1 >= totalPages || loading}
                 onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-                className="h-9 gap-1.5 whitespace-nowrap shrink-0 sm:h-8"
+                className="h-11 gap-1.5 whitespace-nowrap shrink-0 sm:h-8"
               >
                 <span>{ar ? 'التالي' : 'Next'}</span>
                 <NextIcon className="size-3.5" />
@@ -454,7 +454,7 @@ export function TopicsExplorer({
                     variant="outline"
                     size="sm"
                     asChild
-                    className="h-9 gap-1.5 whitespace-nowrap shrink-0 text-xs sm:h-8"
+                    className="h-11 gap-1.5 whitespace-nowrap shrink-0 text-xs sm:h-8"
                   >
                     <Link href={`/topics/${encodeURIComponent(selected.id)}`}>
                       <Maximize2 className="size-3.5" />
@@ -466,7 +466,7 @@ export function TopicsExplorer({
                       variant="outline"
                       size="sm"
                       asChild
-                      className="h-9 gap-1.5 whitespace-nowrap shrink-0 text-xs sm:h-8"
+                      className="h-11 gap-1.5 whitespace-nowrap shrink-0 text-xs sm:h-8"
                     >
                       <a href={selectedWiki} target="_blank" rel="noopener noreferrer">
                         <ExternalLink className="size-3.5" />
@@ -509,7 +509,7 @@ export function TopicsExplorer({
                               variant="outline"
                               size="sm"
                               asChild
-                              className="h-8 gap-1.5 whitespace-nowrap shrink-0 text-xs"
+                              className="h-11 gap-1.5 whitespace-nowrap shrink-0 text-xs sm:h-8"
                             >
                               <Link href={`/topics/${encodeURIComponent(parentTopic.id)}`}>
                                 <span>
@@ -525,7 +525,7 @@ export function TopicsExplorer({
                               variant="outline"
                               size="sm"
                               asChild
-                              className="h-8 whitespace-nowrap shrink-0 text-xs"
+                              className="h-11 whitespace-nowrap shrink-0 text-xs sm:h-8"
                             >
                               <Link href={`/topics/${encodeURIComponent(rel.id)}`}>
                                 <span>{ar && rel.nameAr ? rel.nameAr : rel.nameEn}</span>
@@ -561,7 +561,7 @@ export function TopicsExplorer({
                         {ar ? 'لا توجد آيات مسجّلة.' : 'No verses linked yet.'}
                       </p>
                     ) : (
-                      <div className="divide-y divide-border rounded-[var(--radius)] border border-border">
+                      <div className="divide-y divide-border rounded-[var(--radius-card)] border border-border">
                         {verseGroups.map((group) => {
                           const surahMeta = group.surahNumber ? getSurahMeta(group.surahNumber) : null;
                           const targetHref = group.surahNumber
@@ -596,7 +596,7 @@ export function TopicsExplorer({
                                   {targetHref && (
                                     <Link
                                       href={targetHref}
-                                      className="inline-flex h-8 items-center gap-1 whitespace-nowrap shrink-0 rounded px-2 font-medium text-primary hover:bg-muted/50"
+                                      className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap shrink-0 rounded-[var(--radius-control)] px-2 sm:min-h-8 font-medium text-primary hover:bg-muted/50"
                                     >
                                       <BookOpenText className="size-3.5" />
                                       <span>{ar ? 'فتح الآية' : 'Open'}</span>
@@ -641,7 +641,7 @@ export function TopicsExplorer({
                           size="sm"
                           disabled={loadingMoreVerses}
                           onClick={() => void loadMoreVersesInSheet()}
-                          className="h-10 w-full gap-2 whitespace-nowrap sm:h-9"
+                          className="h-11 w-full gap-2 whitespace-nowrap sm:h-9"
                         >
                           {loadingMoreVerses && <Spinner className="size-3.5" />}
                           <span>

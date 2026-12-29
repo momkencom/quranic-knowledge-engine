@@ -10,7 +10,7 @@ export default function SearchPage() {
   const locale = useLocale();
   const ar = locale === 'ar';
   return (
-    <div className="container-shell space-y-6 py-8 md:py-10">
+    <div className="container-shell space-y-6 py-6 sm:py-8 md:py-10 md:py-10">
       <PageHeader
         eyebrow={ar ? 'مستكشف النص القرآني' : 'Quran text explorer'}
         title={t('title')}

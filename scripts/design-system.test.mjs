@@ -31,3 +31,24 @@ test("translucent material is restricted to persistent app navigation chrome", a
   assert.match(shell, /material-glass sticky top-0/);
   assert.match(tabs, /material-glass pb-safe fixed/);
 });
+
+test("search and topics keep primary mobile actions at accessible touch sizes", async () => {
+  const search = await read("../apps/web/src/components/search/search-panel.tsx");
+  const topics = await read("../apps/web/src/components/knowledge/topics-explorer.tsx");
+  assert.match(search, /size-11[^\"]*items-center/);
+  assert.match(search, /h-11 flex-1 sm:h-10/);
+  assert.match(search, /h-11 w-full md:h-9/);
+  assert.match(topics, /h-11 whitespace-nowrap shrink-0 sm:h-9/);
+  assert.match(topics, /hover:bg-surface-secondary\/70 focus-visible:bg-surface-secondary/);
+  assert.match(topics, /rounded-\[var\(--radius-card\)\]/);
+});
+
+test("search and topic Quran quotations retain their dedicated Arabic text styles", async () => {
+  const search = await read("../apps/web/src/components/search/search-panel.tsx");
+  const topics = await read("../apps/web/src/components/knowledge/topics-explorer.tsx");
+  const reader = await read("../apps/web/src/components/quran/quran-reader.tsx");
+  assert.match(search, /quran-text text-xl leading-\[2\.2\] text-foreground/);
+  assert.match(topics, /quran-text text-lg leading-\[2\.15\] text-foreground/);
+  assert.match(reader, /quran-text/);
+  assert.doesNotMatch(reader, /material-glass/);
+});
