@@ -611,7 +611,7 @@ export function QuranReader({
                 </span>
               </div>
 
-              <div className="inline-flex shrink-0 items-center rounded-[var(--radius)] border border-border bg-muted/40 p-0.5">
+              <div className="inline-flex shrink-0 items-center rounded-[var(--radius-control)] border border-border bg-surface-secondary p-0.5">
                 <Button
                   type="button"
                   size="sm"
@@ -1152,7 +1152,7 @@ export function QuranReader({
 
                 <ScrollArea className="flex-1" dir={ar ? 'rtl' : 'ltr'}>
                   <div className="space-y-6 p-5">
-                    <Card className="bg-muted/35 p-4 shadow-none">
+                    <Card className="bg-surface-secondary p-4 shadow-none">
                       <p className="quran-text text-xl leading-[2.1] text-foreground" dir="rtl">
                         {knowledgeVerse.displayOnly
                           ? (knowledgeVerse.display?.emlaeyText ?? knowledgeVerse.text)
@@ -1188,7 +1188,7 @@ export function QuranReader({
                           {t('No QUL topics reference this verse directly.', 'لا توجد موضوعات مرتبطة بهذه الآية مباشرة.')}
                         </p>
                       ) : (
-                        <ul className="divide-y divide-border rounded-[var(--radius)] border border-border">
+                        <ul className="divide-y divide-border rounded-[var(--radius-card)] border border-border">
                           {entry.topics.map((topic) => (
                             <li key={topic.id} className="space-y-1 p-3 text-xs">
                               <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -1234,7 +1234,7 @@ export function QuranReader({
                           {t('No recurring Mutashabihat phrases recorded on this verse.', 'لا توجد عبارات متشابهة مسجلة لهذه الآية.')}
                         </p>
                       ) : (
-                        <ul className="divide-y divide-border rounded-[var(--radius)] border border-border">
+                        <ul className="divide-y divide-border rounded-[var(--radius-card)] border border-border">
                           {entry.mutashabihat.map((m) => (
                             <li key={m.id} className="space-y-2 p-3 text-xs">
                               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1290,7 +1290,7 @@ export function QuranReader({
                           {t('No matching verse pairs above threshold for this verse.', 'لا توجد آيات مماثلة مسجلة لهذه الآية.')}
                         </p>
                       ) : (
-                        <ul className="divide-y divide-border rounded-[var(--radius)] border border-border">
+                        <ul className="divide-y divide-border rounded-[var(--radius-card)] border border-border">
                           {entry.similar.map((sim) => (
                             <li key={sim.id} className="flex items-center justify-between gap-3 px-3 py-2.5 text-xs">
                               <Button

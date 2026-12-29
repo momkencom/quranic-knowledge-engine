@@ -52,3 +52,12 @@ test("search and topic Quran quotations retain their dedicated Arabic text style
   assert.match(reader, /quran-text/);
   assert.doesNotMatch(reader, /material-glass/);
 });
+
+test("Quran reader uses semantic control surfaces without glass over sacred text", async () => {
+  const reader = await read("../apps/web/src/components/quran/quran-reader.tsx");
+  assert.match(reader, /rounded-\[var\(--radius-control\)\][^\n]*bg-surface-secondary/);
+  assert.match(reader, /bg-surface-secondary p-4 shadow-none/);
+  assert.match(reader, /quran-text text-xl leading-\[2\.1\] text-foreground/);
+  assert.match(reader, /quran-text leading-\[2\.3\] text-foreground/);
+  assert.doesNotMatch(reader, /material-glass/);
+});
