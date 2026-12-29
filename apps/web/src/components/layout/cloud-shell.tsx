@@ -330,7 +330,7 @@ function CloudShellContent({
               variant="outline"
               size="sm"
               onClick={toggleTheme}
-              className="h-9 justify-center gap-1.5 px-2 text-xs"
+              className="h-11 justify-center gap-1.5 px-2 text-xs"
               aria-label={
                 dark
                   ? ar
@@ -350,7 +350,7 @@ function CloudShellContent({
               variant="outline"
               size="sm"
               asChild
-              className="h-9 justify-center gap-1.5 px-2 text-xs"
+              className="h-11 justify-center gap-1.5 px-2 text-xs"
             >
               <Link
                 href="/search"
