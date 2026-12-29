@@ -36,6 +36,7 @@ test("search and topics keep primary mobile actions at accessible touch sizes", 
   const search = await read("../apps/web/src/components/search/search-panel.tsx");
   const topics = await read("../apps/web/src/components/knowledge/topics-explorer.tsx");
   assert.match(search, /size-11[^\"]*items-center/);
+  assert.match(search, /className=\{query \? 'pe-12' : undefined\}/);
   assert.match(search, /h-11 flex-1 sm:h-10/);
   assert.match(search, /h-11 w-full md:h-9/);
   assert.match(topics, /h-11 whitespace-nowrap shrink-0 sm:h-9/);

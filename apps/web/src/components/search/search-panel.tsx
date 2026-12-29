@@ -243,7 +243,7 @@ export function SearchPanel() {
                   placeholder={t('placeholder')}
                   required
                   autoComplete="off"
-                  className={query ? 'pe-9' : undefined}
+                  className={query ? 'pe-12' : undefined}
                 />
                 {query && (
                   <button
