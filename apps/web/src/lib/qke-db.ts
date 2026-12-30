@@ -659,9 +659,6 @@ CREATE INDEX IF NOT EXISTS idx_qul_records_verse ON qke_qul_records(dataset_key,
 CREATE INDEX IF NOT EXISTS idx_qul_records_word ON qke_qul_records(dataset_key, record_kind, surah_number, ayah_number, word_position);
 CREATE INDEX IF NOT EXISTS idx_qke_topics_status ON qke_topics(status, name_en);
 CREATE INDEX IF NOT EXISTS idx_qke_topics_parent ON qke_topics(parent_id);
-CREATE INDEX IF NOT EXISTS idx_qke_topics_thematic_parent ON qke_topics(thematic_parent_id) WHERE thematic_parent_id IS NOT NULL;
-CREATE INDEX IF NOT EXISTS idx_qke_topics_ontology_parent ON qke_topics(ontology_parent_id) WHERE ontology_parent_id IS NOT NULL;
-CREATE INDEX IF NOT EXISTS idx_qke_topics_name_ar ON qke_topics(name_ar COLLATE NOCASE) WHERE name_ar IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_qke_similar_verse ON qke_similar_ayahs(surah_number, ayah_number, score DESC);
 CREATE INDEX IF NOT EXISTS idx_qke_mutashabihat_source ON qke_mutashabihat_phrases(source_verse_key, occurrences_count DESC);
 CREATE INDEX IF NOT EXISTS idx_qke_divisions_type ON qke_quran_divisions(division_type, division_number);
