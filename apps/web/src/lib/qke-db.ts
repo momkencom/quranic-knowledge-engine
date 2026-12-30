@@ -644,6 +644,8 @@ CREATE INDEX IF NOT EXISTS idx_search_verses_surah ON qke_search_verse_documents
 CREATE INDEX IF NOT EXISTS idx_search_words_surah ON qke_search_word_documents(surah_number, ayah_number, word_position);
 CREATE INDEX IF NOT EXISTS idx_quran_verses_surah ON quran_verses(surah_number, ayah_number);
 CREATE INDEX IF NOT EXISTS idx_quran_words_lookup ON quran_word_occurrences(import_batch_id, source_record_key);
+CREATE INDEX IF NOT EXISTS idx_word_analyses_occurrence_review ON word_analyses(word_occurrence_id, review_status);
+CREATE INDEX IF NOT EXISTS idx_word_analyses_root_review ON word_analyses(root_id, review_status) WHERE root_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_reading_bookmarks_user ON qke_reading_bookmarks(user_id, surah_number, ayah_number);
 CREATE INDEX IF NOT EXISTS idx_mcp_api_keys_owner ON qke_mcp_api_keys(owner_user_id, status);
 CREATE INDEX IF NOT EXISTS idx_mcp_oauth_tokens_family ON qke_mcp_oauth_tokens(family_id, token_type);
@@ -656,6 +658,10 @@ CREATE INDEX IF NOT EXISTS idx_mushaf_display_jozz ON qke_mushaf_display_verses(
 CREATE INDEX IF NOT EXISTS idx_qul_records_verse ON qke_qul_records(dataset_key, record_kind, surah_number, ayah_number);
 CREATE INDEX IF NOT EXISTS idx_qul_records_word ON qke_qul_records(dataset_key, record_kind, surah_number, ayah_number, word_position);
 CREATE INDEX IF NOT EXISTS idx_qke_topics_status ON qke_topics(status, name_en);
+CREATE INDEX IF NOT EXISTS idx_qke_topics_parent ON qke_topics(parent_id);
+CREATE INDEX IF NOT EXISTS idx_qke_topics_thematic_parent ON qke_topics(thematic_parent_id) WHERE thematic_parent_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_qke_topics_ontology_parent ON qke_topics(ontology_parent_id) WHERE ontology_parent_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_qke_topics_name_ar ON qke_topics(name_ar COLLATE NOCASE) WHERE name_ar IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_qke_similar_verse ON qke_similar_ayahs(surah_number, ayah_number, score DESC);
 CREATE INDEX IF NOT EXISTS idx_qke_mutashabihat_source ON qke_mutashabihat_phrases(source_verse_key, occurrences_count DESC);
 CREATE INDEX IF NOT EXISTS idx_qke_divisions_type ON qke_quran_divisions(division_type, division_number);
