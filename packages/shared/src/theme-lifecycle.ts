@@ -1,5 +1,5 @@
 export interface ThemeSqlClient {
-  query<T = Record<string, unknown>>(sql: string, values?: readonly unknown[]): Promise<{ rows: T[]; rowCount?: number | null }>;
+  query<T extends Record<string, unknown> = Record<string, unknown>>(sql: string, values?: readonly unknown[]): Promise<{ rows: T[]; rowCount?: number | null }>;
 }
 
 export interface CreateThemeDraftInput {
