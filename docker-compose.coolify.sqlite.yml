@@ -95,6 +95,7 @@ services:
       QKE_MCP_TOKEN_PEPPER: ${QKE_MCP_TOKEN_PEPPER:?QKE_MCP_TOKEN_PEPPER is required}
       QKE_MCP_ENABLE_DCR: ${QKE_MCP_ENABLE_DCR:-true}
       QKE_MCP_ENABLE_CIMD: ${QKE_MCP_ENABLE_CIMD:-true}
+      QKE_MCP_ALLOWED_ORIGINS: ${QKE_MCP_ALLOWED_ORIGINS:-}
     volumes:
       - qke_midad_sqlite_appdata:/app/data
     healthcheck:
