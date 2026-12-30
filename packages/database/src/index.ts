@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -73,6 +74,7 @@ interface SqliteStatementLike {
 interface SqliteDatabaseLike {
   exec(sql: string): void;
   prepare(sql: string): SqliteStatementLike;
+  function(name: string, fn: (...args: unknown[]) => unknown): void;
   close(): void;
 }
 
@@ -99,10 +101,15 @@ export class SqliteDatabase implements QkeDatabase {
   readonly db: SqliteDatabaseLike;
   readonly filePath: string;
   readonly pool: QkeDatabase['pool'];
+  private requestContext = { requestId: '', actorRef: '', eventType: '' };
 
   constructor(filePath = ':memory:') {
     this.filePath = filePath;
     this.db = openSqlite(filePath);
+    this.db.function('gen_random_uuid', () => randomUUID());
+    this.db.function('qke_request_id', () => this.requestContext.requestId || randomUUID());
+    this.db.function('qke_actor_ref', () => this.requestContext.actorRef || null);
+    this.db.function('qke_event_type', () => this.requestContext.eventType || null);
     this.pool = {
       connect: async () => ({
         query: <T extends QueryResultRow = QueryResultRow>(text: string, values: readonly unknown[] = []) =>
@@ -126,10 +133,40 @@ export class SqliteDatabase implements QkeDatabase {
     const trimmed = text.trim();
     const upper = trimmed.toUpperCase();
     if (upper === 'BEGIN' || upper === 'BEGIN IMMEDIATE' || upper === 'COMMIT' || upper === 'ROLLBACK') {
-      this.db.exec(trimmed);
+      this.db.exec(upper === 'BEGIN' ? 'BEGIN IMMEDIATE' : trimmed);
+      if (upper === 'COMMIT' || upper === 'ROLLBACK') this.requestContext = { requestId: '', actorRef: '', eventType: '' };
       return { rows: [], rowCount: 0 };
     }
-    const { sql, params } = convertPgPlaceholdersToSqlite(text, values);
+    // Theme lifecycle code shares PostgreSQL SQL with the optional PG adapter.
+    // Preserve its transaction-scoped audit context while mapping its small,
+    // well-defined PostgreSQL SQL subset onto SQLite.
+    if (/^SELECT\s+set_config\(/i.test(trimmed)) {
+      const settings = [...trimmed.matchAll(/set_config\('qke\.(request_id|actor_ref|event_type)'\s*,\s*\$(\d+)/gi)];
+      for (const match of settings) {
+        const setting = match[1]?.toLowerCase();
+        const value = String(values[Number(match[2]) - 1] ?? '');
+        if (setting === 'request_id') this.requestContext.requestId = value;
+        if (setting === 'actor_ref') this.requestContext.actorRef = value;
+        if (setting === 'event_type') this.requestContext.eventType = value;
+      }
+      return { rows: [], rowCount: 0 };
+    }
+    if (/^SELECT\s+pg_advisory_xact_lock\(/i.test(trimmed)) return { rows: [], rowCount: 0 };
+    const requestId = this.requestContext.requestId.replace(/'/g, "''");
+    const actorRef = this.requestContext.actorRef.replace(/'/g, "''");
+    const sqliteSql = trimmed
+      .replace(/FROM quran_word_occurrences w\s+JOIN quran_text_editions e ON e\.id=w\.edition_id\s+WHERE w\.verse_id=\$1 AND e\.is_primary_display=true/gi, 'FROM quran_word_occurrences w WHERE w.verse_id=$1')
+      .replace(/current_setting\('qke\.request_id',\s*true\)/gi, "'" + requestId + "'")
+      .replace(/current_setting\('qke\.actor_ref',\s*true\)/gi, "'" + actorRef + "'")
+      .replace(/current_setting\('qke\.event_type',\s*true\)/gi, "'" + this.requestContext.eventType.replace(/'/g, "''") + "'")
+      .replace(/::[a-zA-Z_][a-zA-Z0-9_\[\]]*/g, '')
+      .replace(/\bjsonb_build_object\b/gi, 'json_object')
+      .replace(/\bjsonb_agg\b/gi, 'json_group_array')
+      .replace(/\bnow\(\)/gi, 'CURRENT_TIMESTAMP')
+      .replace(/\s+FOR\s+UPDATE(?:\s+OF\s+[a-zA-Z0-9_, ]+)?/gi, '')
+      .replace(/\s+FOR\s+SHARE/gi, '')
+      .replace(/json_object\('note',e\.note\)\s*\|\|\s*e\.event_payload/gi, "json_patch(json_object('note',e.note),e.event_payload)");
+    const { sql, params } = convertPgPlaceholdersToSqlite(sqliteSql, values);
     const stmt = this.db.prepare(sql);
     const returnsRows =
       upper.startsWith('SELECT') ||

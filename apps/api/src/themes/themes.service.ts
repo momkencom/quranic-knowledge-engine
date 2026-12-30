@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException, Inject } from '@nestjs/common';
-import { PostgresDatabase } from '@qke/database';
+import type { QkeDatabase } from '@qke/database';
 import { DATABASE } from '../database/database.token.js';
 import type { AuthenticatedReviewer } from '../auth/auth.service.js';
 import { validateCreateThemeInput, validateThemeAssignmentInput, validateThemePatchInput } from './themes.validation.js';
@@ -10,7 +10,7 @@ type ThemeActor = AuthenticatedReviewer & { requestId?: string | undefined };
 
 @Injectable()
 export class ThemesService {
-  constructor(@Inject(DATABASE) private readonly database: PostgresDatabase) {}
+  constructor(@Inject(DATABASE) private readonly database: QkeDatabase) {}
 
   async listThemeEvents(id: string, limit = 100) {
     const theme = await this.database.query('SELECT id FROM qke_theme_nodes WHERE id=$1', [id]);
@@ -96,7 +96,7 @@ export class ThemesService {
       return result;
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});
-      if ((error as { code?: string }).code === '23505') throw new ConflictException('Theme slug or preferred label already exists.');
+      if (['23505','ERR_SQLITE_CONSTRAINT_UNIQUE','SQLITE_CONSTRAINT_UNIQUE'].includes(String((error as { code?: string }).code))) throw new ConflictException('Theme slug or preferred label already exists.');
       if (error instanceof Error && error.message === 'Parent theme not found.') throw new NotFoundException(error.message);
       throw error;
     } finally { client.release(); }
@@ -402,17 +402,21 @@ export class ThemesService {
 
   async listSourceReferences(search = '') {
     const term = search.trim();
-    const result = await this.database.query<Record<string, unknown>>(
-      `SELECT sr.id,s.title,s.author_or_organization,s.source_url,s.license_identifier,
-              sr.volume,sr.page,sr.chapter,sr.section,sr.locator,sr.quotation
-       FROM source_references sr JOIN sources s ON s.id=sr.source_id
-       WHERE ($1::text = '' OR LOWER(s.title) LIKE '%' || LOWER($1) || '%'
-          OR LOWER(COALESCE(sr.locator,'')) LIKE '%' || LOWER($1) || '%'
-          OR LOWER(COALESCE(sr.quotation,'')) LIKE '%' || LOWER($1) || '%')
-       ORDER BY s.title,sr.volume NULLS FIRST,sr.page NULLS FIRST
-       LIMIT 200`,
-      [term]
-    );
+    const sql = this.database.driver === 'sqlite'
+      ? `SELECT sr.id,s.title,NULL AS author_or_organization,s.source_url,s.license_identifier,
+                NULL AS volume,NULL AS page,sr.chapter,sr.section,sr.locator,NULL AS quotation
+         FROM source_references sr JOIN sources s ON s.id=sr.source_id
+         WHERE ($1 = '' OR LOWER(s.title) LIKE '%' || LOWER($1) || '%'
+            OR LOWER(COALESCE(sr.locator,'')) LIKE '%' || LOWER($1) || '%')
+         ORDER BY s.title,sr.chapter,sr.section LIMIT 200`
+      : `SELECT sr.id,s.title,s.author_or_organization,s.source_url,s.license_identifier,
+                sr.volume,sr.page,sr.chapter,sr.section,sr.locator,sr.quotation
+         FROM source_references sr JOIN sources s ON s.id=sr.source_id
+         WHERE ($1::text = '' OR LOWER(s.title) LIKE '%' || LOWER($1) || '%'
+            OR LOWER(COALESCE(sr.locator,'')) LIKE '%' || LOWER($1) || '%'
+            OR LOWER(COALESCE(sr.quotation,'')) LIKE '%' || LOWER($1) || '%')
+         ORDER BY s.title,sr.volume NULLS FIRST,sr.page NULLS FIRST LIMIT 200`;
+    const result = await this.database.query<Record<string, unknown>>(sql, [term]);
     return { sourceReferences: result.rows, total: result.rows.length };
   }
 
