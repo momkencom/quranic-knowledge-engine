@@ -53,7 +53,6 @@ import {
   useSidebar
 } from '@/components/ui/sidebar';
 import { CommandMenu } from '@/components/layout/command-menu';
-import { MobileTabBar } from '@/components/layout/mobile-tab-bar';
 import { ServiceStatusBanner } from '@/components/layout/service-status-banner';
 import { SiteFooter } from '@/components/layout/site-footer';
 import { UserMenu } from '@/components/layout/user-menu';
@@ -409,8 +408,8 @@ function CloudShellContent({
       </Sidebar>
 
       <SidebarInset className="min-w-0 bg-background">
-        {/* Desktop Header - Hidden on mobile viewports (< md) */}
-        <header className="material-glass sticky top-0 z-30 hidden h-[52px] shrink-0 items-center justify-between gap-3 border-b border-border px-4 md:flex">
+        {/* Persistent responsive header; the sidebar trigger provides mobile navigation. */}
+        <header className="material-glass sticky top-0 z-30 flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-border px-3 sm:gap-3 sm:px-4 md:h-[52px] md:min-h-0">
           <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
             <SidebarTrigger
               className="size-8 shrink-0"
@@ -476,12 +475,11 @@ function CloudShellContent({
 
         <ServiceStatusBanner />
 
-        <div className="flex min-w-0 flex-1 flex-col pb-[calc(3.5rem+env(safe-area-inset-bottom,0px))] md:pb-0">
+        <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex-1">{children}</div>
           <SiteFooter />
         </div>
 
-        <MobileTabBar />
       </SidebarInset>
     </>
   );
