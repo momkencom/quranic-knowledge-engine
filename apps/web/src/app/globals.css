@@ -403,3 +403,102 @@ button, a, input, select, textarea {
     padding-bottom: 1rem;
   }
 }
+
+
+/* The Mushaf is a dedicated, edge-to-edge reading surface on mobile and desktop. */
+body.mushaf-fullscreen {
+  overflow: hidden;
+}
+
+body.mushaf-fullscreen .mushaf-reader-shell {
+  position: fixed;
+  z-index: 60;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  background: #fbf7ec;
+}
+
+body.mushaf-fullscreen .mushaf-reading-mode,
+body.mushaf-fullscreen .mushaf-reader-panel,
+body.mushaf-fullscreen .mushaf-page-stage {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-height: 100dvh;
+  margin: 0;
+}
+
+body.mushaf-fullscreen .mushaf-reader-panel {
+  display: block;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  box-shadow: none;
+}
+
+body.mushaf-fullscreen .mushaf-page-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #fbf7ec;
+}
+
+body.mushaf-fullscreen .mushaf-page-canvas {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 0;
+  touch-action: pan-y;
+}
+
+body.mushaf-fullscreen .mushaf-page-canvas canvas {
+  display: block;
+  width: min(100vw, calc(100dvh * 0.707));
+  height: auto;
+  max-width: 100vw;
+  max-height: 100dvh;
+  object-fit: contain;
+  touch-action: pan-y;
+}
+
+.mushaf-page-stage:fullscreen {
+  width: 100vw;
+  height: 100dvh;
+  min-height: 0;
+  background: #fbf7ec;
+}
+
+.mushaf-page-stage:fullscreen .mushaf-page-canvas {
+  width: 100vw;
+  height: 100dvh;
+}
+
+.mushaf-page-stage:fullscreen .mushaf-page-canvas canvas {
+  width: min(100vw, calc(100dvh * 0.707));
+  max-height: 100dvh;
+}
+
+.mushaf-page-toolbar {
+  direction: ltr;
+  bottom: max(0.5rem, env(safe-area-inset-bottom));
+  max-width: calc(100vw - 1rem);
+  flex-wrap: nowrap;
+}
+
+@media (orientation: landscape) {
+  body.mushaf-fullscreen .mushaf-page-canvas canvas,
+  .mushaf-page-stage:fullscreen .mushaf-page-canvas canvas {
+    width: min(100vw, calc(100dvh * 0.707));
+    max-height: 100dvh;
+  }
+}
