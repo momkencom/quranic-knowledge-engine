@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { SqliteDatabase } from '../packages/database/src/index.ts';
 import { ensureSqliteThemesSchema } from '../apps/api/src/themes/themes.sqlite-schema.ts';
 import { getDb } from '../apps/web/src/lib/qke-db.ts';
+import { ensureMcpSqliteKnowledgeSchema } from '../apps/mcp/src/db.ts';
 
 const requiredTables = [
   'topics',
@@ -41,6 +42,17 @@ test('API SQLite theme lifecycle schema provisions the same knowledge-domain tab
   const db = new SqliteDatabase(':memory:');
   try {
     await ensureSqliteThemesSchema(db);
+    await assertTables(sql => db.query<{name:string}>(sql));
+  } finally {
+    await db.close();
+  }
+});
+
+
+test('standalone MCP SQLite schema provisions the knowledge-domain read tables', async () => {
+  const db = new SqliteDatabase(':memory:');
+  try {
+    ensureMcpSqliteKnowledgeSchema({ exec: sql => db.exec(sql) });
     await assertTables(sql => db.query<{name:string}>(sql));
   } finally {
     await db.close();
