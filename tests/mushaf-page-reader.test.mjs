@@ -66,3 +66,39 @@ test('Mushaf reader supports fullscreen, horizontal page swipes and RTL-first na
   assert.match(styles, /body\.mushaf-fullscreen/);
   assert.match(styles, /\.mushaf-page-stage:fullscreen/);
 });
+
+
+test('word tap restores complete occurrence exploration, root derivatives, morphology and navigation', () => {
+  const drawer = read('apps/web/src/components/quran/word-occurrence-drawer.tsx');
+  assert.match(drawer, /TabsList/);
+  assert.match(drawer, /آيات الكلمة/);
+  assert.match(drawer, /نفس الجذر/);
+  assert.match(drawer, /التحليل الصرفي/);
+  assert.match(drawer, /filteredWordVerses/);
+  assert.match(drawer, /filteredRootVerses/);
+  assert.match(drawer, /loadMoreWordVerses/);
+  assert.match(drawer, /loadMoreRootVerses/);
+  assert.match(drawer, /handleJump\(/);
+  assert.match(drawer, /Search word in Quran Search|البحث عن الكلمة في محرك البحث القرآني/);
+  assert.match(drawer, /استعراض كافة مشتقات الجذر/);
+});
+
+test('Mushaf mobile controls retain accessible touch targets and bounded page navigation', () => {
+  const pageReader = read('apps/web/src/components/quran/mushaf-page-reader.tsx');
+  assert.match(pageReader, /disabled=\{pageNumber <= 1\}/);
+  assert.match(pageReader, /disabled=\{pageNumber >= PAGE_COUNT\}/);
+  assert.match(pageReader, /min=\{1\}/);
+  assert.match(pageReader, /max=\{PAGE_COUNT\}/);
+  assert.match(pageReader, /onSubmit=\{\(event\) => \{ event\.preventDefault\(\); goToPage\(Number\(pageInput\)\); \}\}/);
+  assert.match(pageReader, /aria-label=\{t\('Previous page'/);
+  assert.match(pageReader, /aria-label=\{t\('Next page'/);
+  assert.match(pageReader, /touchAction: 'pan-y'/);
+  const styles = read('apps/web/src/app/globals.css');
+  assert.match(styles, /\.mushaf-page-toolbar button\s*\{[^}]*min-height: 2\.5rem/s);
+  assert.match(styles, /@media \(max-width: 640px\)/);
+  assert.match(styles, /\.mushaf-page-toolbar\s*\{[^}]*flex-wrap: wrap/s);
+  assert.match(styles, /mushaf-page-canvas canvas\s*\{[^}]*max-height: calc\(100dvh - 7rem\)/s);
+  assert.match(styles, /\.mushaf-page-toolbar > div:first-child\s*\{[^}]*min-width: 0/s);
+  assert.match(styles, /\.mushaf-page-toolbar > div:first-child\s*\{[^}]*flex-wrap: wrap/s);
+  assert.match(styles, /\.mushaf-page-toolbar > div:first-child > span\s*\{[^}]*white-space: nowrap/s);
+});
