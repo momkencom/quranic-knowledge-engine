@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import test from 'node:test';
+
+const root = new URL('../', import.meta.url);
+const read = (path) => fs.readFileSync(new URL(path, root), 'utf8');
+
+test('web app pins the official Quran page engine in its manifest and lockfile', () => {
+  const manifest = JSON.parse(read('apps/web/package.json'));
+  const lock = JSON.parse(read('package-lock.json'));
+  assert.equal(manifest.dependencies['@quran.ws/engine'], '1.0.0');
+  assert.equal(lock.packages['apps/web'].dependencies['@quran.ws/engine'], '1.0.0');
+  assert.equal(lock.packages['node_modules/@quran.ws/engine'].version, '1.0.0');
+});
+
+test('full-page Mushaf reader loads versioned QVP pages and supports word hit testing', () => {
+  const reader = read('apps/web/src/components/quran/mushaf-page-reader.tsx');
+  assert.match(reader, /QvpEngine, CanvasRenderer, wasmUrl/);
+  assert.match(reader, /qvp\/v1\.1\.0\/hafs-kfgqpc-1441/);
+  assert.match(reader, /PAGE_COUNT = 604/);
+  assert.match(reader, /hitTestView\(/);
+  assert.match(reader, /page\.select\(hit\.word\)/);
+  assert.match(reader, /wordTextStandard/);
+  assert.match(reader, /ResizeObserver/);
+});
+
+test('Quran reader exposes Mushaf mode and routes selected words to the existing analysis drawer', () => {
+  const reader = read('apps/web/src/components/quran/quran-reader.tsx');
+  assert.match(reader, /viewMode === 'mushaf'/);
+  assert.match(reader, /handleViewModeChange\('mushaf'\)/);
+  assert.match(reader, /onWordSelect=\{/);
+  assert.match(reader, /openWord\(verse\.surah, verse\.ayah, word\)/);
+});
