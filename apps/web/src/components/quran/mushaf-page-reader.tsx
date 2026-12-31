@@ -204,7 +204,7 @@ export function MushafPageReader({
             onClick={handleCanvasClick}
             aria-label={t(`Mushaf page ${pageNumber}. Tap a word to inspect it.`, `صفحة المصحف ${pageNumber}. اضغط على كلمة لعرض بياناتها.`)}
             className="block h-auto w-full max-w-full cursor-pointer"
-            style={{ aspectRatio: '0.707 / 1', maxHeight: 'calc(100dvh - 2rem)', width: 'auto', touchAction: 'pan-y' }}
+            style={{ aspectRatio: '0.707 / 1', maxHeight: 'calc(100dvh - 2rem)', width: 'min(100%, calc((100dvh - 2rem) * 0.707))', touchAction: 'pan-y' }}
           />
           {loading && <div className="absolute inset-0 flex items-center justify-center bg-background/75"><LoaderCircle className="size-6 animate-spin text-primary" /><span className="sr-only">{t('Loading page', 'جارٍ تحميل الصفحة')}</span></div>}
         </div>
