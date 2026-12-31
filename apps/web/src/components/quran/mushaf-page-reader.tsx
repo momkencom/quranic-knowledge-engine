@@ -20,11 +20,13 @@ async function fetchBytes(url: string, locale: string): Promise<Uint8Array> {
 export function MushafPageReader({
   locale,
   initialPage = 1,
-  onWordSelect
+  onWordSelect,
+  onExit
 }: {
   locale: string;
   initialPage?: number;
   onWordSelect?: (word: WordSelection) => void;
+  onExit?: () => void;
 }) {
   const ar = locale === 'ar';
   const t = (en: string, aa: string) => (ar ? aa : en);
@@ -170,9 +172,10 @@ export function MushafPageReader({
   }, []);
 
   return (
-    <section className="space-y-3" aria-label={t('Full Mushaf page reader', 'قارئ صفحات المصحف الكامل')}>
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card p-2">
+    <section className="mushaf-page-stage" aria-label={t('Full Mushaf page reader', 'قارئ صفحات المصحف الكامل')}>
+      <div className="mushaf-page-toolbar" role="toolbar" aria-label={t('Mushaf controls', 'أدوات المصحف')}>
         <div className="flex items-center gap-1">
+          {onExit && <button type="button" onClick={onExit} className="inline-flex h-10 items-center rounded-full px-3 text-xs font-medium hover:bg-black/5" aria-label={t('Exit Mushaf view', 'الخروج من عرض المصحف')}>{t('Close', 'إغلاق')}</button>}
           <button type="button" onClick={() => goToPage(pageNumber - 1)} disabled={pageNumber <= 1} className="inline-flex h-11 w-11 items-center justify-center rounded-lg hover:bg-muted disabled:opacity-40" aria-label={t('Previous page', 'الصفحة السابقة')}>
             <ChevronRight className="size-5 rtl:rotate-0 ltr:rotate-180" />
           </button>
@@ -195,13 +198,13 @@ export function MushafPageReader({
       {error ? (
         <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">{error}</div>
       ) : (
-        <div className="relative mx-auto w-full max-w-3xl overflow-hidden rounded-lg border border-border bg-[#fffdf5] p-2 shadow-sm sm:p-4">
+        <div className="mushaf-page-canvas">
           <canvas
             ref={canvasRef}
             onClick={handleCanvasClick}
             aria-label={t(`Mushaf page ${pageNumber}. Tap a word to inspect it.`, `صفحة المصحف ${pageNumber}. اضغط على كلمة لعرض بياناتها.`)}
-            className="block h-auto w-full cursor-pointer"
-            style={{ aspectRatio: '0.707 / 1', touchAction: 'pan-y' }}
+            className="block h-auto w-full max-w-full cursor-pointer"
+            style={{ aspectRatio: '0.707 / 1', maxHeight: 'calc(100dvh - 2rem)', width: 'min(100%, calc((100dvh - 2rem) * 0.707))', touchAction: 'pan-y' }}
           />
           {loading && <div className="absolute inset-0 flex items-center justify-center bg-background/75"><LoaderCircle className="size-6 animate-spin text-primary" /><span className="sr-only">{t('Loading page', 'جارٍ تحميل الصفحة')}</span></div>}
         </div>
@@ -220,8 +223,8 @@ export function MushafPageReader({
           <span className="text-xs text-muted-foreground">{t('Selected from the verified page geometry', 'تم تحديدها من هندسة الصفحة الموثقة')}</span>
         </div>
       )}
-      <p className="text-center text-xs text-muted-foreground">{t('Tap any word on the page to open its word analysis in the reader.', 'اضغط على أي كلمة في الصفحة لفتح تحليلها في القارئ.')}</p>
-      <p className="text-center text-[11px] text-muted-foreground">{t('Madinah Mushaf, 1441 AH · King Fahd Complex · Page data by Quran.ws.', 'مصحف المدينة النبوية ١٤٤١هـ · مجمع الملك فهد · بيانات الصفحات من Quran.ws.')}</p>
+      <p className="sr-only">{t('Tap any word on the page to open its word analysis in the reader.', 'اضغط على أي كلمة في الصفحة لفتح تحليلها في القارئ.')}</p>
+      <p className="sr-only">{t('Madinah Mushaf, 1441 AH · King Fahd Complex · Page data by Quran.ws.', 'مصحف المدينة النبوية ١٤٤١هـ · مجمع الملك فهد · بيانات الصفحات من Quran.ws.')}</p>
     </section>
   );
 }

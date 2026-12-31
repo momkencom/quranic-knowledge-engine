@@ -315,3 +315,91 @@ button, a, input, select, textarea {
   -webkit-backdrop-filter: blur(20px) saturate(180%);
   backdrop-filter: blur(20px) saturate(180%);
 }
+
+
+/* Full-page Mushaf mode: the printed page is the interface, not a card inside it. */
+.mushaf-reader-shell {
+  width: 100%;
+  min-height: 100dvh;
+  margin: 0;
+  padding: 0;
+}
+
+.mushaf-reading-mode {
+  display: block;
+  width: 100%;
+  min-height: 100dvh;
+}
+
+.mushaf-reader-panel {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: #fbf7ec;
+  box-shadow: none;
+}
+
+.mushaf-page-stage,
+.mushaf-page-canvas {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-height: 100dvh;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #fbf7ec;
+}
+
+.mushaf-page-canvas {
+  padding: 0 0 4.5rem;
+}
+
+.mushaf-page-canvas canvas {
+  width: min(100%, calc((100dvh - 2rem) * 0.707));
+  max-height: calc(100dvh - 2rem);
+  object-fit: contain;
+}
+
+.mushaf-page-toolbar {
+  position: fixed;
+  z-index: 40;
+  inset-inline-start: 50%;
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+  display: flex;
+  width: max-content;
+  max-width: calc(100vw - 1.5rem);
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  transform: translateX(-50%);
+  border: 1px solid rgba(126, 103, 68, 0.18);
+  border-radius: 999px;
+  background: rgba(250, 246, 235, 0.94);
+  padding: 0.25rem 0.4rem;
+  color: #426c4c;
+  box-shadow: 0 4px 20px rgba(67, 52, 31, 0.12);
+  backdrop-filter: blur(16px);
+}
+
+.mushaf-page-toolbar button {
+  min-height: 2.5rem;
+  min-width: 2.5rem;
+}
+
+.mushaf-page-toolbar input {
+  background: transparent;
+  border-color: rgba(126, 103, 68, 0.2);
+}
+
+@media (min-width: 768px) {
+  .mushaf-page-canvas {
+    padding-bottom: 1rem;
+  }
+}
