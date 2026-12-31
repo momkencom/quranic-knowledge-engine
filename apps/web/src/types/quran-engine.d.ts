@@ -1,0 +1,66 @@
+declare module '@quran.ws/engine' {
+  export type QvpView = {
+    scale: number;
+    offsetX: number;
+    offsetY: number;
+  };
+
+  export type QvpWord = {
+    surah: number;
+    ayah: number;
+    word: number;
+    text: string;
+    textStandard?: string;
+  };
+
+  export type QvpHit = {
+    word: number;
+    path: number;
+    decoration: number;
+    line: number;
+    distance: number;
+    isExact: boolean;
+    wordKey: string;
+    ayahKey: string;
+  };
+
+  export class QvpPage {
+    readonly words: QvpWord[];
+    readonly currentLayout: {
+      fitScale: number;
+      fitX: number;
+      fitY: number;
+      contentW: number;
+      contentH: number;
+    };
+    viewToLayout(view: QvpView, x: number, y: number): { x: number; y: number };
+    hitTestView(x: number, y: number, options?: { maxDistance?: number }): QvpHit | null;
+    select(wordIndex: number): void;
+    wordTextStandard(wordIndex: number): string;
+    free(): void;
+  }
+
+  export class QvpEngineInstance {
+    loadPage(bytes: Uint8Array): QvpPage;
+    viewZoomAbout(view: QvpView, focalX: number, focalY: number, factor: number): QvpView;
+    viewClamp(
+      view: QvpView,
+      contentW: number,
+      contentH: number,
+      viewportW: number,
+      viewportH: number
+    ): QvpView;
+    free(): void;
+  }
+
+  export class QvpEngine {
+    static init(wasmBytes: Uint8Array): Promise<QvpEngineInstance>;
+  }
+
+  export class CanvasRenderer {
+    constructor(canvas: HTMLCanvasElement);
+    draw(page: QvpPage, view?: QvpView, dpr?: number): void;
+  }
+
+  export const wasmUrl: string;
+}
