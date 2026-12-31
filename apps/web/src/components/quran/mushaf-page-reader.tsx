@@ -11,9 +11,9 @@ type Engine = Awaited<ReturnType<typeof QvpEngine.init>>;
 type Page = ReturnType<Engine['loadPage']>;
 type WordSelection = { surah: number; ayah: number; word: number; text: string; page: number };
 
-async function fetchBytes(url: string): Promise<Uint8Array> {
+async function fetchBytes(url: string, locale: string): Promise<Uint8Array> {
   const response = await fetch(url, { mode: 'cors' });
-  if (!response.ok) throw new Error(`تعذر تحميل ملف المصحف (${response.status})`);
+  if (!response.ok) throw new Error(locale === 'ar' ? `تعذر تحميل ملف المصحف (${response.status})` : `Could not load Mushaf asset (${response.status})`);
   return new Uint8Array(await response.arrayBuffer());
 }
 
@@ -38,13 +38,14 @@ export function MushafPageReader({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [selectedWord, setSelectedWord] = useState<WordSelection | null>(null);
+  const [accessiblePageText, setAccessiblePageText] = useState('');
   const [pageInput, setPageInput] = useState(String(Math.min(PAGE_COUNT, Math.max(1, initialPage))));
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       try {
-        const engine = await QvpEngine.init(await fetchBytes(wasmUrl));
+        const engine = await QvpEngine.init(await fetchBytes(wasmUrl, locale));
         if (cancelled) {
           engine.free();
           return;
@@ -62,7 +63,7 @@ export function MushafPageReader({
       engineRef.current?.free();
       engineRef.current = null;
     };
-  }, [ar]);
+  }, [ar, locale]);
 
   useEffect(() => {
     setPageInput(String(pageNumber));
@@ -75,11 +76,12 @@ export function MushafPageReader({
     setLoading(true);
     setError('');
     setSelectedWord(null);
+    setAccessiblePageText('');
 
     void (async () => {
       try {
         const nextPage = engineRef.current!.loadPage(
-          await fetchBytes(`${DATA_BASE}/${String(pageNumber).padStart(3, '0')}.qvp`)
+          await fetchBytes(`${DATA_BASE}/${String(pageNumber).padStart(3, '0')}.qvp`, locale)
         );
         if (cancelled) {
           nextPage.free();
@@ -87,6 +89,7 @@ export function MushafPageReader({
         }
         pageRef.current?.free();
         pageRef.current = nextPage;
+        setAccessiblePageText(nextPage.words.map((word) => word.textStandard ?? word.text).filter(Boolean).join(' '));
         const canvas = canvasRef.current;
         if (!canvas) return;
         rendererRef.current = new CanvasRenderer(canvas);
@@ -117,7 +120,7 @@ export function MushafPageReader({
       cancelled = true;
       observer?.disconnect();
     };
-  }, [ar, engineReady, pageNumber]);
+  }, [ar, engineReady, locale, pageNumber]);
 
   const goToPage = useCallback((value: number) => {
     if (!Number.isFinite(value)) return;
@@ -203,6 +206,10 @@ export function MushafPageReader({
           {loading && <div className="absolute inset-0 flex items-center justify-center bg-background/75"><LoaderCircle className="size-6 animate-spin text-primary" /><span className="sr-only">{t('Loading page', 'جارٍ تحميل الصفحة')}</span></div>}
         </div>
       )}
+
+      <p className="sr-only" lang="ar" dir="rtl" aria-label={t('Page text for screen readers', 'نص الصفحة لقارئات الشاشة')}>
+        {accessiblePageText}
+      </p>
 
       {selectedWord && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary/5 p-3" aria-live="polite">
