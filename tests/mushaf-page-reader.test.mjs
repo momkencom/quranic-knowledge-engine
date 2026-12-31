@@ -98,4 +98,7 @@ test('Mushaf mobile controls retain accessible touch targets and bounded page na
   assert.match(styles, /@media \(max-width: 640px\)/);
   assert.match(styles, /\.mushaf-page-toolbar\s*\{[^}]*flex-wrap: wrap/s);
   assert.match(styles, /mushaf-page-canvas canvas\s*\{[^}]*max-height: calc\(100dvh - 7rem\)/s);
+  assert.match(styles, /\\.mushaf-page-toolbar > div:first-child\\s*\\{[^}]*min-width: 0/s);
+  assert.match(styles, /\\.mushaf-page-toolbar > div:first-child\\s*\\{[^}]*flex-wrap: wrap/s);
+  assert.match(styles, /\\.mushaf-page-toolbar > div:first-child > span\\s*\\{[^}]*white-space: nowrap/s);
 });
