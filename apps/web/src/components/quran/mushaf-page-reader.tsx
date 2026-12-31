@@ -1,0 +1,222 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { QvpEngine, CanvasRenderer, wasmUrl } from '@quran.ws/engine';
+import { ChevronLeft, ChevronRight, LoaderCircle, ZoomIn, ZoomOut } from 'lucide-react';
+
+const PAGE_COUNT = 604;
+const DATA_BASE = 'https://cdn.quran.ws/qvp/v1.1.0/hafs-kfgqpc-1441';
+
+type Engine = Awaited<ReturnType<typeof QvpEngine.init>>;
+type Page = ReturnType<Engine['loadPage']>;
+type WordSelection = { surah: number; ayah: number; word: number; text: string; page: number };
+
+async function fetchBytes(url: string): Promise<Uint8Array> {
+  const response = await fetch(url, { mode: 'cors' });
+  if (!response.ok) throw new Error(`تعذر تحميل ملف المصحف (${response.status})`);
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+export function MushafPageReader({
+  locale,
+  initialPage = 1,
+  onWordSelect
+}: {
+  locale: string;
+  initialPage?: number;
+  onWordSelect?: (word: WordSelection) => void;
+}) {
+  const ar = locale === 'ar';
+  const t = (en: string, aa: string) => (ar ? aa : en);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const engineRef = useRef<Engine | null>(null);
+  const pageRef = useRef<Page | null>(null);
+  const rendererRef = useRef<CanvasRenderer | null>(null);
+  const viewRef = useRef<{ scale: number; offsetX: number; offsetY: number } | null>(null);
+  const [pageNumber, setPageNumber] = useState(Math.min(PAGE_COUNT, Math.max(1, initialPage)));
+  const [engineReady, setEngineReady] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [selectedWord, setSelectedWord] = useState<WordSelection | null>(null);
+  const [pageInput, setPageInput] = useState(String(Math.min(PAGE_COUNT, Math.max(1, initialPage))));
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const engine = await QvpEngine.init(await fetchBytes(wasmUrl));
+        if (cancelled) {
+          engine.free();
+          return;
+        }
+        engineRef.current = engine;
+        setEngineReady(true);
+      } catch (cause) {
+        if (!cancelled) setError(cause instanceof Error ? cause.message : t('Could not start the Mushaf engine.', 'تعذر تشغيل محرك المصحف.'));
+      }
+    })();
+    return () => {
+      cancelled = true;
+      pageRef.current?.free();
+      pageRef.current = null;
+      engineRef.current?.free();
+      engineRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    setPageInput(String(pageNumber));
+  }, [pageNumber]);
+
+  useEffect(() => {
+    if (!engineReady || !engineRef.current || !canvasRef.current) return;
+    let cancelled = false;
+    let observer: ResizeObserver | null = null;
+    setLoading(true);
+    setError('');
+    setSelectedWord(null);
+
+    void (async () => {
+      try {
+        const nextPage = engineRef.current!.loadPage(
+          await fetchBytes(`${DATA_BASE}/${String(pageNumber).padStart(3, '0')}.qvp`)
+        );
+        if (cancelled) {
+          nextPage.free();
+          return;
+        }
+        pageRef.current?.free();
+        pageRef.current = nextPage;
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        rendererRef.current = new CanvasRenderer(canvas);
+
+        const draw = () => {
+          if (!canvas || !pageRef.current || !rendererRef.current) return;
+          const rect = canvas.getBoundingClientRect();
+          if (!rect.width || !rect.height) return;
+          const pixelRatio = Math.min(3, Math.max(2, window.devicePixelRatio || 1));
+          canvas.width = Math.round(rect.width * pixelRatio);
+          canvas.height = Math.round(rect.height * pixelRatio);
+          const layout = pageRef.current.currentLayout;
+          const view = { scale: layout.fitScale, offsetX: layout.fitX, offsetY: layout.fitY };
+          viewRef.current = view;
+          rendererRef.current.draw(pageRef.current, view);
+        };
+
+        draw();
+        observer = new ResizeObserver(draw);
+        observer.observe(canvas);
+        setLoading(false);
+      } catch (cause) {
+        if (!cancelled) {
+          setError(cause instanceof Error ? cause.message : t('Could not load this Mushaf page.', 'تعذر تحميل صفحة المصحف.'));
+          setLoading(false);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      observer?.disconnect();
+    };
+  }, [engineReady, pageNumber]);
+
+  const goToPage = useCallback((value: number) => {
+    if (!Number.isFinite(value)) return;
+    const next = Math.min(PAGE_COUNT, Math.max(1, Math.trunc(value)));
+    setPageNumber(next);
+    setPageInput(String(next));
+  }, []);
+
+  const handleCanvasClick = useCallback((event: React.MouseEvent<HTMLCanvasElement>) => {
+    const page = pageRef.current;
+    const view = viewRef.current;
+    const canvas = canvasRef.current;
+    if (!page || !view || !canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const point = page.viewToLayout(view, event.clientX - rect.left, event.clientY - rect.top);
+    const hit = page.hitTestView(point.x, point.y, { maxDistance: 6 });
+    if (!hit || hit.word < 0) return;
+    const geometry = page.words[hit.word];
+    if (!geometry) return;
+    page.select(hit.word);
+    rendererRef.current?.draw(page, view);
+    const selection: WordSelection = {
+      surah: geometry.surah,
+      ayah: geometry.ayah,
+      word: geometry.word,
+      text: geometry.textStandard ?? page.wordTextStandard(hit.word),
+      page: pageNumber
+    };
+    setSelectedWord(selection);
+    onWordSelect?.(selection);
+  }, [onWordSelect, pageNumber]);
+
+  const adjustZoom = useCallback((factor: number) => {
+    const page = pageRef.current;
+    const renderer = rendererRef.current;
+    const view = viewRef.current;
+    const canvas = canvasRef.current;
+    if (!page || !renderer || !view || !canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const engine = engineRef.current;
+    if (!engine) return;
+    const nextView = engine.viewZoomAbout(view, rect.width / 2, rect.height / 2, factor);
+    const layout = page.currentLayout;
+    const clamped = engine.viewClamp(nextView, layout.contentW, layout.contentH, rect.width, rect.height);
+    viewRef.current = clamped;
+    renderer.draw(page, clamped);
+  }, []);
+
+  return (
+    <section className="space-y-3" aria-label={t('Full Mushaf page reader', 'قارئ صفحات المصحف الكامل')}>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card p-2">
+        <div className="flex items-center gap-1">
+          <button type="button" onClick={() => goToPage(pageNumber - 1)} disabled={pageNumber <= 1} className="inline-flex h-11 w-11 items-center justify-center rounded-lg hover:bg-muted disabled:opacity-40" aria-label={t('Previous page', 'الصفحة السابقة')}>
+            <ChevronRight className="size-5 rtl:rotate-0 ltr:rotate-180" />
+          </button>
+          <button type="button" onClick={() => goToPage(pageNumber + 1)} disabled={pageNumber >= PAGE_COUNT} className="inline-flex h-11 w-11 items-center justify-center rounded-lg hover:bg-muted disabled:opacity-40" aria-label={t('Next page', 'الصفحة التالية')}>
+            <ChevronLeft className="size-5 rtl:rotate-0 ltr:rotate-180" />
+          </button>
+          <span className="mx-2 text-xs text-muted-foreground">{t('Page', 'صفحة')} <b className="font-mono tabular-nums text-foreground">{pageNumber}</b> / {PAGE_COUNT}</span>
+        </div>
+        <form className="flex items-center gap-2" onSubmit={(event) => { event.preventDefault(); goToPage(Number(pageInput)); }}>
+          <label htmlFor="mushaf-page-number" className="text-xs text-muted-foreground">{t('Go to page', 'انتقل إلى صفحة')}</label>
+          <input id="mushaf-page-number" inputMode="numeric" pattern="[0-9]*" min={1} max={PAGE_COUNT} value={pageInput} onChange={(event) => setPageInput(event.target.value)} className="h-10 w-16 rounded-lg border border-border bg-background px-2 text-center font-mono text-sm" />
+          <button type="submit" className="h-10 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground">{t('Go', 'اذهب')}</button>
+        </form>
+        <div className="flex items-center gap-1">
+          <button type="button" onClick={() => adjustZoom(1.2)} className="inline-flex h-11 w-11 items-center justify-center rounded-lg hover:bg-muted" aria-label={t('Zoom in', 'تكبير')}><ZoomIn className="size-4" /></button>
+          <button type="button" onClick={() => adjustZoom(1 / 1.2)} className="inline-flex h-11 w-11 items-center justify-center rounded-lg hover:bg-muted" aria-label={t('Zoom out', 'تصغير')}><ZoomOut className="size-4" /></button>
+        </div>
+      </div>
+
+      {error ? (
+        <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">{error}</div>
+      ) : (
+        <div className="relative mx-auto w-full max-w-3xl overflow-hidden rounded-lg border border-border bg-[#fffdf5] p-2 shadow-sm sm:p-4">
+          <canvas
+            ref={canvasRef}
+            onClick={handleCanvasClick}
+            aria-label={t(`Mushaf page ${pageNumber}. Tap a word to inspect it.`, `صفحة المصحف ${pageNumber}. اضغط على كلمة لعرض بياناتها.`)}
+            className="block h-auto w-full cursor-pointer"
+            style={{ aspectRatio: '0.707 / 1', touchAction: 'pan-y' }}
+          />
+          {loading && <div className="absolute inset-0 flex items-center justify-center bg-background/75"><LoaderCircle className="size-6 animate-spin text-primary" /><span className="sr-only">{t('Loading page', 'جارٍ تحميل الصفحة')}</span></div>}
+        </div>
+      )}
+
+      {selectedWord && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary/5 p-3" aria-live="polite">
+          <div className="space-y-1">
+            <p className="font-arabic text-xl text-foreground" dir="rtl">{selectedWord.text}</p>
+            <p className="text-xs text-muted-foreground" dir="ltr">{selectedWord.surah}:{selectedWord.ayah} · {t('Word', 'الكلمة')} {selectedWord.word}</p>
+          </div>
+          <span className="text-xs text-muted-foreground">{t('Selected from the verified page geometry', 'تم تحديدها من هندسة الصفحة الموثقة')}</span>
+        </div>
+      )}
+      <p className="text-center text-xs text-muted-foreground">{t('Tap any word on the page to open its word analysis in the reader.', 'اضغط على أي كلمة في الصفحة لفتح تحليلها في القارئ.')}</p>
+    </section>
+  );
+}
