@@ -263,65 +263,6 @@ export async function ensureSqliteThemesSchema(database: SqliteDatabase): Promis
     ON CONFLICT(version) DO NOTHING;
   `);
 
-  database.exec(`
-CREATE TABLE IF NOT EXISTS topics (
-  id TEXT PRIMARY KEY,
-  parent_id TEXT REFERENCES topics(id) ON DELETE RESTRICT,
-  slug TEXT NOT NULL UNIQUE,
-  name_ar TEXT NOT NULL,
-  name_en TEXT,
-  description TEXT,
-  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','active','retired'))
-);
-CREATE INDEX IF NOT EXISTS idx_topics_parent_status ON topics(parent_id,status);
-CREATE TABLE IF NOT EXISTS entity_types (
-  id TEXT PRIMARY KEY,
-  type_key TEXT NOT NULL UNIQUE,
-  name_ar TEXT NOT NULL,
-  name_en TEXT
-);
-CREATE TABLE IF NOT EXISTS entities (
-  id TEXT PRIMARY KEY,
-  entity_type_id TEXT NOT NULL REFERENCES entity_types(id) ON DELETE RESTRICT,
-  canonical_name TEXT NOT NULL,
-  description TEXT,
-  authority_status TEXT NOT NULL DEFAULT 'proposed'
-    CHECK (authority_status IN ('proposed','reviewed','approved','disputed','retired'))
-);
-CREATE INDEX IF NOT EXISTS idx_entities_authority_name ON entities(authority_status,canonical_name);
-CREATE TABLE IF NOT EXISTS chronology_schemes (
-  id TEXT PRIMARY KEY,
-  scheme_key TEXT NOT NULL UNIQUE,
-  title TEXT NOT NULL,
-  description TEXT,
-  source_reference_id TEXT REFERENCES source_references(id) ON DELETE RESTRICT
-);
-CREATE TABLE IF NOT EXISTS chronology_claims (
-  id TEXT PRIMARY KEY,
-  scheme_id TEXT NOT NULL REFERENCES chronology_schemes(id) ON DELETE CASCADE,
-  surah_number INTEGER NOT NULL CHECK (surah_number BETWEEN 1 AND 114),
-  claimed_order INTEGER NOT NULL CHECK (claimed_order > 0),
-  claim_id TEXT NOT NULL,
-  note TEXT
-);
-CREATE INDEX IF NOT EXISTS idx_chronology_scheme_order ON chronology_claims(scheme_id,claimed_order);
-CREATE TABLE IF NOT EXISTS reports (
-  id TEXT PRIMARY KEY,
-  report_type TEXT NOT NULL,
-  report_text TEXT,
-  source_reference_id TEXT NOT NULL REFERENCES source_references(id) ON DELETE RESTRICT,
-  metadata TEXT NOT NULL DEFAULT '{}'
-);
-CREATE TABLE IF NOT EXISTS report_verse_links (
-  report_id TEXT NOT NULL REFERENCES reports(id) ON DELETE CASCADE,
-  verse_id TEXT NOT NULL REFERENCES quran_verses(id) ON DELETE RESTRICT,
-  link_type TEXT NOT NULL,
-  claim_id TEXT NOT NULL,
-  PRIMARY KEY (report_id,verse_id,link_type)
-);
-CREATE INDEX IF NOT EXISTS idx_report_verse_links_verse ON report_verse_links(verse_id,report_id);
-`);
-
   const rbac = await database.query<{ name: string }>(
     "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('qke_roles','qke_permissions','qke_role_permissions')"
   );

@@ -77,39 +77,17 @@ export const KNOWLEDGE_DOMAIN_TOOLS: McpToolDefinition[] = [
   },
   {
     name: 'knowledge_topics_list', title: 'List Knowledge Topics', titleAr: 'قائمة الموضوعات',
-    description: 'List imported QUL Quranic topics with their thematic/ontology parent identifiers and publication status.',
+    description: 'List topics with parent identifiers and lifecycle status for building hierarchical topic trees.',
     domain: 'knowledge', requiredScope: 'search:read', readOnly: true,
     inputSchema: { type: 'object', properties: { search: { type: 'string' }, status: { type: 'string', enum: ['draft','active','retired'] }, page: { type: 'integer', minimum: 1 }, pageSize: { type: 'integer', minimum: 1, maximum: 100 } } },
     execute: async (args,ctx) => {
-      const p = pageArgs(args);
-      const terms: string[] = [];
-      const values: unknown[] = [];
-      const search = textArg(args,'search');
-      if (search) {
-        values.push(`%${search.replace(/[%_\\\\]/g, '\\\\$&')}%`);
-        terms.push(searchExpr(ctx.db.driver,['id','name_ar','name_en','description_clean'],values.length));
-      }
-      const status = textArg(args,'status');
-      const dbStatus = status === 'active' ? 'published' : status === 'retired' ? 'archived' : status;
-      if (dbStatus) {
-        values.push(dbStatus);
-        terms.push(`status = $${values.length}`);
-      }
-      const where = terms.length ? `WHERE ${terms.join(' AND ')}` : '';
-      const count = await ctx.db.query<{total:number|string}>(`SELECT COUNT(*) AS total FROM qke_topics ${where}`,values);
-      const rows = await ctx.db.query<Record<string,unknown>>(
-        `SELECT id,
-          COALESCE(CAST(thematic_parent_id AS TEXT),CAST(parent_id AS TEXT),CAST(ontology_parent_id AS TEXT)) AS parent_id,
-          COALESCE(CAST(topic_id AS TEXT),id) AS slug,
-          name_ar,name_en,description_clean AS description,
-          CASE status WHEN 'published' THEN 'active' WHEN 'archived' THEN 'retired' ELSE 'draft' END AS status,
-          is_thematic,is_ontology
-         FROM qke_topics ${where}
-         ORDER BY name_en,name_ar
-         LIMIT $${values.length+1} OFFSET $${values.length+2}`,
-        [...values,p.pageSize,p.offset]
-      );
-      return {text:`Found ${Number(count.rows[0]?.total??0)} Quranic topics (page ${p.page}).`,data:{rows:rows.rows,total:Number(count.rows[0]?.total??0),...p}};
+      const p=pageArgs(args); const terms:string[]=[]; const values:unknown[]=[];
+      if(textArg(args,'search')){values.push(`%${textArg(args,'search')}%`);terms.push(searchExpr(ctx.db.driver,['slug','name_ar','name_en','description'],values.length));}
+      if(textArg(args,'status')){values.push(textArg(args,'status'));terms.push(`status = $${values.length}`);}
+      const where=terms.length?`WHERE ${terms.join(' AND ')}`:'';
+      const count=await ctx.db.query<{total:number|string}>(`SELECT COUNT(*) AS total FROM topics ${where}`,values);
+      const rows=await ctx.db.query<Record<string,unknown>>(`SELECT id,parent_id,slug,name_ar,name_en,description,status FROM topics ${where} ORDER BY parent_id NULLS FIRST,name_ar LIMIT $${values.length+1} OFFSET $${values.length+2}`,[...values,p.pageSize,p.offset]);
+      return {text:`Found ${Number(count.rows[0]?.total??0)} topics (page ${p.page}).`,data:{rows:rows.rows,total:Number(count.rows[0]?.total??0),...p}};
     }
   },
   {

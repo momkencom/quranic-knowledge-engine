@@ -13,7 +13,7 @@
     "test:auth:db": "tsx --test ../../tests/morphology-auth-db.test.ts",
     "test:review:db": "tsx --test ../../tests/morphology-review-db.test.ts",
     "test:license:db": "tsx --test ../../tests/morphology-license-governance-db.test.ts",
-    "test:themes": "tsx --test ../../tests/themes-validation.test.ts ../../tests/themes-governance.test.ts ../../tests/themes-mcp-tools.test.ts ../../tests/sqlite-theme-sql-compat.test.ts ../../tests/sqlite-themes-service.test.ts ../../tests/sqlite-knowledge-domain-schema.test.ts"
+    "test:themes": "tsx --test ../../tests/themes-validation.test.ts ../../tests/themes-governance.test.ts ../../tests/themes-mcp-tools.test.ts ../../tests/sqlite-theme-sql-compat.test.ts ../../tests/sqlite-themes-service.test.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.15",

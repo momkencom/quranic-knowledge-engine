@@ -579,13 +579,12 @@ export const DATA_AND_GOVERNANCE_TOOLS: McpToolDefinition[] = [
       if (!q) throw new Error('Query parameter q is required.');
       const normalize = args.normalize !== false;
       const needle = normalize ? normalizeArabic(q) : q;
+      const escaped = needle.replace(/[\\%_]/g, '\\$&');
       const limit = numArg(args, 'limit', 20, 1, 50);
       const offset = numArg(args, 'offset', 0, 0, 50_000);
       const col = normalize ? 'normalized_text' : 'text_original';
-      // Word documents contain one token per row; equality prevents substring
-      // false positives (e.g. searching "رب" must not match "ربح").
-      const params: unknown[] = [needle];
-      const clauses = [`${col} = $1`];
+      const params: unknown[] = [`%${escaped}%`];
+      const clauses = [`${col} LIKE $1 ESCAPE '\\'`];
       if (args.surah !== undefined && Number.isFinite(Number(args.surah))) {
         params.push(numArg(args, 'surah', 1, 1, 114));
         clauses.push(`surah_number = $${params.length}`);
