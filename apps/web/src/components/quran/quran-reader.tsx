@@ -700,7 +700,9 @@ export function QuranReader({
                 const verse = verses.find(
                   (item) => item.surah === selection.surah && item.ayah === selection.ayah
                 );
-                const word = verse?.words.find((item) => item.position === selection.word);
+                const word = verse?.words.find(
+                  (item) => item.position === selection.word && item.text === selection.text
+                );
                 if (verse && word) openWord(verse.surah, verse.ayah, word);
               }}
             />
