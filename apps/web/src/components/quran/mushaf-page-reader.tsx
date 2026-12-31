@@ -95,13 +95,10 @@ export function MushafPageReader({
           if (!canvas || !pageRef.current || !rendererRef.current) return;
           const rect = canvas.getBoundingClientRect();
           if (!rect.width || !rect.height) return;
-          const pixelRatio = Math.min(3, Math.max(2, window.devicePixelRatio || 1));
-          canvas.width = Math.round(rect.width * pixelRatio);
-          canvas.height = Math.round(rect.height * pixelRatio);
+          // CanvasRenderer owns DPR sizing and refreshes the fitted layout on resize.
+          rendererRef.current.draw(pageRef.current);
           const layout = pageRef.current.currentLayout;
-          const view = { scale: layout.fitScale, offsetX: layout.fitX, offsetY: layout.fitY };
-          viewRef.current = view;
-          rendererRef.current.draw(pageRef.current, view);
+          viewRef.current = { scale: layout.fitScale, offsetX: layout.fitX, offsetY: layout.fitY };
         };
 
         draw();
