@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { QvpEngine, CanvasRenderer, wasmUrl } from '@quran.ws/engine';
 import { ChevronLeft, ChevronRight, LoaderCircle, ZoomIn, ZoomOut } from 'lucide-react';
 
@@ -52,7 +52,7 @@ export function MushafPageReader({
         engineRef.current = engine;
         setEngineReady(true);
       } catch (cause) {
-        if (!cancelled) setError(cause instanceof Error ? cause.message : t('Could not start the Mushaf engine.', 'تعذر تشغيل محرك المصحف.'));
+        if (!cancelled) setError(cause instanceof Error ? cause.message : (ar ? 'تعذر تشغيل محرك المصحف.' : 'Could not start the Mushaf engine.'));
       }
     })();
     return () => {
@@ -62,7 +62,7 @@ export function MushafPageReader({
       engineRef.current?.free();
       engineRef.current = null;
     };
-  }, []);
+  }, [ar]);
 
   useEffect(() => {
     setPageInput(String(pageNumber));
@@ -110,7 +110,7 @@ export function MushafPageReader({
         setLoading(false);
       } catch (cause) {
         if (!cancelled) {
-          setError(cause instanceof Error ? cause.message : t('Could not load this Mushaf page.', 'تعذر تحميل صفحة المصحف.'));
+          setError(cause instanceof Error ? cause.message : (ar ? 'تعذر تحميل صفحة المصحف.' : 'Could not load this Mushaf page.'));
           setLoading(false);
         }
       }
@@ -120,7 +120,7 @@ export function MushafPageReader({
       cancelled = true;
       observer?.disconnect();
     };
-  }, [engineReady, pageNumber]);
+  }, [ar, engineReady, pageNumber]);
 
   const goToPage = useCallback((value: number) => {
     if (!Number.isFinite(value)) return;
@@ -129,7 +129,7 @@ export function MushafPageReader({
     setPageInput(String(next));
   }, []);
 
-  const handleCanvasClick = useCallback((event: React.MouseEvent<HTMLCanvasElement>) => {
+  const handleCanvasClick = useCallback((event: MouseEvent<HTMLCanvasElement>) => {
     const page = pageRef.current;
     const view = viewRef.current;
     const canvas = canvasRef.current;
