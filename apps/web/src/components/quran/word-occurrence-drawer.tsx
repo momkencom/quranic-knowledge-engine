@@ -145,12 +145,6 @@ export function WordOccurrenceDrawer({
       .then((json) => {
         if (!active) return;
         setData(json);
-        // Default to word tab, or root if word has 1 occurrence
-        if (json.sameWord.totalOccurrences <= 1 && json.sameRoot?.rootText) {
-          setActiveTab('root');
-        } else {
-          setActiveTab('word');
-        }
       })
       .catch((err) => {
         if (!active) return;
