@@ -859,3 +859,67 @@ test('MCP HTTP rejects untrusted browser origins and supports an explicit origin
   );
   assert.equal(oversized.status, 413);
 });
+
+test('MCP word search matches complete indexed tokens only', async () => {
+  const tool = ALL_MCP_TOOLS.find((item) => item.name === 'search_words');
+  assert.ok(tool);
+  const queries = [];
+  const result = await tool.execute({ q: 'رب', limit: 10 }, {
+    db: {
+      driver: 'sqlite',
+      query: async (sql, values = []) => {
+        queries.push({ sql, values });
+        if (sql.includes('COUNT(*)')) return { rows: [{ c: 1 }], rowCount: 1 };
+        return { rows: [{ surah_number: 2, ayah_number: 3, word_position: 4, text_original: 'رَبِّ', normalized_text: 'رب' }], rowCount: 1 };
+      }
+    },
+    principal: { userId: 'test', displayName: 'Test' },
+    publicBaseUrl: 'https://midad.example',
+    policy: {}
+  });
+  assert.match(queries[0].sql, /normalized_text = \$1/);
+  assert.doesNotMatch(queries[0].sql, /LIKE/);
+  assert.deepEqual(queries[0].values, ['رب']);
+  assert.equal(result.data.total, 1);
+});
+
+test('MCP registry exposes all guarded Quranic theme write tools', () => {
+  const names = ALL_MCP_TOOLS.map((tool) => tool.name);
+  const themeWrites = names.filter((name) => name.startsWith('quran_') && (
+    name.includes('theme') || name.includes('relation') || name.includes('assignment')
+  )).filter((name) => {
+    const tool = ALL_MCP_TOOLS.find((item) => item.name === name);
+    return tool && tool.readOnly === false;
+  });
+  assert.equal(themeWrites.length, 20);
+  for (const name of themeWrites) {
+    const tool = ALL_MCP_TOOLS.find((item) => item.name === name);
+    assert.equal(tool.defaultRequiresConfirmation, true, name);
+    assert.ok(['themes:write', 'themes:review', 'themes:admin'].includes(tool.requiredScope), name);
+  }
+});
+
+test('knowledge topic listing reads the existing SQLite QUL topic projection', async () => {
+  const tool = ALL_MCP_TOOLS.find((item) => item.name === 'knowledge_topics_list');
+  assert.ok(tool);
+  const queries = [];
+  const result = await tool.execute({ search: 'رحمة', status: 'active', page: 2, pageSize: 5 }, {
+    db: {
+      driver: 'sqlite',
+      query: async (sql, values = []) => {
+        queries.push({ sql, values });
+        if (sql.includes('COUNT(*)')) return { rows: [{ total: 12 }], rowCount: 1 };
+        return { rows: [{ id: 'topic-1', slug: '17', name_ar: 'الرحمة', status: 'active' }], rowCount: 1 };
+      }
+    },
+    principal: { userId: 'test', displayName: 'Test' },
+    publicBaseUrl: 'https://midad.example',
+    policy: {}
+  });
+  assert.match(queries[0].sql, /FROM qke_topics/);
+  assert.doesNotMatch(queries[0].sql, /FROM topics/);
+  assert.deepEqual(queries[0].values, ['%رحمة%', 'published']);
+  assert.match(queries[1].sql, /thematic_parent_id/);
+  assert.deepEqual(queries[1].values, ['%رحمة%', 'published', 5, 5]);
+  assert.equal(result.data.total, 12);
+});
