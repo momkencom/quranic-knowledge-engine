@@ -1,17 +1,12 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
-  BookOpen,
   Check,
   Copy,
   ExternalLink,
-  Fingerprint,
-  Languages,
   Loader2,
   Quote,
-  Search,
-  Sparkles,
   X
 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -27,9 +22,7 @@ import {
   SheetHeader,
   SheetTitle
 } from '@/components/ui/sheet';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { CiteVerseMenu } from '@/components/shared/cite-verse-menu';
-import { cn } from '@/lib/utils';
 
 export interface SelectedWordTarget {
   surah: number;
@@ -118,15 +111,10 @@ export function WordOccurrenceDrawer({
   const ar = locale === 'ar';
   const router = useRouter();
 
-  const [activeTab, setActiveTab] = useState<'word' | 'root' | 'morphology'>('word');
   const [data, setData] = useState<WordContextData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Progressive loading states
-  const [loadingMoreWord, setLoadingMoreWord] = useState(false);
-  const [loadingMoreRoot, setLoadingMoreRoot] = useState(false);
-  const [filterQuery, setFilterQuery] = useState('');
   const [copiedKey, setCopiedKey] = useState(false);
 
   // Fetch initial word context
@@ -134,15 +122,12 @@ export function WordOccurrenceDrawer({
     if (!selectedWord) {
       setData(null);
       setError(null);
-      setFilterQuery('');
-      setActiveTab('word');
       return;
     }
 
     let active = true;
     setLoading(true);
     setError(null);
-    setFilterQuery('');
 
     const params = new URLSearchParams({
       surah: String(selectedWord.surah),
@@ -184,83 +169,6 @@ export function WordOccurrenceDrawer({
     };
   }, [selectedWord]);
 
-  // Load more verses for same word
-  async function loadMoreWordVerses() {
-    if (!data || loadingMoreWord || !data.sameWord.hasMore) return;
-    setLoadingMoreWord(true);
-    const nextOffset = data.sameWord.verses.length;
-    const params = new URLSearchParams({
-      surah: String(data.coordinate.surah),
-      ayah: String(data.coordinate.ayah),
-      pos: String(data.coordinate.position),
-      text: data.word.text,
-      limit: '30',
-      offset: String(nextOffset)
-    });
-    try {
-      const res = await fetch(`/v1/words/context?${params.toString()}`);
-      if (res.ok) {
-        const nextJson = (await res.json()) as WordContextData;
-        setData((prev) => {
-          if (!prev) return prev;
-          const merged = [...prev.sameWord.verses, ...nextJson.sameWord.verses];
-          return {
-            ...prev,
-            sameWord: {
-              ...prev.sameWord,
-              verses: merged,
-              hasMore: merged.length < prev.sameWord.totalVerses
-            }
-          };
-        });
-      }
-    } catch {
-      // Ignore network errors
-    } finally {
-      setLoadingMoreWord(false);
-    }
-  }
-
-  // Load more verses for same root
-  async function loadMoreRootVerses() {
-    if (!data?.sameRoot || loadingMoreRoot || !data.sameRoot.hasMore) return;
-    setLoadingMoreRoot(true);
-    const nextOffset = data.sameRoot.verses.length;
-    const params = new URLSearchParams({
-      surah: String(data.coordinate.surah),
-      ayah: String(data.coordinate.ayah),
-      pos: String(data.coordinate.position),
-      text: data.word.text,
-      limit: '30',
-      offset: String(nextOffset)
-    });
-    try {
-      const res = await fetch(`/v1/words/context?${params.toString()}`);
-      if (res.ok) {
-        const nextJson = (await res.json()) as WordContextData;
-        if (nextJson.sameRoot) {
-          const newRoot = nextJson.sameRoot;
-          setData((prev) => {
-            if (!prev?.sameRoot) return prev;
-            const merged = [...prev.sameRoot.verses, ...newRoot.verses];
-            return {
-              ...prev,
-              sameRoot: {
-                ...prev.sameRoot,
-                verses: merged,
-                hasMore: merged.length < prev.sameRoot.totalVerses
-              }
-            };
-          });
-        }
-      }
-    } catch {
-      // Ignore network errors
-    } finally {
-      setLoadingMoreRoot(false);
-    }
-  }
-
   // Handle jump to verse
   function handleJump(surahNum: number, ayahNum: number) {
     onClose();
@@ -284,34 +192,6 @@ export function WordOccurrenceDrawer({
       // ignore
     }
   }
-
-  // Filtered lists
-  const filteredWordVerses = useMemo(() => {
-    if (!data?.sameWord.verses) return [];
-    if (!filterQuery.trim()) return data.sameWord.verses;
-    const q = filterQuery.trim().toLowerCase();
-    return data.sameWord.verses.filter(
-      (v) =>
-        v.surahNameAr.toLowerCase().includes(q) ||
-        v.surahNameEn.toLowerCase().includes(q) ||
-        String(v.surahNumber) === q ||
-        v.ayahText.includes(filterQuery.trim())
-    );
-  }, [data?.sameWord.verses, filterQuery]);
-
-  const filteredRootVerses = useMemo(() => {
-    if (!data?.sameRoot?.verses) return [];
-    if (!filterQuery.trim()) return data.sameRoot.verses;
-    const q = filterQuery.trim().toLowerCase();
-    return data.sameRoot.verses.filter(
-      (v) =>
-        v.surahNameAr.toLowerCase().includes(q) ||
-        v.surahNameEn.toLowerCase().includes(q) ||
-        String(v.surahNumber) === q ||
-        v.ayahText.includes(filterQuery.trim()) ||
-        v.matchingWords?.some((w) => w.includes(filterQuery.trim()))
-    );
-  }, [data?.sameRoot?.verses, filterQuery]);
 
   if (!selectedWord) return null;
 
@@ -384,342 +264,10 @@ export function WordOccurrenceDrawer({
           </div>
         )}
 
-        {/* Main Content with Tabs */}
+        {/* Focused word position and morphology only */}
         {data && (
-          <Tabs
-            value={activeTab}
-            onValueChange={(v) => setActiveTab(v as 'word' | 'root' | 'morphology')}
-            className="flex min-h-0 flex-1 flex-col overflow-hidden"
-          >
-            {/* Tabs Navigation Header */}
-            <div className="shrink-0 border-b border-border bg-card px-5 pt-3 pb-2">
-              <TabsList className="grid w-full grid-cols-3 h-10 p-1">
-                <TabsTrigger value="word" className="text-xs truncate gap-1">
-                  <span>{ar ? 'آيات الكلمة' : 'Word Verses'}</span>
-                  <span className="font-mono text-[10px] text-muted-foreground tabular-nums">
-                    ({data.sameWord.totalVerses})
-                  </span>
-                </TabsTrigger>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain space-y-5 p-5">
 
-                <TabsTrigger
-                  value="root"
-                  disabled={!data.sameRoot}
-                  className="text-xs truncate gap-1"
-                >
-                  <span>{ar ? 'نفس الجذر' : 'Same Root'}</span>
-                  {data.sameRoot && (
-                    <span className="font-mono text-[10px] text-muted-foreground tabular-nums">
-                      ({data.sameRoot.totalVerses})
-                    </span>
-                  )}
-                </TabsTrigger>
-
-                <TabsTrigger value="morphology" className="text-xs truncate">
-                  {ar ? 'التحليل الصرفي' : 'Morphology'}
-                </TabsTrigger>
-              </TabsList>
-            </div>
-
-            {/* TAB 1: SAME WORD VERSES */}
-            <TabsContent
-              value="word"
-              className="m-0 flex min-h-0 flex-1 flex-col overflow-hidden data-[state=inactive]:hidden"
-            >
-              {/* Filter and stats bar */}
-              <div className="shrink-0 border-b border-border bg-muted/10 px-5 py-2.5">
-                <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground mb-2">
-                  <span>
-                    {ar
-                      ? `${data.sameWord.totalOccurrences.toLocaleString(locale)} موضعاً في ${data.sameWord.totalVerses.toLocaleString(locale)} آية`
-                      : `${data.sameWord.totalOccurrences} occurrences in ${data.sameWord.totalVerses} verses`}
-                  </span>
-                  <span className="text-[11px]">
-                    {ar ? 'مطابقة نصية تامة ومعيارية' : 'Exact normalized token'}
-                  </span>
-                </div>
-                {data.sameWord.verses.length > 5 && (
-                  <div className="relative">
-                    <Search className="absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                      type="search"
-                      value={filterQuery}
-                      onChange={(e) => setFilterQuery(e.target.value)}
-                      placeholder={ar ? 'تصفية حسب اسم السورة أو رقمها…' : 'Filter by surah name or number…'}
-                      className="h-8 ps-8 pe-3 text-xs"
-                    />
-                  </div>
-                )}
-              </div>
-
-              {/* Scrollable Verses List */}
-              <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain divide-y divide-border p-4 space-y-3">
-                {filteredWordVerses.length === 0 ? (
-                  <div className="py-12 text-center text-xs text-muted-foreground">
-                    {filterQuery
-                      ? ar
-                        ? 'لا توجد آيات مطابقة للتصفية الحالية.'
-                        : 'No verses match this filter.'
-                      : ar
-                        ? 'لم يتم العثور على آيات.'
-                        : 'No verses found.'}
-                  </div>
-                ) : (
-                  filteredWordVerses.map((v) => {
-                    const isCurrentVerse =
-                      v.surahNumber === selectedWord.surah && v.ayahNumber === selectedWord.ayah;
-                    return (
-                      <Card
-                        key={`${v.surahNumber}:${v.ayahNumber}`}
-                        className={cn(
-                          'p-4 transition-all hover:border-primary/40 shadow-none',
-                          isCurrentVerse && 'border-primary/60 bg-primary/5'
-                        )}
-                      >
-                        <div className="flex items-center justify-between gap-2 border-b border-border/50 pb-2 mb-2 text-xs">
-                          <div className="flex items-center gap-1.5 font-medium text-foreground">
-                            <span>{v.surahNameAr}</span>
-                            <span className="font-mono text-muted-foreground tabular-nums">
-                              {v.surahNumber}:{v.ayahNumber}
-                            </span>
-                            {isCurrentVerse && (
-                              <Badge variant="outline" className="text-[10px] py-0 px-1.5 border-primary text-primary">
-                                {ar ? 'الموضع الحالي' : 'Current'}
-                              </Badge>
-                            )}
-                          </div>
-
-                          <div className="flex items-center gap-1">
-                            <CiteVerseMenu
-                              surah={v.surahNumber}
-                              ayah={v.ayahNumber}
-                              text={v.ayahText}
-                              variant="icon"
-                            />
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleJump(v.surahNumber, v.ayahNumber)}
-                              className="h-7 gap-1 px-2 text-xs text-primary hover:text-primary"
-                            >
-                              <BookOpen className="size-3.5" />
-                              <span>{ar ? 'فتح الآية' : 'Open'}</span>
-                            </Button>
-                          </div>
-                        </div>
-
-                        {/* Full Ayah Text with Highlight */}
-                        <p className="quran-text text-lg sm:text-xl leading-loose text-foreground" dir="rtl">
-                          {v.ayahText}
-                        </p>
-                      </Card>
-                    );
-                  })
-                )}
-
-                {/* Load More Button */}
-                {data.sameWord.hasMore && !filterQuery && (
-                  <div className="pt-2 pb-4 text-center">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={loadMoreWordVerses}
-                      disabled={loadingMoreWord}
-                      className="gap-2 text-xs"
-                    >
-                      {loadingMoreWord ? (
-                        <>
-                          <Loader2 className="size-3.5 animate-spin" />
-                          <span>{ar ? 'جارٍ التحميل…' : 'Loading more…'}</span>
-                        </>
-                      ) : (
-                        <span>
-                          {ar
-                            ? `عرض المزيد من الآيات (${data.sameWord.totalVerses - data.sameWord.verses.length} متبقية)`
-                            : `Load more verses (${data.sameWord.totalVerses - data.sameWord.verses.length} remaining)`}
-                        </span>
-                      )}
-                    </Button>
-                  </div>
-                )}
-              </div>
-            </TabsContent>
-
-            {/* TAB 2: SAME ROOT VERSES */}
-            <TabsContent
-              value="root"
-              className="m-0 flex min-h-0 flex-1 flex-col overflow-hidden data-[state=inactive]:hidden"
-            >
-              {data.sameRoot ? (
-                <>
-                  {/* Root Overview Header */}
-                  <div className="shrink-0 border-b border-border bg-muted/10 px-5 py-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <Fingerprint className="size-4 text-primary shrink-0" />
-                        <span className="text-xs text-muted-foreground">{ar ? 'الجذر القرآني:' : 'Quranic Root:'}</span>
-                        <span className="quran-text text-xl font-bold text-foreground">
-                          {data.sameRoot.rootDisplay || data.sameRoot.rootText}
-                        </span>
-                      </div>
-
-                      <Button variant="outline" size="sm" asChild className="h-7 gap-1 px-2 text-xs">
-                        <Link href={`/roots/${data.sameRoot.rootId}`} onClick={onClose}>
-                          <span>{ar ? 'استكشاف الجذر' : 'Root page'}</span>
-                          <ExternalLink className="size-3" />
-                        </Link>
-                      </Button>
-                    </div>
-
-                    <div className="mt-2 flex items-center justify-between gap-3 text-xs text-muted-foreground">
-                      <span>
-                        {ar
-                          ? `${data.sameRoot.totalOccurrences.toLocaleString(locale)} موضعاً مشتقاً في ${data.sameRoot.totalVerses.toLocaleString(locale)} آية`
-                          : `${data.sameRoot.totalOccurrences} derived occurrences in ${data.sameRoot.totalVerses} verses`}
-                      </span>
-                      <span className="text-[11px]">
-                        {ar ? 'كافة اشتقاقات الجذر' : 'All root derivations'}
-                      </span>
-                    </div>
-
-                    {data.sameRoot.verses.length > 5 && (
-                      <div className="relative mt-2">
-                        <Search className="absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                        <Input
-                          type="search"
-                          value={filterQuery}
-                          onChange={(e) => setFilterQuery(e.target.value)}
-                          placeholder={ar ? 'تصفية حسب السورة أو الكلمة المشتقة…' : 'Filter by surah or derived word…'}
-                          className="h-8 ps-8 pe-3 text-xs"
-                        />
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Scrollable Root Verses List */}
-                  <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain divide-y divide-border p-4 space-y-3">
-                    {filteredRootVerses.length === 0 ? (
-                      <div className="py-12 text-center text-xs text-muted-foreground">
-                        {filterQuery
-                          ? ar
-                            ? 'لا توجد آيات مطابقة للتصفية.'
-                            : 'No verses match this filter.'
-                          : ar
-                            ? 'لم يتم العثور على آيات لهذا الجذر.'
-                            : 'No verses found for this root.'}
-                      </div>
-                    ) : (
-                      filteredRootVerses.map((v) => {
-                        const isCurrentVerse =
-                          v.surahNumber === selectedWord.surah && v.ayahNumber === selectedWord.ayah;
-                        return (
-                          <Card
-                            key={`root-${v.surahNumber}:${v.ayahNumber}`}
-                            className={cn(
-                              'p-4 transition-all hover:border-primary/40 shadow-none',
-                              isCurrentVerse && 'border-primary/60 bg-primary/5'
-                            )}
-                          >
-                            <div className="flex items-center justify-between gap-2 border-b border-border/50 pb-2 mb-2 text-xs">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="font-medium text-foreground">{v.surahNameAr}</span>
-                                <span className="font-mono text-muted-foreground tabular-nums">
-                                  {v.surahNumber}:{v.ayahNumber}
-                                </span>
-                                {v.matchingWords && v.matchingWords.length > 0 && (
-                                  <div className="flex items-center gap-1 ms-1">
-                                    <span className="text-[10px] text-muted-foreground">{ar ? 'المشتقات:' : 'Words:'}</span>
-                                    {v.matchingWords.slice(0, 3).map((w, i) => (
-                                      <span
-                                        key={i}
-                                        className="rounded bg-primary/10 px-1 py-0.2 text-[11px] font-medium text-primary quran-text"
-                                      >
-                                        {w}
-                                      </span>
-                                    ))}
-                                    {v.matchingWords.length > 3 && (
-                                      <span className="text-[10px] text-muted-foreground">
-                                        +{v.matchingWords.length - 3}
-                                      </span>
-                                    )}
-                                  </div>
-                                )}
-                              </div>
-
-                              <div className="flex items-center gap-1">
-                                <CiteVerseMenu
-                                  surah={v.surahNumber}
-                                  ayah={v.ayahNumber}
-                                  text={v.ayahText}
-                                  variant="icon"
-                                />
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => handleJump(v.surahNumber, v.ayahNumber)}
-                                  className="h-7 gap-1 px-2 text-xs text-primary hover:text-primary"
-                                >
-                                  <BookOpen className="size-3.5" />
-                                  <span>{ar ? 'فتح الآية' : 'Open'}</span>
-                                </Button>
-                              </div>
-                            </div>
-
-                            {/* Ayah Text */}
-                            <p className="quran-text text-lg sm:text-xl leading-loose text-foreground" dir="rtl">
-                              {v.ayahText}
-                            </p>
-                          </Card>
-                        );
-                      })
-                    )}
-
-                    {/* Load More Button */}
-                    {data.sameRoot.hasMore && !filterQuery && (
-                      <div className="pt-2 pb-4 text-center">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={loadMoreRootVerses}
-                          disabled={loadingMoreRoot}
-                          className="gap-2 text-xs"
-                        >
-                          {loadingMoreRoot ? (
-                            <>
-                              <Loader2 className="size-3.5 animate-spin" />
-                              <span>{ar ? 'جارٍ التحميل…' : 'Loading more…'}</span>
-                            </>
-                          ) : (
-                            <span>
-                              {ar
-                                ? `عرض المزيد من آيات الجذر (${data.sameRoot.totalVerses - data.sameRoot.verses.length} متبقية)`
-                                : `Load more root verses (${data.sameRoot.totalVerses - data.sameRoot.verses.length} remaining)`}
-                            </span>
-                          )}
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                </>
-              ) : (
-                <div className="flex flex-1 items-center justify-center p-8 text-center text-xs text-muted-foreground">
-                  <p>
-                    {ar
-                      ? 'لا يوجد جذر لغوي مرتبط بهذه الكلمة (حرف أو أداة مبنية).'
-                      : 'No root attached to this word token (particle or fixed grammatical word).'}
-                  </p>
-                </div>
-              )}
-            </TabsContent>
-
-            {/* TAB 3: MORPHOLOGY DETAILS */}
-            <TabsContent
-              value="morphology"
-              className="m-0 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain p-5 space-y-5 data-[state=inactive]:hidden"
-            >
               {/* Provenance Card */}
               <Card className="divide-y divide-border shadow-none">
                 <div className="p-4 flex items-center justify-between gap-3">
@@ -798,33 +346,8 @@ export function WordOccurrenceDrawer({
                 )}
               </Card>
 
-              {/* Quick Actions */}
-              <div className="grid gap-2">
-                <Button variant="outline" asChild className="w-full justify-start gap-2 h-10 text-xs">
-                  <Link
-                    href={`/search?q=${encodeURIComponent(data.word.text)}&scope=words&mode=word&normalize=true`}
-                    onClick={onClose}
-                  >
-                    <Search className="size-4 text-muted-foreground" />
-                    <span>{ar ? 'البحث عن الكلمة في محرك البحث القرآني' : 'Search word in Quran Search'}</span>
-                  </Link>
-                </Button>
-
-                {data.morphology.root?.id && (
-                  <Button variant="outline" asChild className="w-full justify-start gap-2 h-10 text-xs">
-                    <Link href={`/roots/${data.morphology.root.id}`} onClick={onClose}>
-                      <Fingerprint className="size-4 text-muted-foreground" />
-                      <span>
-                        {ar
-                          ? `استعراض كافة مشتقات الجذر (${data.morphology.root.text})`
-                          : `Explore all derivatives of root (${data.morphology.root.text})`}
-                      </span>
-                    </Link>
-                  </Button>
-                )}
-              </div>
-            </TabsContent>
-          </Tabs>
+          </div>
+        )}   </Tabs>
         )}
       </SheetContent>
     </Sheet>
