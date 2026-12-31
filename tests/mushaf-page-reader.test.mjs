@@ -22,6 +22,9 @@ test('full-page Mushaf reader loads versioned QVP pages and supports word hit te
   assert.match(reader, /page\.select\(hit\.word\)/);
   assert.match(reader, /wordTextStandard/);
   assert.match(reader, /ResizeObserver/);
+  assert.match(reader, /accessiblePageText/);
+  const types = read('apps/web/src/types/quran-engine.d.ts');
+  assert.match(types, /declare module '@quran\\.ws\\/engine'/);
 });
 
 test('Quran reader exposes Mushaf mode and routes selected words to the existing analysis drawer', () => {
