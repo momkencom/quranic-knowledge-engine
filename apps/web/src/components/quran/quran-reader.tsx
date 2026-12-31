@@ -151,7 +151,7 @@ export function QuranReader({
   const [copiedTextAyah, setCopiedTextAyah] = useState<number | null>(null);
 
   const [fontSize, setFontSize] = useState<number>(28);
-  const [viewMode, setViewMode] = useState<'list' | 'continuous' | 'mushaf'>('list');
+  const [viewMode, setViewMode] = useState<'list' | 'continuous' | 'mushaf'>('mushaf');
 
   const [bookmarks, setBookmarks] = useState<ReaderBookmark[]>(initialBookmarks);
   const [bookmarksOpen, setBookmarksOpen] = useState(false);
