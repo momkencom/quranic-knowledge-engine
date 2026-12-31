@@ -69,7 +69,7 @@ test('Mushaf reader supports fullscreen, horizontal page swipes and RTL-first na
 
 test('Mushaf word selection opens only the selected word position and morphology analysis', () => {
   const drawer = read('apps/web/src/components/quran/word-occurrence-drawer.tsx');
-  assert.match(drawer, /setActiveTab\('morphology'\)/);
+  assert.match(drawer, /selectedWord\.word\.position/);
   assert.match(drawer, /موضع الكلمة وتحليلها/);
   assert.match(drawer, /data\.coordinate\.key/);
   assert.match(drawer, /data\.morphology\.partOfSpeech/);
