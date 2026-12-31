@@ -96,23 +96,6 @@ export function MushafPageReader({
     }
   }, []);
 
-  const handleSwipeStart = useCallback((event: ReactPointerEvent<HTMLElement>) => {
-    if (event.pointerType === 'mouse') return;
-    swipeStartRef.current = { x: event.clientX, y: event.clientY };
-  }, []);
-
-  const handleSwipeEnd = useCallback((event: ReactPointerEvent<HTMLElement>) => {
-    const start = swipeStartRef.current;
-    swipeStartRef.current = null;
-    if (!start || event.pointerType === 'mouse') return;
-    const deltaX = event.clientX - start.x;
-    const deltaY = event.clientY - start.y;
-    if (Math.abs(deltaX) < SWIPE_THRESHOLD || Math.abs(deltaX) < Math.abs(deltaY) * 1.2) return;
-    // In RTL reading order, a leftward swipe advances to the next Mushaf page.
-    if (ar ? deltaX < -SWIPE_THRESHOLD : deltaX > SWIPE_THRESHOLD) goToPage(pageNumber + 1);
-    else if (ar ? deltaX > SWIPE_THRESHOLD : deltaX < -SWIPE_THRESHOLD) goToPage(pageNumber - 1);
-  }, [ar, goToPage, pageNumber]);
-
   useEffect(() => {
     if (!engineReady || !engineRef.current || !canvasRef.current) return;
     let cancelled = false;
@@ -173,6 +156,23 @@ export function MushafPageReader({
     setPageInput(String(next));
   }, []);
 
+  const handleSwipeStart = useCallback((event: ReactPointerEvent<HTMLElement>) => {
+    if (event.pointerType === 'mouse') return;
+    swipeStartRef.current = { x: event.clientX, y: event.clientY };
+  }, []);
+
+  const handleSwipeEnd = useCallback((event: ReactPointerEvent<HTMLElement>) => {
+    const start = swipeStartRef.current;
+    swipeStartRef.current = null;
+    if (!start || event.pointerType === 'mouse') return;
+    const deltaX = event.clientX - start.x;
+    const deltaY = event.clientY - start.y;
+    if (Math.abs(deltaX) < SWIPE_THRESHOLD || Math.abs(deltaX) < Math.abs(deltaY) * 1.2) return;
+    // Mushaf pagination is always RTL: swipe left for the next page, right for the previous page.
+    if (deltaX < -SWIPE_THRESHOLD) goToPage(pageNumber + 1);
+    else if (deltaX > SWIPE_THRESHOLD) goToPage(pageNumber - 1);
+  }, [goToPage, pageNumber]);
+
   const handleCanvasClick = useCallback((event: MouseEvent<HTMLCanvasElement>) => {
     const page = pageRef.current;
     const view = viewRef.current;
@@ -214,7 +214,7 @@ export function MushafPageReader({
   }, []);
 
   return (
-    <section ref={stageRef} dir={ar ? 'rtl' : 'ltr'} className="mushaf-page-stage" aria-label={t('Full Mushaf page reader', 'قارئ صفحات المصحف الكامل')}>
+    <section ref={stageRef} dir="rtl" className="mushaf-page-stage" aria-label={t('Full Mushaf page reader', 'قارئ صفحات المصحف الكامل')}>
       <div className="mushaf-page-toolbar" role="toolbar" aria-label={t('Mushaf controls', 'أدوات المصحف')}>
         <div className="flex items-center gap-1">
           <button type="button" onClick={() => void toggleFullscreen()} className="inline-flex h-11 w-11 items-center justify-center rounded-lg hover:bg-muted" aria-label={isFullscreen ? t('Exit fullscreen', 'إنهاء ملء الشاشة') : t('Enter fullscreen', 'ملء الشاشة')}>{isFullscreen ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}</button>
