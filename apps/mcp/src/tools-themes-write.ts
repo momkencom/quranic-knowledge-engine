@@ -5,7 +5,6 @@ import type { McpToolDefinition } from './types.js';
 
 async function withThemeTransaction<T>(ctx: Parameters<NonNullable<McpToolDefinition['execute']>>[1], work: (db: import('./types.js').McpDbClient) => Promise<T>): Promise<T> {
   return ctx.db.withTransaction(async db => {
-    if (db.driver !== 'postgres') throw new Error('Quranic Themes editorial workflows require PostgreSQL.');
     await db.query("SELECT set_config('qke.request_id',$1,true),set_config('qke.actor_ref',$2,true)",[randomUUID(),ctx.principal.userId]);
     return work(db);
   });
