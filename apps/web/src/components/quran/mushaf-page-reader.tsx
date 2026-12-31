@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { QvpEngine, CanvasRenderer, wasmUrl } from '@quran.ws/engine';
-import { ChevronLeft, ChevronRight, LoaderCircle, ZoomIn, ZoomOut } from 'lucide-react';
+import { ChevronLeft, ChevronRight, LoaderCircle, Maximize2, Minimize2, ZoomIn, ZoomOut } from 'lucide-react';
 
 const PAGE_COUNT = 604;
+const SWIPE_THRESHOLD = 48;
 const DATA_BASE = 'https://cdn.quran.ws/qvp/v1.1.0/hafs-kfgqpc-1441';
 
 type Engine = Awaited<ReturnType<typeof QvpEngine.init>>;
@@ -31,11 +32,14 @@ export function MushafPageReader({
   const ar = locale === 'ar';
   const t = (en: string, aa: string) => (ar ? aa : en);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const stageRef = useRef<HTMLElement>(null);
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const engineRef = useRef<Engine | null>(null);
   const pageRef = useRef<Page | null>(null);
   const rendererRef = useRef<CanvasRenderer | null>(null);
   const viewRef = useRef<{ scale: number; offsetX: number; offsetY: number } | null>(null);
   const [pageNumber, setPageNumber] = useState(Math.min(PAGE_COUNT, Math.max(1, initialPage)));
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [engineReady, setEngineReady] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -70,6 +74,44 @@ export function MushafPageReader({
   useEffect(() => {
     setPageInput(String(pageNumber));
   }, [pageNumber]);
+
+  useEffect(() => {
+    document.body.classList.add('mushaf-fullscreen');
+    const syncFullscreen = () => setIsFullscreen(document.fullscreenElement === stageRef.current);
+    document.addEventListener('fullscreenchange', syncFullscreen);
+    return () => {
+      document.body.classList.remove('mushaf-fullscreen');
+      document.removeEventListener('fullscreenchange', syncFullscreen);
+    };
+  }, []);
+
+  const toggleFullscreen = useCallback(async () => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    try {
+      if (document.fullscreenElement === stage) await document.exitFullscreen();
+      else await stage.requestFullscreen();
+    } catch {
+      // Fullscreen is unavailable in some embedded browsers; the edge-to-edge reader remains usable.
+    }
+  }, []);
+
+  const handleSwipeStart = useCallback((event: React.PointerEvent<HTMLElement>) => {
+    if (event.pointerType === 'mouse') return;
+    swipeStartRef.current = { x: event.clientX, y: event.clientY };
+  }, []);
+
+  const handleSwipeEnd = useCallback((event: React.PointerEvent<HTMLElement>) => {
+    const start = swipeStartRef.current;
+    swipeStartRef.current = null;
+    if (!start || event.pointerType === 'mouse') return;
+    const deltaX = event.clientX - start.x;
+    const deltaY = event.clientY - start.y;
+    if (Math.abs(deltaX) < SWIPE_THRESHOLD || Math.abs(deltaX) < Math.abs(deltaY) * 1.2) return;
+    // In RTL reading order, a leftward swipe advances to the next Mushaf page.
+    if (ar ? deltaX < -SWIPE_THRESHOLD : deltaX > SWIPE_THRESHOLD) goToPage(pageNumber + 1);
+    else if (ar ? deltaX > SWIPE_THRESHOLD : deltaX < -SWIPE_THRESHOLD) goToPage(pageNumber - 1);
+  }, [ar, goToPage, pageNumber]);
 
   useEffect(() => {
     if (!engineReady || !engineRef.current || !canvasRef.current) return;
@@ -172,9 +214,10 @@ export function MushafPageReader({
   }, []);
 
   return (
-    <section className="mushaf-page-stage" aria-label={t('Full Mushaf page reader', 'قارئ صفحات المصحف الكامل')}>
+    <section ref={stageRef} dir={ar ? 'rtl' : 'ltr'} className="mushaf-page-stage" aria-label={t('Full Mushaf page reader', 'قارئ صفحات المصحف الكامل')}>
       <div className="mushaf-page-toolbar" role="toolbar" aria-label={t('Mushaf controls', 'أدوات المصحف')}>
         <div className="flex items-center gap-1">
+          <button type="button" onClick={() => void toggleFullscreen()} className="inline-flex h-11 w-11 items-center justify-center rounded-lg hover:bg-muted" aria-label={isFullscreen ? t('Exit fullscreen', 'إنهاء ملء الشاشة') : t('Enter fullscreen', 'ملء الشاشة')}>{isFullscreen ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}</button>
           {onExit && <button type="button" onClick={onExit} className="inline-flex h-10 items-center rounded-full px-3 text-xs font-medium hover:bg-black/5" aria-label={t('Exit Mushaf view', 'الخروج من عرض المصحف')}>{t('Close', 'إغلاق')}</button>}
           <button type="button" onClick={() => goToPage(pageNumber - 1)} disabled={pageNumber <= 1} className="inline-flex h-11 w-11 items-center justify-center rounded-lg hover:bg-muted disabled:opacity-40" aria-label={t('Previous page', 'الصفحة السابقة')}>
             <ChevronRight className="size-5 rtl:rotate-0 ltr:rotate-180" />
@@ -198,13 +241,13 @@ export function MushafPageReader({
       {error ? (
         <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">{error}</div>
       ) : (
-        <div className="mushaf-page-canvas">
+        <div className="mushaf-page-canvas" onPointerDown={handleSwipeStart} onPointerUp={handleSwipeEnd} onPointerCancel={() => { swipeStartRef.current = null; }}>
           <canvas
             ref={canvasRef}
             onClick={handleCanvasClick}
             aria-label={t(`Mushaf page ${pageNumber}. Tap a word to inspect it.`, `صفحة المصحف ${pageNumber}. اضغط على كلمة لعرض بياناتها.`)}
             className="block h-auto w-full max-w-full cursor-pointer"
-            style={{ aspectRatio: '0.707 / 1', maxHeight: 'calc(100dvh - 2rem)', width: 'min(100%, calc((100dvh - 2rem) * 0.707))', touchAction: 'pan-y' }}
+            style={{ aspectRatio: '0.707 / 1', maxHeight: '100dvh', width: 'min(100%, calc(100dvh * 0.707))', touchAction: 'pan-y' }}
           />
           {loading && <div className="absolute inset-0 flex items-center justify-center bg-background/75"><LoaderCircle className="size-6 animate-spin text-primary" /><span className="sr-only">{t('Loading page', 'جارٍ تحميل الصفحة')}</span></div>}
         </div>
