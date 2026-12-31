@@ -58,7 +58,7 @@ test('Mushaf reader supports fullscreen, horizontal page swipes and RTL-first na
   assert.match(pageReader, /requestFullscreen/);
   assert.match(pageReader, /onPointerDown/);
   assert.match(pageReader, /onPointerUp/);
-  assert.match(pageReader, /dir=\{ar \? 'rtl' : 'ltr'\}/);
+  assert.match(pageReader, /dir="rtl"/);
   assert.match(pageReader, /deltaX < -SWIPE_THRESHOLD/);
   assert.match(pageReader, /deltaX > SWIPE_THRESHOLD/);
   assert.match(pageReader, /Maximize2/);
