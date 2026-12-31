@@ -186,6 +186,69 @@ CREATE TABLE IF NOT EXISTS qke_mcp_audit_logs (
 );
 `;
 
+export const MCP_SQLITE_KNOWLEDGE_SCHEMA = `
+CREATE TABLE IF NOT EXISTS topics (
+  id TEXT PRIMARY KEY,
+  parent_id TEXT REFERENCES topics(id) ON DELETE RESTRICT,
+  slug TEXT NOT NULL UNIQUE,
+  name_ar TEXT NOT NULL,
+  name_en TEXT,
+  description TEXT,
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','active','retired'))
+);
+CREATE INDEX IF NOT EXISTS idx_topics_parent_status ON topics(parent_id,status);
+CREATE TABLE IF NOT EXISTS entity_types (
+  id TEXT PRIMARY KEY,
+  type_key TEXT NOT NULL UNIQUE,
+  name_ar TEXT NOT NULL,
+  name_en TEXT
+);
+CREATE TABLE IF NOT EXISTS entities (
+  id TEXT PRIMARY KEY,
+  entity_type_id TEXT NOT NULL REFERENCES entity_types(id) ON DELETE RESTRICT,
+  canonical_name TEXT NOT NULL,
+  description TEXT,
+  authority_status TEXT NOT NULL DEFAULT 'proposed'
+    CHECK (authority_status IN ('proposed','reviewed','approved','disputed','retired'))
+);
+CREATE INDEX IF NOT EXISTS idx_entities_authority_name ON entities(authority_status,canonical_name);
+CREATE TABLE IF NOT EXISTS chronology_schemes (
+  id TEXT PRIMARY KEY,
+  scheme_key TEXT NOT NULL UNIQUE,
+  title TEXT NOT NULL,
+  description TEXT,
+  source_reference_id TEXT REFERENCES source_references(id) ON DELETE RESTRICT
+);
+CREATE TABLE IF NOT EXISTS chronology_claims (
+  id TEXT PRIMARY KEY,
+  scheme_id TEXT NOT NULL REFERENCES chronology_schemes(id) ON DELETE CASCADE,
+  surah_number INTEGER NOT NULL CHECK (surah_number BETWEEN 1 AND 114),
+  claimed_order INTEGER NOT NULL CHECK (claimed_order > 0),
+  claim_id TEXT NOT NULL,
+  note TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_chronology_scheme_order ON chronology_claims(scheme_id,claimed_order);
+CREATE TABLE IF NOT EXISTS reports (
+  id TEXT PRIMARY KEY,
+  report_type TEXT NOT NULL,
+  report_text TEXT,
+  source_reference_id TEXT NOT NULL REFERENCES source_references(id) ON DELETE RESTRICT,
+  metadata TEXT NOT NULL DEFAULT '{}'
+);
+CREATE TABLE IF NOT EXISTS report_verse_links (
+  report_id TEXT NOT NULL REFERENCES reports(id) ON DELETE CASCADE,
+  verse_id TEXT NOT NULL REFERENCES quran_verses(id) ON DELETE RESTRICT,
+  link_type TEXT NOT NULL,
+  claim_id TEXT NOT NULL,
+  PRIMARY KEY (report_id,verse_id,link_type)
+);
+CREATE INDEX IF NOT EXISTS idx_report_verse_links_verse ON report_verse_links(verse_id,report_id);
+`;
+
+export function ensureMcpSqliteKnowledgeSchema(database: Pick<SqliteDbHandle, 'exec'>): void {
+  database.exec(MCP_SQLITE_KNOWLEDGE_SCHEMA);
+}
+
 export function createStandaloneDb(): McpDb {
   const driver = resolveDbDriver();
   if (driver === 'postgres') {
@@ -251,6 +314,7 @@ export function createStandaloneDb(): McpDb {
   const handle = new sqlite.DatabaseSync(filePath);
   handle.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;');
   handle.exec(MCP_SQLITE_SCHEMA);
+  ensureMcpSqliteKnowledgeSchema(handle);
 
   const runQuery = async <T = Record<string, unknown>>(
     text: string,
