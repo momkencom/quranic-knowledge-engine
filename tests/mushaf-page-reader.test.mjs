@@ -36,3 +36,15 @@ test('Quran reader exposes Mushaf mode and routes selected words to the existing
   assert.match(reader, /pendingMushafWord/);
   assert.match(reader, /selectSurah\(meta, selection\.ayah\)/);
 });
+
+
+test('Mushaf mode presents a page-first reading surface without application chrome', () => {
+  const reader = read('apps/web/src/components/quran/quran-reader.tsx');
+  const pageReader = read('apps/web/src/components/quran/mushaf-page-reader.tsx');
+  assert.match(reader, /mushaf-reading-mode/);
+  assert.match(reader, /viewMode === 'mushaf' \? 'hidden' : 'block'/);
+  assert.match(pageReader, /mushaf-page-stage/);
+  assert.match(pageReader, /mushaf-page-toolbar/);
+  assert.match(pageReader, /max-w-none/);
+  assert.match(pageReader, /rounded-none/);
+});
