@@ -877,7 +877,7 @@ test('MCP word search matches complete indexed tokens only', async () => {
     publicBaseUrl: 'https://midad.example',
     policy: {}
   });
-  assert.match(queries[0].sql, /normalized_text = \\$1/);
+  assert.match(queries[0].sql, /normalized_text = \$1/);
   assert.doesNotMatch(queries[0].sql, /LIKE/);
   assert.deepEqual(queries[0].values, ['رب']);
   assert.equal(result.data.total, 1);
