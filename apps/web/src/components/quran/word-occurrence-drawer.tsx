@@ -6,7 +6,6 @@ import {
   Copy,
   ExternalLink,
   Loader2,
-  Quote,
   X
 } from 'lucide-react';
 import { useLocale } from 'next-intl';
