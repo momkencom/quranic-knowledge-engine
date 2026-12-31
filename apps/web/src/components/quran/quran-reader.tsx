@@ -447,7 +447,7 @@ export function QuranReader({
     const word = verse?.words.find(
       (item) => item.position === pendingMushafWord.word && item.text === pendingMushafWord.text
     );
-    if (verse && word) openWord(verse.surah, verse.ayah, word);
+    if (verse && word) setSelectedWord({ surah: verse.surah, ayah: verse.ayah, word });
     setPendingMushafWord(null);
   }, [loadingSurah, pendingMushafWord, selectedSurah.number, verses]);
 
