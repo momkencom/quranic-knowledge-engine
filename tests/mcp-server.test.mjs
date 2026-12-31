@@ -898,3 +898,28 @@ test('MCP registry exposes all guarded Quranic theme write tools', () => {
     assert.ok(['themes:write', 'themes:review', 'themes:admin'].includes(tool.requiredScope), name);
   }
 });
+
+test('knowledge topic listing reads the existing SQLite QUL topic projection', async () => {
+  const tool = ALL_MCP_TOOLS.find((item) => item.name === 'knowledge_topics_list');
+  assert.ok(tool);
+  const queries = [];
+  const result = await tool.execute({ search: 'رحمة', status: 'active', page: 2, pageSize: 5 }, {
+    db: {
+      driver: 'sqlite',
+      query: async (sql, values = []) => {
+        queries.push({ sql, values });
+        if (sql.includes('COUNT(*)')) return { rows: [{ total: 12 }], rowCount: 1 };
+        return { rows: [{ id: 'topic-1', slug: '17', name_ar: 'الرحمة', status: 'active' }], rowCount: 1 };
+      }
+    },
+    principal: { userId: 'test', displayName: 'Test' },
+    publicBaseUrl: 'https://midad.example',
+    policy: {}
+  });
+  assert.match(queries[0].sql, /FROM qke_topics/);
+  assert.doesNotMatch(queries[0].sql, /FROM topics/);
+  assert.deepEqual(queries[0].values, ['%رحمة%', 'published']);
+  assert.match(queries[1].sql, /thematic_parent_id/);
+  assert.deepEqual(queries[1].values, ['%رحمة%', 'published', 5, 5]);
+  assert.equal(result.data.total, 12);
+});
