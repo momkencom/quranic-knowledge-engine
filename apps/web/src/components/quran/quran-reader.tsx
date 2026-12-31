@@ -50,6 +50,10 @@ const WordOccurrenceDrawer = dynamic(
   { loading: () => null, ssr: false }
 );
 import { loadLastRead, saveLastRead, type LastReadPosition } from '@/lib/reading-position';
+const MushafPageReader = dynamic(
+  () => import('@/components/quran/mushaf-page-reader').then((module) => module.MushafPageReader),
+  { loading: () => null, ssr: false }
+);
 
 export type SurahWithCount = SurahMeta & { indexedAyahs: number };
 
@@ -147,7 +151,7 @@ export function QuranReader({
   const [copiedTextAyah, setCopiedTextAyah] = useState<number | null>(null);
 
   const [fontSize, setFontSize] = useState<number>(28);
-  const [viewMode, setViewMode] = useState<'list' | 'continuous'>('list');
+  const [viewMode, setViewMode] = useState<'list' | 'continuous' | 'mushaf'>('list');
 
   const [bookmarks, setBookmarks] = useState<ReaderBookmark[]>(initialBookmarks);
   const [bookmarksOpen, setBookmarksOpen] = useState(false);
@@ -188,7 +192,7 @@ export function QuranReader({
         setFontSize(savedSize);
       }
       const savedView = localStorage.getItem(VIEW_MODE_KEY);
-      if (savedView === 'continuous' || savedView === 'list') {
+      if (savedView === 'continuous' || savedView === 'list' || savedView === 'mushaf') {
         setViewMode(savedView);
       }
       setLastRead(loadLastRead());
@@ -250,7 +254,7 @@ export function QuranReader({
     }
   }
 
-  function handleViewModeChange(next: 'list' | 'continuous') {
+  function handleViewModeChange(next: 'list' | 'continuous' | 'mushaf') {
     setViewMode(next);
     try {
       localStorage.setItem(VIEW_MODE_KEY, next);
@@ -634,6 +638,17 @@ export function QuranReader({
                   <AlignJustify className="size-3.5" />
                   <span className="hidden sm:inline">{t('Continuous', 'متصل')}</span>
                 </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={viewMode === 'mushaf' ? 'secondary' : 'ghost'}
+                  onClick={() => handleViewModeChange('mushaf')}
+                  aria-pressed={viewMode === 'mushaf'}
+                  className="h-11 shrink-0 gap-1 whitespace-nowrap px-2.5 text-xs sm:h-7"
+                >
+                  <BookOpenText className="size-3.5" />
+                  <span className="hidden sm:inline">{t('Mushaf', 'المصحف')}</span>
+                </Button>
               </div>
             </div>
           </div>
@@ -671,6 +686,23 @@ export function QuranReader({
                   <Link href="/search">{t('Search index', 'البحث القرآني')}</Link>
                 </Button>
               }
+            />
+          ) : viewMode === 'mushaf' ? (
+            <MushafPageReader
+              key={selectedSurah.number}
+              locale={locale}
+              initialPage={
+                (highlightedAyah ? verses.find((verse) => verse.ayah === highlightedAyah)?.display?.page : null) ??
+                verses[0]?.display?.page ??
+                1
+              }
+              onWordSelect={(selection) => {
+                const verse = verses.find(
+                  (item) => item.surah === selection.surah && item.ayah === selection.ayah
+                );
+                const word = verse?.words.find((item) => item.position === selection.word);
+                if (verse && word) openWord(verse.surah, verse.ayah, word);
+              }}
             />
           ) : viewMode === 'continuous' ? (
             <div
