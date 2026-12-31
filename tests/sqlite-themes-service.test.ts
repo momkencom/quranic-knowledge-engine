@@ -125,3 +125,47 @@ test('SQLite semantic relations preserve lifecycle event types and evidence prov
     await database.close();
   }
 });
+
+test('SQLite theme hierarchy trigger rejects self-parenting and ancestor cycles', async () => {
+  const database = new SqliteDatabase(':memory:');
+  try {
+    database.exec(`
+      CREATE TABLE quran_verses (id TEXT PRIMARY KEY, surah_number INTEGER NOT NULL, ayah_number INTEGER NOT NULL, text_original TEXT NOT NULL);
+      CREATE TABLE quran_word_occurrences (id TEXT PRIMARY KEY, verse_id TEXT, position INTEGER NOT NULL, source_text TEXT NOT NULL);
+      CREATE TABLE sources (id TEXT PRIMARY KEY, title TEXT NOT NULL, source_url TEXT, license_identifier TEXT, created_at TEXT);
+      CREATE TABLE source_references (id TEXT PRIMARY KEY, source_id TEXT NOT NULL, locator TEXT, chapter TEXT, section TEXT);
+      CREATE TABLE claim_sources (claim_id TEXT NOT NULL, source_reference_id TEXT NOT NULL, support_type TEXT NOT NULL DEFAULT 'supports', note TEXT, PRIMARY KEY(claim_id,source_reference_id));
+    `);
+    await ensureSqliteThemesSchema(database);
+    const service = new ThemesService(database);
+    const parent = await service.create({
+      slug: 'hierarchy-parent',
+      nodeKind: 'domain',
+      labels: [{ locale: 'ar', label: 'الأصل', labelType: 'preferred' }]
+    }, author);
+    const child = await service.create({
+      slug: 'hierarchy-child',
+      nodeKind: 'theme',
+      labels: [{ locale: 'ar', label: 'الفرع', labelType: 'preferred' }]
+    }, author);
+
+    await assert.rejects(
+      database.query('UPDATE qke_theme_nodes SET parent_id=$1 WHERE id=$1', [parent.id]),
+      /cannot be its own parent/
+    );
+    await database.query('UPDATE qke_theme_nodes SET parent_id=$1 WHERE id=$2', [parent.id, child.id]);
+    await assert.rejects(
+      database.query('UPDATE qke_theme_nodes SET parent_id=$1 WHERE id=$2', [child.id, parent.id]),
+      /Theme hierarchy cycle detected/
+    );
+
+    const hierarchy = await database.query<{ id: string; parent_id: string | null }>(
+      'SELECT id,parent_id FROM qke_theme_nodes WHERE id IN ($1,$2) ORDER BY id',
+      [parent.id, child.id]
+    );
+    assert.equal(hierarchy.rows.find(row => row.id === child.id)?.parent_id, parent.id);
+    assert.equal(hierarchy.rows.find(row => row.id === parent.id)?.parent_id, null);
+  } finally {
+    await database.close();
+  }
+});
