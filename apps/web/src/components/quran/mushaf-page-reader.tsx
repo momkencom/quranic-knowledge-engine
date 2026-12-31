@@ -221,6 +221,7 @@ export function MushafPageReader({
         </div>
       )}
       <p className="text-center text-xs text-muted-foreground">{t('Tap any word on the page to open its word analysis in the reader.', 'اضغط على أي كلمة في الصفحة لفتح تحليلها في القارئ.')}</p>
+      <p className="text-center text-[11px] text-muted-foreground">{t('Madinah Mushaf, 1441 AH · King Fahd Complex · Page data by Quran.ws.', 'مصحف المدينة النبوية ١٤٤١هـ · مجمع الملك فهد · بيانات الصفحات من Quran.ws.')}</p>
     </section>
   );
 }
