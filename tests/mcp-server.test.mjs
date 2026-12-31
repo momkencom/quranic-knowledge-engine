@@ -882,3 +882,19 @@ test('MCP word search matches complete indexed tokens only', async () => {
   assert.deepEqual(queries[0].values, ['رب']);
   assert.equal(result.data.total, 1);
 });
+
+test('MCP registry exposes all guarded Quranic theme write tools', () => {
+  const names = ALL_MCP_TOOLS.map((tool) => tool.name);
+  const themeWrites = names.filter((name) => name.startsWith('quran_') && (
+    name.includes('theme') || name.includes('relation') || name.includes('assignment')
+  )).filter((name) => {
+    const tool = ALL_MCP_TOOLS.find((item) => item.name === name);
+    return tool && tool.readOnly === false;
+  });
+  assert.equal(themeWrites.length, 20);
+  for (const name of themeWrites) {
+    const tool = ALL_MCP_TOOLS.find((item) => item.name === name);
+    assert.equal(tool.defaultRequiresConfirmation, true, name);
+    assert.ok(['themes:write', 'themes:review', 'themes:admin'].includes(tool.requiredScope), name);
+  }
+});
