@@ -45,6 +45,9 @@ test('Mushaf mode presents a page-first reading surface without application chro
   assert.match(reader, /viewMode === 'mushaf' \? 'hidden' : 'block'/);
   assert.match(pageReader, /mushaf-page-stage/);
   assert.match(pageReader, /mushaf-page-toolbar/);
-  assert.match(pageReader, /max-w-none/);
-  assert.match(pageReader, /rounded-none/);
+  assert.match(pageReader, /mushaf-page-canvas/);
+  const styles = read('apps/web/src/app/globals.css');
+  assert.match(styles, /\.mushaf-reader-panel/);
+  assert.match(styles, /min-height: 100dvh/);
+  assert.match(styles, /\.mushaf-page-toolbar/);
 });
