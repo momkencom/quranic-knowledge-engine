@@ -459,7 +459,8 @@ export function QuranReader({
   };
 
   return (
-    <div className="container-shell space-y-5 py-4 sm:space-y-6 sm:py-6 md:py-10">
+    <div className={viewMode === 'mushaf' ? 'mushaf-reader-shell' : 'container-shell space-y-5 py-4 sm:space-y-6 sm:py-6 md:py-10'}>
+      <div className={viewMode === 'mushaf' ? 'hidden' : 'block'}>
       <PageHeader
         eyebrow={t('Quran text · Evidence-first reader', 'النص القرآني · قارئ موثق بالمصدر')}
         title={t('The Holy Quran', 'المصحف الشريف')}
@@ -510,9 +511,10 @@ export function QuranReader({
           </div>
         }
       />
+      </div>
 
-      <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
-        <Card className="hidden max-h-[680px] flex-col gap-0 overflow-hidden p-0 lg:flex">
+      <div className={viewMode === 'mushaf' ? 'mushaf-reading-mode' : 'grid gap-6 lg:grid-cols-[260px_1fr]'}>
+        <Card className={viewMode === 'mushaf' ? 'hidden' : 'hidden max-h-[680px] flex-col gap-0 overflow-hidden p-0 lg:flex'}>
           <div className="border-b border-border p-3">
             <div className="relative">
               <Search className="pointer-events-none absolute start-2.5 top-2.5 size-4 text-muted-foreground" />
@@ -558,8 +560,8 @@ export function QuranReader({
           </ScrollArea>
         </Card>
 
-        <Card className="min-h-[420px] gap-0 p-3 sm:p-5 md:p-8">
-          <div className="mb-4 flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4 sm:mb-5 sm:gap-4">
+        <Card className={viewMode === 'mushaf' ? 'mushaf-reader-panel' : 'min-h-[420px] gap-0 p-3 sm:p-5 md:p-8'}>
+          <div className={viewMode === 'mushaf' ? 'hidden' : 'mb-4 flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4 sm:mb-5 sm:gap-4'}>
             <div className="min-w-0 space-y-1">
               <div className="flex items-center gap-2">
                 <Button
@@ -702,6 +704,7 @@ export function QuranReader({
             <MushafPageReader
               key={selectedSurah.number}
               locale={locale}
+              onExit={() => handleViewModeChange('continuous')}
               initialPage={
                 (highlightedAyah ? verses.find((verse) => verse.ayah === highlightedAyah)?.display?.page : null) ??
                 verses[0]?.display?.page ??
