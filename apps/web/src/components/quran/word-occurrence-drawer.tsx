@@ -9,12 +9,11 @@ import {
   Quote,
   X
 } from 'lucide-react';
-import { useLocale, useTranslations } from 'next-intl';
-import { Link, useRouter } from '@/i18n/navigation';
+import { useLocale } from 'next-intl';
+import { Link } from '@/i18n/navigation';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import {
   Sheet,
   SheetContent,
@@ -22,7 +21,6 @@ import {
   SheetHeader,
   SheetTitle
 } from '@/components/ui/sheet';
-import { CiteVerseMenu } from '@/components/shared/cite-verse-menu';
 
 export interface SelectedWordTarget {
   surah: number;
@@ -109,7 +107,6 @@ export function WordOccurrenceDrawer({
 }: WordOccurrenceDrawerProps) {
   const locale = useLocale();
   const ar = locale === 'ar';
-  const router = useRouter();
 
   const [data, setData] = useState<WordContextData | null>(null);
   const [loading, setLoading] = useState(false);
@@ -168,20 +165,6 @@ export function WordOccurrenceDrawer({
       active = false;
     };
   }, [selectedWord]);
-
-  // Handle jump to verse
-  function handleJump(surahNum: number, ayahNum: number) {
-    onClose();
-    if (onSelectVerse && currentSurahNumber === surahNum) {
-      onSelectVerse(surahNum, ayahNum);
-      const el = document.getElementById(`ayah-${ayahNum}`);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-    } else {
-      router.push(`/quran?surah=${surahNum}&ayah=${ayahNum}#ayah-${ayahNum}`);
-    }
-  }
 
   async function copyCoordinateKey(key: string) {
     try {
@@ -347,7 +330,6 @@ export function WordOccurrenceDrawer({
               </Card>
 
           </div>
-        )}   </Tabs>
         )}
       </SheetContent>
     </Sheet>
