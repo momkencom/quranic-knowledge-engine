@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { QvpEngine, CanvasRenderer, wasmUrl } from '@quran.ws/engine';
 import { ChevronLeft, ChevronRight, LoaderCircle, Maximize2, Minimize2, ZoomIn, ZoomOut } from 'lucide-react';
 
@@ -96,12 +96,12 @@ export function MushafPageReader({
     }
   }, []);
 
-  const handleSwipeStart = useCallback((event: React.PointerEvent<HTMLElement>) => {
+  const handleSwipeStart = useCallback((event: ReactPointerEvent<HTMLElement>) => {
     if (event.pointerType === 'mouse') return;
     swipeStartRef.current = { x: event.clientX, y: event.clientY };
   }, []);
 
-  const handleSwipeEnd = useCallback((event: React.PointerEvent<HTMLElement>) => {
+  const handleSwipeEnd = useCallback((event: ReactPointerEvent<HTMLElement>) => {
     const start = swipeStartRef.current;
     swipeStartRef.current = null;
     if (!start || event.pointerType === 'mouse') return;
