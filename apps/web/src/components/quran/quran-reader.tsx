@@ -163,6 +163,7 @@ export function QuranReader({
     ayah: number;
     word: ReaderWord;
   } | null>(null);
+  const [pendingMushafWord, setPendingMushafWord] = useState<{ surah: number; ayah: number; word: number; text: string } | null>(null);
   const [analyses, setAnalyses] = useState<WordAnalysisItem[]>([]);
   const [loadingAnalyses, setLoadingAnalyses] = useState(false);
   const [analysesError, setAnalysesError] = useState('');
@@ -440,6 +441,16 @@ export function QuranReader({
     setSelectedWord({ surah, ayah, word });
   }
 
+  useEffect(() => {
+    if (!pendingMushafWord || loadingSurah || selectedSurah.number !== pendingMushafWord.surah) return;
+    const verse = verses.find((item) => item.surah === pendingMushafWord.surah && item.ayah === pendingMushafWord.ayah);
+    const word = verse?.words.find(
+      (item) => item.position === pendingMushafWord.word && item.text === pendingMushafWord.text
+    );
+    if (verse && word) openWord(verse.surah, verse.ayah, word);
+    setPendingMushafWord(null);
+  }, [loadingSurah, pendingMushafWord, selectedSurah.number, verses]);
+
   const reviewLabel = (status: string) => {
     if (status === 'reviewed') return t('Reviewed', 'معتمد');
     if (status === 'suggested') return t('Suggested', 'مقترح');
@@ -697,6 +708,15 @@ export function QuranReader({
                 1
               }
               onWordSelect={(selection) => {
+                setHighlightedAyah(selection.ayah);
+                if (selection.surah !== selectedSurah.number) {
+                  const meta = surahByNumber.get(selection.surah);
+                  if (meta) {
+                    void selectSurah(meta, selection.ayah).then(() => setPendingMushafWord(selection));
+                  }
+                  return;
+                }
+                updateReaderUrl(selection.surah, selection.ayah);
                 const verse = verses.find(
                   (item) => item.surah === selection.surah && item.ayah === selection.ayah
                 );
