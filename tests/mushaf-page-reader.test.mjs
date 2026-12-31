@@ -51,3 +51,18 @@ test('Mushaf mode presents a page-first reading surface without application chro
   assert.match(styles, /min-height: 100dvh/);
   assert.match(styles, /\.mushaf-page-toolbar/);
 });
+
+
+test('Mushaf reader supports fullscreen, horizontal page swipes and RTL-first navigation', () => {
+  const pageReader = read('apps/web/src/components/quran/mushaf-page-reader.tsx');
+  assert.match(pageReader, /requestFullscreen/);
+  assert.match(pageReader, /onPointerDown/);
+  assert.match(pageReader, /onPointerUp/);
+  assert.match(pageReader, /dir=\{ar \? 'rtl' : 'ltr'\}/);
+  assert.match(pageReader, /deltaX < -SWIPE_THRESHOLD/);
+  assert.match(pageReader, /deltaX > SWIPE_THRESHOLD/);
+  assert.match(pageReader, /Maximize2/);
+  const styles = read('apps/web/src/app/globals.css');
+  assert.match(styles, /body\.mushaf-fullscreen/);
+  assert.match(styles, /\.mushaf-page-stage:fullscreen/);
+});
