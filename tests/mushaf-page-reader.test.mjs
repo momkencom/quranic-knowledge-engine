@@ -33,7 +33,7 @@ test('Quran reader exposes Mushaf mode and routes selected words to the existing
   assert.match(reader, /viewMode === 'mushaf'/);
   assert.match(reader, /handleViewModeChange\('mushaf'\)/);
   assert.match(reader, /onWordSelect=\{/);
-  assert.match(reader, /openWord\(selection\.surah,\\s*selection\.ayah,/);
+  assert.match(reader, /openWord\(\s*selection\.surah,\s*selection\.ayah,/);
   assert.match(reader, /pendingMushafWord/);
   assert.match(reader, /selectSurah\(meta, selection\.ayah\)/);
 });
