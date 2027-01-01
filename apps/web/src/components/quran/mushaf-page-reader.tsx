@@ -162,6 +162,9 @@ export function MushafPageReader({
     activePointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     lastPanPointRef.current = { x: event.clientX, y: event.clientY };
     if (activePointersRef.current.size > 1) {
+      if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+      longPressStartRef.current = null;
       pinchGestureRef.current = true;
       swipeStartRef.current = null;
       lastPanPointRef.current = null;
