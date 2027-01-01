@@ -704,7 +704,6 @@ export function QuranReader({
             <MushafPageReader
               key={selectedSurah.number}
               locale={locale}
-              onExit={() => handleViewModeChange('continuous')}
               initialPage={
                 (highlightedAyah ? verses.find((verse) => verse.ayah === highlightedAyah)?.display?.page : null) ??
                 verses[0]?.display?.page ??
