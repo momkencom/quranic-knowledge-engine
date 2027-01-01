@@ -19,7 +19,8 @@ test('full-page Mushaf reader loads versioned QVP pages and supports word hit te
   assert.match(reader, /qvp\/v1\.1\.0\/hafs-kfgqpc-1441/);
   assert.match(reader, /PAGE_COUNT = 604/);
   assert.match(reader, /hitTestView\(/);
-  assert.match(reader, /page\.select\(hit\.word\)/);
+  assert.match(reader, /selectWord\(hit\.word\)/);
+  assert.match(reader, /page\.select\(wordIndex\)/);
   assert.match(reader, /wordTextStandard/);
   assert.match(reader, /ResizeObserver/);
   assert.match(reader, /accessiblePageText/);
@@ -101,4 +102,33 @@ test('Mushaf mobile controls retain accessible touch targets and bounded page na
   assert.match(styles, /\.mushaf-page-toolbar > div:first-child\s*\{[^}]*min-width: 0/s);
   assert.match(styles, /\.mushaf-page-toolbar > div:first-child\s*\{[^}]*flex-wrap: wrap/s);
   assert.match(styles, /\.mushaf-page-toolbar > div:first-child > span\s*\{[^}]*white-space: nowrap/s);
+});
+
+
+test('full Mushaf pages are rendered exclusively by Quran.ws Engine', () => {
+  const pageReader = read('apps/web/src/components/quran/mushaf-page-reader.tsx');
+  assert.match(pageReader, /from '@quran\.ws\/engine'/);
+  assert.match(pageReader, /QvpEngine\.init/);
+  assert.match(pageReader, /\.loadPage\(/);
+  assert.match(pageReader, /new CanvasRenderer\(/);
+  assert.match(pageReader, /\.qvp/);
+  assert.doesNotMatch(pageReader, /<img[^>]+(?:mushaf|page)/i);
+  assert.doesNotMatch(pageReader, /dangerouslySetInnerHTML/);
+});
+
+test('Mushaf canvas supports keyboard navigation and activation of Quranic words', () => {
+  const pageReader = read('apps/web/src/components/quran/mushaf-page-reader.tsx');
+  assert.match(pageReader, /tabIndex=\{0\}/);
+  assert.match(pageReader, /role="group"/);
+  assert.match(pageReader, /onKeyDown=\{handleCanvasKeyDown\}/);
+  assert.match(pageReader, /ArrowLeft/);
+  assert.match(pageReader, /ArrowRight/);
+  assert.match(pageReader, /Home/);
+  assert.match(pageReader, /End/);
+  assert.match(pageReader, /Enter/);
+  assert.match(pageReader, /page\.select\(/);
+  assert.match(pageReader, /aria-live="polite"/);
+  const styles = read('apps/web/src/app/globals.css');
+  assert.match(styles, /\.mushaf-page-canvas canvas:focus-visible\s*\{[^}]*outline/s);
+  assert.match(styles, /\.mushaf-page-canvas canvas:focus-visible\s*\{[^}]*outline-offset/s);
 });

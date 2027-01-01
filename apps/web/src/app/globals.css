@@ -367,6 +367,12 @@ button, a, input, select, textarea {
   object-fit: contain;
 }
 
+.mushaf-page-canvas canvas:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
 .mushaf-page-toolbar {
   position: fixed;
   z-index: 40;
