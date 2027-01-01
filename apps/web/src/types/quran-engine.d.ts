@@ -13,7 +13,7 @@ declare module '@quran.ws/engine' {
     textStandard?: string;
   };
 
-  export type QvpHit = {
+  export type QvpZoom = { mode?: 'stepped' | 'continuous' | 'magnify'; step?: number; zoom?: number };\n\n  export type QvpHit = {
     word: number;
     path: number;
     decoration: number;
@@ -35,7 +35,7 @@ declare module '@quran.ws/engine' {
     };
     viewToLayout(view: QvpView, x: number, y: number): { x: number; y: number };
     hitTestView(x: number, y: number, options?: { maxDistance?: number }): QvpHit | null;
-    select(wordIndex: number): void;
+    select(wordIndex: number): void;\n    sidewaysDrag(zoom: QvpZoom, view: QvpView, fitScale?: number): 'pan' | 'turnPage';
     wordTextStandard(wordIndex: number): string;
     free(): void;
   }
@@ -43,7 +43,7 @@ declare module '@quran.ws/engine' {
   export class QvpEngineInstance {
     loadPage(bytes: Uint8Array): QvpPage;
     viewZoomAbout(view: QvpView, focalX: number, focalY: number, factor: number): QvpView;
-    viewPan(view: QvpView, deltaX: number, deltaY: number): QvpView;
+    viewPan(view: QvpView, deltaX: number, deltaY: number): QvpView;\n    zoomIsZoomed(zoom: QvpZoom, view: QvpView, fitScale?: number): boolean;
     swipePages(deltaX: number, deltaY: number, velocityX?: number, velocityY?: number): number;
     viewClamp(
       view: QvpView,
