@@ -40,11 +40,16 @@ declare module '@quran.ws/engine' {
     select(wordIndex: number): void;
     sidewaysDrag(zoom: QvpZoom, view: QvpView, fitScale?: number): 'pan' | 'turnPage';
     wordTextStandard(wordIndex: number): string;
+    layout(spec: { viewportW: number; viewportH: number; fillHeight?: boolean }): unknown;
+    dress(set: QvpOrnaments, spec: { labels?: string[]; atBinding?: boolean }): unknown;
     free(): void;
   }
 
+  export class QvpOrnaments {}
+
   export class QvpEngineInstance {
     loadPage(bytes: Uint8Array): QvpPage;
+    loadOrnaments(bytes: Uint8Array): QvpOrnaments;
     viewZoomAbout(view: QvpView, focalX: number, focalY: number, factor: number): QvpView;
     viewPan(view: QvpView, deltaX: number, deltaY: number): QvpView;
     zoomIsZoomed(zoom: QvpZoom, view: QvpView, fitScale?: number): boolean;

@@ -668,7 +668,7 @@ export function QuranReader({
 
           {surahError && <StatusAlert tone="error" className="mb-4">{surahError}</StatusAlert>}
           {bookmarkError && <StatusAlert tone="error" className="mb-4">{bookmarkError}</StatusAlert>}
-          {hasDisplayOnlyVerses && (
+          {hasDisplayOnlyVerses && viewMode !== 'mushaf' && (
             <StatusAlert tone="info" className="mb-4">
               {t(
                 'Showing clean fallback text while canonical QUL text and word indexing are not yet seeded in this database.',
@@ -725,7 +725,18 @@ export function QuranReader({
                 const word = verse?.words.find(
                   (item) => item.position === selection.word && item.text === selection.text
                 );
-                if (verse && word) openWord(verse.surah, verse.ayah, word);
+                // QVP remains the source of truth when the local verse is display-only
+                // and has no indexed word array yet.
+                openWord(
+                  selection.surah,
+                  selection.ayah,
+                  word ?? {
+                    sourceRecordKey: `qvp:${selection.surah}:${selection.ayah}:${selection.word}`,
+                    position: selection.word,
+                    text: selection.text,
+                    occurrenceId: null
+                  }
+                );
               }}
             />
           ) : viewMode === 'continuous' ? (

@@ -33,7 +33,7 @@ test('Quran reader exposes Mushaf mode and routes selected words to the existing
   assert.match(reader, /viewMode === 'mushaf'/);
   assert.match(reader, /handleViewModeChange\('mushaf'\)/);
   assert.match(reader, /onWordSelect=\{/);
-  assert.match(reader, /openWord\(verse\.surah, verse\.ayah, word\)/);
+  assert.match(reader, /openWord\(\s*selection\.surah,\s*selection\.ayah,/);
   assert.match(reader, /pendingMushafWord/);
   assert.match(reader, /selectSurah\(meta, selection\.ayah\)/);
 });
@@ -145,4 +145,69 @@ test('zoomed Mushaf page can be panned with one finger using Quran Engine view t
   assert.ok(pageReader.includes('engine.viewPan(view, deltaX, deltaY)'));
   assert.ok(pageReader.includes('swipeStartRef.current = null'));
   assert.ok(pageReader.includes('viewClamp('));
+});
+
+
+test('QVP page furniture uses native labels at the binding with parity-aware outer placement', () => {
+  const pageReader = read('apps/web/src/components/quran/mushaf-page-reader.tsx');
+  assert.match(pageReader, /loadOrnaments/);
+  assert.match(pageReader, /labels:\s*\['surah_name',\s*'juz',\s*'page_number'\]/);
+  assert.match(pageReader, /atBinding:\s*true/);
+  assert.match(pageReader, /\.dress\(/);
+  const types = read('apps/web/src/types/quran-engine.d.ts');
+  assert.match(types, /loadOrnaments/);
+  assert.match(types, /fillHeight\?: boolean/);
+});
+
+test('QVP pages 3–604 fill available height without reflowing printed word positions', () => {
+  const pageReader = read('apps/web/src/components/quran/mushaf-page-reader.tsx');
+  assert.match(pageReader, /pageNumber\s*>=\s*3/);
+  assert.match(pageReader, /fillHeight:\s*pageNumber >= 3/);
+  assert.match(pageReader, /pageRef\.current\.layout\(/);
+  assert.doesNotMatch(pageReader, /reflow\s*:/);
+});
+
+test('touching and holding a QVP word opens its analysis sheet directly', () => {
+  const pageReader = read('apps/web/src/components/quran/mushaf-page-reader.tsx');
+  assert.match(pageReader, /LONG_PRESS_DELAY/);
+  assert.match(pageReader, /handleLongPressStart/);
+  assert.match(pageReader, /handleLongPressMove/);
+  assert.match(pageReader, /handleLongPressEnd/);
+  assert.match(pageReader, /suppressNextClickRef/);
+  assert.match(pageReader, /onPointerDown=\{handleLongPressStart\}/);
+  assert.match(pageReader, /onPointerUp=\{handleLongPressEnd\}/);
+  assert.match(pageReader, /hitTestView\(/);
+  assert.match(pageReader, /selectWord\(hit\.word\)/);
+});
+
+
+test('QVP canvas receives the complete reader viewport so native fill-height can use all available height', () => {
+  const pageReader = read('apps/web/src/components/quran/mushaf-page-reader.tsx');
+  assert.match(pageReader, /aspectRatio:\s*'auto'/);
+  assert.match(pageReader, /width:\s*'100%'/);
+  assert.match(pageReader, /height:\s*'100%'/);
+  assert.match(pageReader, /maxHeight:\s*'100%'/);
+});
+
+
+test('QVP word selection opens analysis even when the verse is display-only without indexed words', () => {
+  const reader = read('apps/web/src/components/quran/quran-reader.tsx');
+  assert.match(reader, /QVP remains the source of truth when the local verse is display-only/);
+  assert.match(reader, /word \?\? \{/);
+  assert.match(reader, /position: selection\.word/);
+  assert.match(reader, /text: selection\.text/);
+  assert.match(reader, /openWord\(/);
+});
+
+
+test('display-only fallback notice does not consume full-page Mushaf viewport height', () => {
+  const reader = read('apps/web/src/components/quran/quran-reader.tsx');
+  assert.match(reader, /hasDisplayOnlyVerses && viewMode !== 'mushaf'/);
+});
+
+
+test('starting a multi-touch pinch cancels any pending long-press word activation', () => {
+  const pageReader = read('apps/web/src/components/quran/mushaf-page-reader.tsx');
+  assert.match(pageReader, /activePointersRef\.current\.size > 1\) \{[\s\S]*?clearTimeout\(longPressTimerRef\.current\)/);
+  assert.match(pageReader, /longPressStartRef\.current = null;[\s\S]*?pinchGestureRef\.current = true/);
 });

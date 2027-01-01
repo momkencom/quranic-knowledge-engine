@@ -6,6 +6,9 @@ import { LoaderCircle } from 'lucide-react';
 
 const PAGE_COUNT = 604;
 const DATA_BASE = 'https://cdn.quran.ws/qvp/v1.1.0/hafs-kfgqpc-1441';
+const ORNAMENTS_URL = `${DATA_BASE}/ornaments.qvo`;
+const LONG_PRESS_DELAY = 520;
+const LONG_PRESS_MOVE_TOLERANCE = 10;
 
 type Engine = Awaited<ReturnType<typeof QvpEngine.init>>;
 type Page = ReturnType<Engine['loadPage']>;
@@ -34,7 +37,11 @@ export function MushafPageReader({
   const activePointersRef = useRef(new Map<number, { x: number; y: number }>());
   const pinchDistanceRef = useRef<number | null>(null);
   const pinchGestureRef = useRef(false);
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressStartRef = useRef<{ x: number; y: number; pointerId: number } | null>(null);
+  const suppressNextClickRef = useRef(false);
   const engineRef = useRef<Engine | null>(null);
+  const ornamentsRef = useRef<ReturnType<Engine['loadOrnaments']> | null>(null);
   const pageRef = useRef<Page | null>(null);
   const rendererRef = useRef<CanvasRenderer | null>(null);
   const viewRef = useRef<{ scale: number; offsetX: number; offsetY: number } | null>(null);
@@ -51,11 +58,13 @@ export function MushafPageReader({
     void (async () => {
       try {
         const engine = await QvpEngine.init(await fetchBytes(wasmUrl, locale));
+        const ornaments = engine.loadOrnaments(await fetchBytes(ORNAMENTS_URL, locale));
         if (cancelled) {
           engine.free();
           return;
         }
         engineRef.current = engine;
+        ornamentsRef.current = ornaments;
         setEngineReady(true);
       } catch (cause) {
         if (!cancelled) setError(cause instanceof Error ? cause.message : (ar ? 'تعذر تشغيل محرك المصحف.' : 'Could not start the Mushaf engine.'));
@@ -67,6 +76,8 @@ export function MushafPageReader({
       pageRef.current = null;
       engineRef.current?.free();
       engineRef.current = null;
+      ornamentsRef.current = null;
+      if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
     };
   }, [ar, locale]);
 
@@ -94,6 +105,13 @@ export function MushafPageReader({
         }
         pageRef.current?.free();
         pageRef.current = nextPage;
+        const ornaments = ornamentsRef.current;
+        if (ornaments) {
+          nextPage.dress(ornaments, {
+            labels: ['surah_name', 'juz', 'page_number'],
+            atBinding: true
+          });
+        }
         setAccessiblePageText(nextPage.words.map((word) => word.textStandard ?? word.text).filter(Boolean).join(' '));
         const canvas = canvasRef.current;
         if (!canvas) return;
@@ -103,6 +121,12 @@ export function MushafPageReader({
           if (!canvas || !pageRef.current || !rendererRef.current) return;
           const rect = canvas.getBoundingClientRect();
           if (!rect.width || !rect.height) return;
+          // QVP adds leading to the printed line pitch; it never reflows or moves printed words.
+          pageRef.current.layout({
+            viewportW: rect.width,
+            viewportH: rect.height,
+            fillHeight: pageNumber >= 3
+          });
           // CanvasRenderer owns DPR sizing and refreshes the fitted layout on resize.
           rendererRef.current.draw(pageRef.current);
           const layout = pageRef.current.currentLayout;
@@ -138,6 +162,9 @@ export function MushafPageReader({
     activePointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     lastPanPointRef.current = { x: event.clientX, y: event.clientY };
     if (activePointersRef.current.size > 1) {
+      if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+      longPressStartRef.current = null;
       pinchGestureRef.current = true;
       swipeStartRef.current = null;
       lastPanPointRef.current = null;
@@ -249,7 +276,50 @@ export function MushafPageReader({
     onWordSelect?.(selection);
   }, [onWordSelect, pageNumber]);
 
+  const clearLongPress = useCallback(() => {
+    if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+    longPressTimerRef.current = null;
+    longPressStartRef.current = null;
+  }, []);
+
+  const handleLongPressStart = useCallback((event: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (event.pointerType === 'mouse' || event.button !== 0) return;
+    clearLongPress();
+    const start = { x: event.clientX, y: event.clientY, pointerId: event.pointerId };
+    longPressStartRef.current = start;
+    longPressTimerRef.current = setTimeout(() => {
+      const canvas = canvasRef.current;
+      const page = pageRef.current;
+      const view = viewRef.current;
+      if (!canvas || !page || !view || longPressStartRef.current?.pointerId !== start.pointerId) return;
+      const rect = canvas.getBoundingClientRect();
+      const point = page.viewToLayout(view, start.x - rect.left, start.y - rect.top);
+      const hit = page.hitTestView(point.x, point.y, { maxDistance: 6 });
+      if (!hit || hit.word < 0) return;
+      suppressNextClickRef.current = true;
+      keyboardWordIndexRef.current = hit.word;
+      selectWord(hit.word);
+    }, LONG_PRESS_DELAY);
+  }, [clearLongPress, selectWord]);
+
+  const handleLongPressMove = useCallback((event: ReactPointerEvent<HTMLCanvasElement>) => {
+    const start = longPressStartRef.current;
+    if (!start || start.pointerId !== event.pointerId) return;
+    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > LONG_PRESS_MOVE_TOLERANCE) {
+      clearLongPress();
+    }
+  }, [clearLongPress]);
+
+  const handleLongPressEnd = useCallback((event: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (longPressStartRef.current?.pointerId === event.pointerId) clearLongPress();
+  }, [clearLongPress]);
+
   const handleCanvasClick = useCallback((event: MouseEvent<HTMLCanvasElement>) => {
+    if (suppressNextClickRef.current) {
+      suppressNextClickRef.current = false;
+      event.preventDefault();
+      return;
+    }
     const page = pageRef.current;
     const view = viewRef.current;
     const canvas = canvasRef.current;
@@ -307,12 +377,16 @@ export function MushafPageReader({
             ref={canvasRef}
             role="group"
             tabIndex={0}
+            onPointerDown={handleLongPressStart}
+            onPointerMove={handleLongPressMove}
+            onPointerUp={handleLongPressEnd}
+            onPointerCancel={clearLongPress}
             onClick={handleCanvasClick}
             onKeyDown={handleCanvasKeyDown}
             aria-describedby="mushaf-keyboard-help"
             aria-label={t(`Mushaf page ${pageNumber}. Use arrow keys to move between words and Enter to inspect.`, `صفحة المصحف ${pageNumber}. استخدم الأسهم للتنقل بين الكلمات وEnter لعرض بياناتها.`)}
             className="block h-auto w-full max-w-full cursor-pointer"
-            style={{ aspectRatio: '0.707 / 1', maxHeight: '100dvh', width: 'min(100%, calc(100dvh * 0.707))', touchAction: 'none' }}
+            style={{ aspectRatio: 'auto', width: '100%', height: '100%', maxWidth: '100%', maxHeight: '100%', touchAction: 'none' }}
           />
           {loading && <div className="absolute inset-0 flex items-center justify-center bg-background/75"><LoaderCircle className="size-6 animate-spin text-primary" /><span className="sr-only">{t('Loading page', 'جارٍ تحميل الصفحة')}</span></div>}
         </div>
