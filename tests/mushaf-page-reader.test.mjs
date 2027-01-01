@@ -19,7 +19,8 @@ test('full-page Mushaf reader loads versioned QVP pages and supports word hit te
   assert.match(reader, /qvp\/v1\.1\.0\/hafs-kfgqpc-1441/);
   assert.match(reader, /PAGE_COUNT = 604/);
   assert.match(reader, /hitTestView\(/);
-  assert.match(reader, /page\.select\(hit\.word\)/);
+  assert.match(reader, /selectWord\(hit\.word\)/);
+  assert.match(reader, /page\.select\(wordIndex\)/);
   assert.match(reader, /wordTextStandard/);
   assert.match(reader, /ResizeObserver/);
   assert.match(reader, /accessiblePageText/);
