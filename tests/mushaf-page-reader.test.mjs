@@ -132,3 +132,14 @@ test('Mushaf canvas supports keyboard navigation and activation of Quranic words
   assert.match(styles, /\.mushaf-page-canvas canvas:focus-visible\s*\{[^}]*outline/s);
   assert.match(styles, /\.mushaf-page-canvas canvas:focus-visible\s*\{[^}]*outline-offset/s);
 });
+
+
+test('Mushaf page supports two-finger pinch zoom through Quran Engine view transforms', () => {
+  const pageReader = read('apps/web/src/components/quran/mushaf-page-reader.tsx');
+  assert.match(pageReader, /activePointersRef/);
+  assert.match(pageReader, /handlePinchMove/);
+  assert.match(pageReader, /viewZoomAbout\(view, focalX, focalY/);
+  assert.match(pageReader, /viewClamp\(/);
+  assert.match(pageReader, /onPointerMove=\{handlePinchMove\}/);
+  assert.match(pageReader, /touchAction: 'none'/);
+});
