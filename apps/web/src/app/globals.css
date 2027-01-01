@@ -381,11 +381,11 @@ button, a, input, select, textarea {
 
 
 /* The Mushaf is a dedicated, edge-to-edge reading surface on mobile and desktop. */
-body.mushaf-fullscreen {
+body.mushaf-reading-active {
   overflow: hidden;
 }
 
-body.mushaf-fullscreen .mushaf-reader-shell {
+body.mushaf-reading-active .mushaf-reader-shell {
   position: fixed;
   z-index: 60;
   inset: 0;
@@ -396,9 +396,9 @@ body.mushaf-fullscreen .mushaf-reader-shell {
   background: #fbf7ec;
 }
 
-body.mushaf-fullscreen .mushaf-reading-mode,
-body.mushaf-fullscreen .mushaf-reader-panel,
-body.mushaf-fullscreen .mushaf-page-stage {
+body.mushaf-reading-active .mushaf-reading-mode,
+body.mushaf-reading-active .mushaf-reader-panel,
+body.mushaf-reading-active .mushaf-page-stage {
   width: 100%;
   height: 100%;
   min-height: 0;
@@ -406,7 +406,7 @@ body.mushaf-fullscreen .mushaf-page-stage {
   margin: 0;
 }
 
-body.mushaf-fullscreen .mushaf-reader-panel {
+body.mushaf-reading-active .mushaf-reader-panel {
   display: block;
   overflow: hidden;
   border: 0;
@@ -415,7 +415,7 @@ body.mushaf-fullscreen .mushaf-reader-panel {
   box-shadow: none;
 }
 
-body.mushaf-fullscreen .mushaf-page-stage {
+body.mushaf-reading-active .mushaf-page-stage {
   position: relative;
   display: flex;
   align-items: center;
@@ -424,7 +424,7 @@ body.mushaf-fullscreen .mushaf-page-stage {
   background: #fbf7ec;
 }
 
-body.mushaf-fullscreen .mushaf-page-canvas {
+body.mushaf-reading-active .mushaf-page-canvas {
   display: flex;
   width: 100%;
   height: 100%;
@@ -436,7 +436,7 @@ body.mushaf-fullscreen .mushaf-page-canvas {
   touch-action: none;
 }
 
-body.mushaf-fullscreen .mushaf-page-canvas canvas {
+body.mushaf-reading-active .mushaf-page-canvas canvas {
   display: block;
   width: min(100vw, calc(100dvh * 0.707));
   height: auto;
@@ -451,7 +451,7 @@ body.mushaf-fullscreen .mushaf-page-canvas canvas {
 
 
 @media (orientation: landscape) {
-  body.mushaf-fullscreen .mushaf-page-canvas canvas {
+  body.mushaf-reading-active .mushaf-page-canvas canvas {
     width: min(100vw, calc(100dvh * 0.707));
     max-height: 100dvh;
   }
