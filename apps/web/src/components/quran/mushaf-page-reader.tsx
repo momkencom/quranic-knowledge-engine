@@ -34,6 +34,9 @@ export function MushafPageReader({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<HTMLElement>(null);
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+  const activePointersRef = useRef(new Map<number, { x: number; y: number }>());
+  const pinchDistanceRef = useRef<number | null>(null);
+  const pinchGestureRef = useRef(false);
   const engineRef = useRef<Engine | null>(null);
   const pageRef = useRef<Page | null>(null);
   const rendererRef = useRef<CanvasRenderer | null>(null);
@@ -160,13 +163,57 @@ export function MushafPageReader({
 
   const handleSwipeStart = useCallback((event: ReactPointerEvent<HTMLElement>) => {
     if (event.pointerType === 'mouse') return;
+    activePointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (activePointersRef.current.size > 1) {
+      pinchGestureRef.current = true;
+      swipeStartRef.current = null;
+      pinchDistanceRef.current = null;
+      return;
+    }
     swipeStartRef.current = { x: event.clientX, y: event.clientY };
   }, []);
 
+  const handlePinchMove = useCallback((event: ReactPointerEvent<HTMLElement>) => {
+    if (!activePointersRef.current.has(event.pointerId)) return;
+    activePointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (activePointersRef.current.size < 2) return;
+
+    const [first, second] = Array.from(activePointersRef.current.values());
+    const distance = Math.hypot(second.x - first.x, second.y - first.y);
+    const previousDistance = pinchDistanceRef.current;
+    pinchDistanceRef.current = distance;
+    if (!previousDistance || previousDistance <= 0 || distance <= 0) return;
+
+    const canvas = canvasRef.current;
+    const page = pageRef.current;
+    const engine = engineRef.current;
+    const renderer = rendererRef.current;
+    const view = viewRef.current;
+    if (!canvas || !page || !engine || !renderer || !view) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const focalX = (first.x + second.x) / 2 - rect.left;
+    const focalY = (first.y + second.y) / 2 - rect.top;
+    const nextView = engine.viewZoomAbout(view, focalX, focalY, distance / previousDistance);
+    const layout = page.currentLayout;
+    const clamped = engine.viewClamp(nextView, layout.contentW, layout.contentH, rect.width, rect.height);
+    viewRef.current = clamped;
+    renderer.draw(page, clamped);
+  }, []);
+
   const handleSwipeEnd = useCallback((event: ReactPointerEvent<HTMLElement>) => {
+    if (event.pointerType === 'mouse') return;
+    activePointersRef.current.delete(event.pointerId);
+    if (pinchGestureRef.current) {
+      if (activePointersRef.current.size === 0) {
+        pinchGestureRef.current = false;
+        pinchDistanceRef.current = null;
+      }
+      return;
+    }
     const start = swipeStartRef.current;
     swipeStartRef.current = null;
-    if (!start || event.pointerType === 'mouse') return;
+    if (!start) return;
     const deltaX = event.clientX - start.x;
     const deltaY = event.clientY - start.y;
     if (Math.abs(deltaX) < SWIPE_THRESHOLD || Math.abs(deltaX) < Math.abs(deltaY) * 1.2) return;
@@ -285,7 +332,7 @@ export function MushafPageReader({
       {error ? (
         <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">{error}</div>
       ) : (
-        <div className="mushaf-page-canvas" onPointerDown={handleSwipeStart} onPointerUp={handleSwipeEnd} onPointerCancel={() => { swipeStartRef.current = null; }}>
+        <div className="mushaf-page-canvas" onPointerDown={handleSwipeStart} onPointerMove={handlePinchMove} onPointerUp={handleSwipeEnd} onPointerCancel={() => { activePointersRef.current.clear(); pinchDistanceRef.current = null; pinchGestureRef.current = false; swipeStartRef.current = null; }}>
           <canvas
             ref={canvasRef}
             role="group"
@@ -295,7 +342,7 @@ export function MushafPageReader({
             aria-describedby="mushaf-keyboard-help"
             aria-label={t(`Mushaf page ${pageNumber}. Use arrow keys to move between words and Enter to inspect.`, `صفحة المصحف ${pageNumber}. استخدم الأسهم للتنقل بين الكلمات وEnter لعرض بياناتها.`)}
             className="block h-auto w-full max-w-full cursor-pointer"
-            style={{ aspectRatio: '0.707 / 1', maxHeight: '100dvh', width: 'min(100%, calc(100dvh * 0.707))', touchAction: 'pan-y' }}
+            style={{ aspectRatio: '0.707 / 1', maxHeight: '100dvh', width: 'min(100%, calc(100dvh * 0.707))', touchAction: 'none' }}
           />
           {loading && <div className="absolute inset-0 flex items-center justify-center bg-background/75"><LoaderCircle className="size-6 animate-spin text-primary" /><span className="sr-only">{t('Loading page', 'جارٍ تحميل الصفحة')}</span></div>}
         </div>
