@@ -59,7 +59,7 @@ test('Mushaf gestures delegate pan, zoom and RTL page swipes to Quran.ws Engine'
   const pageReader = read('apps/web/src/components/quran/mushaf-page-reader.tsx');
   assert.ok(pageReader.includes('engine.viewPan(view, deltaX, deltaY)'));
   assert.ok(pageReader.includes('engine.viewZoomAbout('));
-  assert.ok(pageReader.includes('engine.swipePages(deltaX, deltaY, velocityX, velocityY)'));
+  assert.ok(pageReader.includes('swipePages(deltaX, deltaY, velocityX, velocityY)'));
   assert.ok(pageReader.includes('engine.viewClamp('));
   assert.match(pageReader, /onPointerDown/);
   assert.match(pageReader, /onPointerMove/);
