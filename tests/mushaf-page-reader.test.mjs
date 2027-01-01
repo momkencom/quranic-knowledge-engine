@@ -146,3 +146,36 @@ test('zoomed Mushaf page can be panned with one finger using Quran Engine view t
   assert.ok(pageReader.includes('swipeStartRef.current = null'));
   assert.ok(pageReader.includes('viewClamp('));
 });
+
+
+test('QVP page furniture uses native labels at the binding with parity-aware outer placement', () => {
+  const pageReader = read('apps/web/src/components/quran/mushaf-page-reader.tsx');
+  assert.match(pageReader, /loadOrnaments/);
+  assert.match(pageReader, /labels:\s*\['surah_name',\s*'juz',\s*'page_number'\]/);
+  assert.match(pageReader, /atBinding:\s*true/);
+  assert.match(pageReader, /\.dress\(/);
+  const types = read('apps/web/src/types/quran-engine.d.ts');
+  assert.match(types, /loadOrnaments/);
+  assert.match(types, /fillHeight\?: boolean/);
+});
+
+test('QVP pages 3–604 fill available height without reflowing printed word positions', () => {
+  const pageReader = read('apps/web/src/components/quran/mushaf-page-reader.tsx');
+  assert.match(pageReader, /pageNumber\s*>=\s*3/);
+  assert.match(pageReader, /fillHeight:\s*true/);
+  assert.match(pageReader, /page\.layout\(/);
+  assert.doesNotMatch(pageReader, /reflow\s*:/);
+});
+
+test('touching and holding a QVP word opens its analysis sheet directly', () => {
+  const pageReader = read('apps/web/src/components/quran/mushaf-page-reader.tsx');
+  assert.match(pageReader, /LONG_PRESS_DELAY/);
+  assert.match(pageReader, /handleLongPressStart/);
+  assert.match(pageReader, /handleLongPressMove/);
+  assert.match(pageReader, /handleLongPressEnd/);
+  assert.match(pageReader, /suppressNextClickRef/);
+  assert.match(pageReader, /onPointerDown=\{handleLongPressStart\}/);
+  assert.match(pageReader, /onPointerUp=\{handleLongPressEnd\}/);
+  assert.match(pageReader, /hitTestView\(/);
+  assert.match(pageReader, /selectWord\(hit\.word\)/);
+});
