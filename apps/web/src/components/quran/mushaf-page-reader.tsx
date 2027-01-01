@@ -383,7 +383,7 @@ export function MushafPageReader({
             aria-describedby="mushaf-keyboard-help"
             aria-label={t(`Mushaf page ${pageNumber}. Use arrow keys to move between words and Enter to inspect.`, `صفحة المصحف ${pageNumber}. استخدم الأسهم للتنقل بين الكلمات وEnter لعرض بياناتها.`)}
             className="block h-auto w-full max-w-full cursor-pointer"
-            style={{ aspectRatio: '0.707 / 1', maxHeight: '100dvh', width: 'min(100%, calc(100dvh * 0.707))', touchAction: 'none' }}
+            style={{ aspectRatio: 'auto', width: '100%', height: '100%', maxWidth: '100%', maxHeight: '100%', touchAction: 'none' }}
           />
           {loading && <div className="absolute inset-0 flex items-center justify-center bg-background/75"><LoaderCircle className="size-6 animate-spin text-primary" /><span className="sr-only">{t('Loading page', 'جارٍ تحميل الصفحة')}</span></div>}
         </div>
