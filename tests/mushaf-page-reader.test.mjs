@@ -43,15 +43,15 @@ test('Mushaf mode presents an engine-only page surface without custom controls',
   const reader = read('apps/web/src/components/quran/quran-reader.tsx');
   const pageReader = read('apps/web/src/components/quran/mushaf-page-reader.tsx');
   assert.match(reader, /mushaf-reading-mode/);
-  assert.match(reader, /viewMode === 'mushaf' \\? 'hidden' : 'block'/);
+  assert.ok(reader.includes("viewMode === 'mushaf' ? 'hidden' : 'block'"));
   assert.match(pageReader, /mushaf-page-stage/);
   assert.match(pageReader, /mushaf-page-canvas/);
   assert.doesNotMatch(pageReader, /mushaf-page-toolbar|<button|<form|<input/);
   assert.doesNotMatch(pageReader, /requestFullscreen|onExit/);
   const styles = read('apps/web/src/app/globals.css');
-  assert.match(styles, /\\.mushaf-reader-panel/);
+  assert.ok(styles.includes('.mushaf-reader-panel'));
   assert.match(styles, /min-height: 100dvh/);
-  assert.doesNotMatch(styles, /\\.mushaf-page-toolbar/);
+  assert.doesNotMatch(styles, /mushaf-page-toolbar/);
 });
 
 
@@ -66,7 +66,7 @@ test('Mushaf gestures delegate pan, zoom and RTL page swipes to Quran.ws Engine'
   assert.match(pageReader, /onPointerUp/);
   assert.doesNotMatch(pageReader, /SWIPE_THRESHOLD|requestFullscreen|toggleFullscreen|adjustZoom/);
   const styles = read('apps/web/src/app/globals.css');
-  assert.match(styles, /body\\.mushaf-fullscreen/);
+  assert.ok(styles.includes('body.mushaf-fullscreen'));
 });
 
 
