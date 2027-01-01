@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { QvpEngine, CanvasRenderer, wasmUrl } from '@quran.ws/engine';
 import { ChevronLeft, ChevronRight, LoaderCircle, Maximize2, Minimize2, ZoomIn, ZoomOut } from 'lucide-react';
 
@@ -43,7 +43,7 @@ export function MushafPageReader({
   const [engineReady, setEngineReady] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [selectedWord, setSelectedWord] = useState<WordSelection | null>(null);
+  const [selectedWord, setSelectedWord] = useState<WordSelection | null>(null);\n  const keyboardWordIndexRef = useRef(-1);\n  const [keyboardWordText, setKeyboardWordText] = useState('');
   const [accessiblePageText, setAccessiblePageText] = useState('');
   const [pageInput, setPageInput] = useState(String(Math.min(PAGE_COUNT, Math.max(1, initialPage))));
 
@@ -173,6 +173,24 @@ export function MushafPageReader({
     else if (deltaX > SWIPE_THRESHOLD) goToPage(pageNumber - 1);
   }, [goToPage, pageNumber]);
 
+  const selectWord = useCallback((wordIndex: number) => {
+    const page = pageRef.current;
+    const geometry = page?.words[wordIndex];
+    if (!page || !geometry || wordIndex < 0) return;
+    page.select(wordIndex);
+    rendererRef.current?.draw(page, viewRef.current ?? undefined);
+    const selection: WordSelection = {
+      surah: geometry.surah,
+      ayah: geometry.ayah,
+      word: geometry.word,
+      text: geometry.textStandard ?? page.wordTextStandard(wordIndex),
+      page: pageNumber
+    };
+    setSelectedWord(selection);
+    setKeyboardWordText(selection.text);
+    onWordSelect?.(selection);
+  }, [onWordSelect, pageNumber]);
+
   const handleCanvasClick = useCallback((event: MouseEvent<HTMLCanvasElement>) => {
     const page = pageRef.current;
     const view = viewRef.current;
@@ -182,20 +200,44 @@ export function MushafPageReader({
     const point = page.viewToLayout(view, event.clientX - rect.left, event.clientY - rect.top);
     const hit = page.hitTestView(point.x, point.y, { maxDistance: 6 });
     if (!hit || hit.word < 0) return;
-    const geometry = page.words[hit.word];
-    if (!geometry) return;
-    page.select(hit.word);
-    rendererRef.current?.draw(page, view);
-    const selection: WordSelection = {
-      surah: geometry.surah,
-      ayah: geometry.ayah,
-      word: geometry.word,
-      text: geometry.textStandard ?? page.wordTextStandard(hit.word),
-      page: pageNumber
-    };
-    setSelectedWord(selection);
-    onWordSelect?.(selection);
-  }, [onWordSelect, pageNumber]);
+    keyboardWordIndexRef.current = hit.word;
+    selectWord(hit.word);
+  }, [selectWord]);
+
+  const handleCanvasKeyDown = useCallback((event: KeyboardEvent<HTMLCanvasElement>) => {
+    const page = pageRef.current;
+    if (!page || page.words.length === 0) return;
+
+    let nextIndex = keyboardWordIndexRef.current;
+    switch (event.key) {
+      case 'ArrowLeft':
+        nextIndex = nextIndex < 0 ? 0 : Math.min(page.words.length - 1, nextIndex + 1);
+        break;
+      case 'ArrowRight':
+        nextIndex = nextIndex < 0 ? 0 : Math.max(0, nextIndex - 1);
+        break;
+      case 'Home':
+        nextIndex = 0;
+        break;
+      case 'End':
+        nextIndex = page.words.length - 1;
+        break;
+      case 'Enter':
+      case ' ':
+        if (nextIndex >= 0) selectWord(nextIndex);
+        event.preventDefault();
+        return;
+      default:
+        return;
+    }
+
+    event.preventDefault();
+    keyboardWordIndexRef.current = nextIndex;
+    const word = page.words[nextIndex];
+    setKeyboardWordText(word.textStandard ?? page.wordTextStandard(nextIndex));
+    page.select(nextIndex);
+    rendererRef.current?.draw(page, viewRef.current ?? undefined);
+  }, [selectWord]);
 
   const adjustZoom = useCallback((factor: number) => {
     const page = pageRef.current;
@@ -244,8 +286,12 @@ export function MushafPageReader({
         <div className="mushaf-page-canvas" onPointerDown={handleSwipeStart} onPointerUp={handleSwipeEnd} onPointerCancel={() => { swipeStartRef.current = null; }}>
           <canvas
             ref={canvasRef}
+            role="group"
+            tabIndex={0}
             onClick={handleCanvasClick}
-            aria-label={t(`Mushaf page ${pageNumber}. Tap a word to inspect it.`, `صفحة المصحف ${pageNumber}. اضغط على كلمة لعرض بياناتها.`)}
+            onKeyDown={handleCanvasKeyDown}
+            aria-describedby="mushaf-keyboard-help"
+            aria-label={t(`Mushaf page ${pageNumber}. Use arrow keys to move between words and Enter to inspect.`, `صفحة المصحف ${pageNumber}. استخدم الأسهم للتنقل بين الكلمات وEnter لعرض بياناتها.`)}
             className="block h-auto w-full max-w-full cursor-pointer"
             style={{ aspectRatio: '0.707 / 1', maxHeight: '100dvh', width: 'min(100%, calc(100dvh * 0.707))', touchAction: 'pan-y' }}
           />
@@ -253,6 +299,8 @@ export function MushafPageReader({
         </div>
       )}
 
+      <p id="mushaf-keyboard-help" className="sr-only">{t('Focus the page, use Left and Right arrows to move between words, Home and End to jump, and Enter or Space to inspect the focused word.', 'ضع التركيز على الصفحة، واستخدم السهمين للتنقل بين الكلمات، وHome وEnd للانتقال إلى البداية والنهاية، ثم Enter أو المسافة لعرض الكلمة.')}</p>
+      <p aria-live="polite" className="sr-only">{keyboardWordText ? t(`Focused word: ${keyboardWordText}`, `الكلمة المحددة: ${keyboardWordText}`) : ''}</p>
       <p className="sr-only" lang="ar" dir="rtl" aria-label={t('Page text for screen readers', 'نص الصفحة لقارئات الشاشة')}>
         {accessiblePageText}
       </p>
