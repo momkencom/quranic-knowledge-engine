@@ -104,6 +104,17 @@ test('Mushaf mobile controls retain accessible touch targets and bounded page na
 });
 
 
+test('full Mushaf pages are rendered exclusively by Quran.ws Engine', () => {
+  const pageReader = read('apps/web/src/components/quran/mushaf-page-reader.tsx');
+  assert.match(pageReader, /from '@quran\.ws\/engine'/);
+  assert.match(pageReader, /QvpEngine\.init/);
+  assert.match(pageReader, /\.loadPage\(/);
+  assert.match(pageReader, /new CanvasRenderer\(/);
+  assert.match(pageReader, /\.qvp/);
+  assert.doesNotMatch(pageReader, /<img[^>]+(?:mushaf|page)/i);
+  assert.doesNotMatch(pageReader, /dangerouslySetInnerHTML/);
+});
+
 test('Mushaf canvas supports keyboard navigation and activation of Quranic words', () => {
   const pageReader = read('apps/web/src/components/quran/mushaf-page-reader.tsx');
   assert.match(pageReader, /tabIndex=\{0\}/);
