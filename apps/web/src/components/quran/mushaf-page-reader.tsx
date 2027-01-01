@@ -34,6 +34,7 @@ export function MushafPageReader({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<HTMLElement>(null);
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+  const lastPanPointRef = useRef<{ x: number; y: number } | null>(null);
   const activePointersRef = useRef(new Map<number, { x: number; y: number }>());
   const pinchDistanceRef = useRef<number | null>(null);
   const pinchGestureRef = useRef(false);
@@ -164,9 +165,11 @@ export function MushafPageReader({
   const handleSwipeStart = useCallback((event: ReactPointerEvent<HTMLElement>) => {
     if (event.pointerType === 'mouse') return;
     activePointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    lastPanPointRef.current = { x: event.clientX, y: event.clientY };
     if (activePointersRef.current.size > 1) {
       pinchGestureRef.current = true;
       swipeStartRef.current = null;
+      lastPanPointRef.current = null;
       pinchDistanceRef.current = null;
       return;
     }
@@ -175,8 +178,38 @@ export function MushafPageReader({
 
   const handlePinchMove = useCallback((event: ReactPointerEvent<HTMLElement>) => {
     if (!activePointersRef.current.has(event.pointerId)) return;
-    activePointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    if (activePointersRef.current.size < 2) return;
+    const currentPoint = { x: event.clientX, y: event.clientY };
+    activePointersRef.current.set(event.pointerId, currentPoint);
+    if (activePointersRef.current.size < 2) {
+      if (pinchGestureRef.current || activePointersRef.current.size !== 1) return;
+      const lastPoint = lastPanPointRef.current;
+      lastPanPointRef.current = currentPoint;
+      const canvas = canvasRef.current;
+      const page = pageRef.current;
+      const engine = engineRef.current;
+      const renderer = rendererRef.current;
+      const view = viewRef.current;
+      if (!lastPoint || !canvas || !page || !engine || !renderer || !view) return;
+
+      const layout = page.currentLayout;
+      if (view.scale <= layout.fitScale * 1.01) return;
+      const deltaX = currentPoint.x - lastPoint.x;
+      const deltaY = currentPoint.y - lastPoint.y;
+      if (deltaX === 0 && deltaY === 0) return;
+
+      swipeStartRef.current = null;
+      const rect = canvas.getBoundingClientRect();
+      const nextView = engine.viewClamp(
+        { ...view, offsetX: view.offsetX + deltaX, offsetY: view.offsetY + deltaY },
+        layout.contentW,
+        layout.contentH,
+        rect.width,
+        rect.height
+      );
+      viewRef.current = nextView;
+      renderer.draw(page, nextView);
+      return;
+    }
 
     const [first, second] = Array.from(activePointersRef.current.values());
     const distance = Math.hypot(second.x - first.x, second.y - first.y);
@@ -207,6 +240,7 @@ export function MushafPageReader({
     if (pinchGestureRef.current) {
       if (activePointersRef.current.size === 0) {
         pinchGestureRef.current = false;
+        lastPanPointRef.current = null;
         pinchDistanceRef.current = null;
       }
       return;
@@ -332,7 +366,7 @@ export function MushafPageReader({
       {error ? (
         <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">{error}</div>
       ) : (
-        <div className="mushaf-page-canvas" onPointerDown={handleSwipeStart} onPointerMove={handlePinchMove} onPointerUp={handleSwipeEnd} onPointerCancel={() => { activePointersRef.current.clear(); pinchDistanceRef.current = null; pinchGestureRef.current = false; swipeStartRef.current = null; }}>
+        <div className="mushaf-page-canvas" onPointerDown={handleSwipeStart} onPointerMove={handlePinchMove} onPointerUp={handleSwipeEnd} onPointerCancel={() => { activePointersRef.current.clear(); pinchDistanceRef.current = null; pinchGestureRef.current = false; lastPanPointRef.current = null; swipeStartRef.current = null; }}>
           <canvas
             ref={canvasRef}
             role="group"
