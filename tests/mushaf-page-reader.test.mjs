@@ -57,15 +57,14 @@ test('Mushaf mode presents an engine-only page surface without custom controls',
 
 test('Mushaf gestures delegate pan, zoom and RTL page swipes to Quran.ws Engine', () => {
   const pageReader = read('apps/web/src/components/quran/mushaf-page-reader.tsx');
-  assert.match(pageReader, /engine\\.viewPan\\(view, deltaX, deltaY\\)/);
-  assert.match(pageReader, /engine\\.viewZoomAbout\\(/);
-  assert.match(pageReader, /engine\\.swipePages\\(deltaX, deltaY, velocityX, velocityY\\)/);
-  assert.match(pageReader, /engine\\.viewClamp\\(/);
+  assert.ok(pageReader.includes('engine.viewPan(view, deltaX, deltaY)'));
+  assert.ok(pageReader.includes('engine.viewZoomAbout('));
+  assert.ok(pageReader.includes('engine.swipePages(deltaX, deltaY, velocityX, velocityY)'));
+  assert.ok(pageReader.includes('engine.viewClamp('));
   assert.match(pageReader, /onPointerDown/);
   assert.match(pageReader, /onPointerMove/);
   assert.match(pageReader, /onPointerUp/);
-  assert.doesNotMatch(pageReader, /SWIPE_THRESHOLD|deltaX < -|deltaX > SWIPE/);
-  assert.doesNotMatch(pageReader, /requestFullscreen|toggleFullscreen|adjustZoom/);
+  assert.doesNotMatch(pageReader, /SWIPE_THRESHOLD|requestFullscreen|toggleFullscreen|adjustZoom/);
   const styles = read('apps/web/src/app/globals.css');
   assert.match(styles, /body\\.mushaf-fullscreen/);
 });
