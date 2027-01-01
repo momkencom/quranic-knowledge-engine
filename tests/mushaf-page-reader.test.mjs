@@ -102,3 +102,18 @@ test('Mushaf mobile controls retain accessible touch targets and bounded page na
   assert.match(styles, /\.mushaf-page-toolbar > div:first-child\s*\{[^}]*flex-wrap: wrap/s);
   assert.match(styles, /\.mushaf-page-toolbar > div:first-child > span\s*\{[^}]*white-space: nowrap/s);
 });
+
+
+test('Mushaf canvas supports keyboard navigation and activation of Quranic words', () => {
+  const pageReader = read('apps/web/src/components/quran/mushaf-page-reader.tsx');
+  assert.match(pageReader, /tabIndex=\{0\}/);
+  assert.match(pageReader, /role="group"/);
+  assert.match(pageReader, /onKeyDown=\{handleCanvasKeyDown\}/);
+  assert.match(pageReader, /ArrowLeft/);
+  assert.match(pageReader, /ArrowRight/);
+  assert.match(pageReader, /Home/);
+  assert.match(pageReader, /End/);
+  assert.match(pageReader, /Enter/);
+  assert.match(pageReader, /page\.select\(/);
+  assert.match(pageReader, /aria-live="polite"/);
+});
