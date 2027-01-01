@@ -66,7 +66,7 @@ test('Mushaf gestures delegate pan, zoom and RTL page swipes to Quran.ws Engine'
   assert.match(pageReader, /onPointerUp/);
   assert.doesNotMatch(pageReader, /SWIPE_THRESHOLD|requestFullscreen|toggleFullscreen|adjustZoom/);
   const styles = read('apps/web/src/app/globals.css');
-  assert.ok(styles.includes('body.mushaf-fullscreen'));
+  assert.ok(styles.includes('body.mushaf-reading-active'));
 });
 
 
@@ -140,7 +140,7 @@ test('Mushaf page supports two-finger pinch zoom through Quran Engine view trans
 test('zoomed Mushaf page can be panned with one finger using Quran Engine view transforms', () => {
   const pageReader = read('apps/web/src/components/quran/mushaf-page-reader.tsx');
   assert.ok(pageReader.includes('lastPanPointRef'));
-  assert.ok(pageReader.includes('view.scale <= layout.fitScale * 1.01'));
+  assert.ok(pageReader.includes("engine.zoomIsZoomed({ mode: 'magnify' }, view, layout.fitScale)"));\n  assert.ok(pageReader.includes("page.sidewaysDrag({ mode: 'magnify' }, view, page.currentLayout.fitScale)"));
   assert.ok(pageReader.includes('engine.viewPan(view, deltaX, deltaY)'));
   assert.ok(pageReader.includes('swipeStartRef.current = null'));
   assert.ok(pageReader.includes('viewClamp('));
