@@ -43,6 +43,8 @@ declare module '@quran.ws/engine' {
   export class QvpEngineInstance {
     loadPage(bytes: Uint8Array): QvpPage;
     viewZoomAbout(view: QvpView, focalX: number, focalY: number, factor: number): QvpView;
+    viewPan(view: QvpView, deltaX: number, deltaY: number): QvpView;
+    swipePages(deltaX: number, deltaY: number, velocityX?: number, velocityY?: number): number;
     viewClamp(
       view: QvpView,
       contentW: number,
