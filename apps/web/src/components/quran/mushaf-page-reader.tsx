@@ -2,10 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { QvpEngine, CanvasRenderer, wasmUrl } from '@quran.ws/engine';
-import { ChevronLeft, ChevronRight, LoaderCircle, Maximize2, Minimize2, ZoomIn, ZoomOut } from 'lucide-react';
+import { LoaderCircle } from 'lucide-react';
 
 const PAGE_COUNT = 604;
-const SWIPE_THRESHOLD = 48;
 const DATA_BASE = 'https://cdn.quran.ws/qvp/v1.1.0/hafs-kfgqpc-1441';
 
 type Engine = Awaited<ReturnType<typeof QvpEngine.init>>;
@@ -21,19 +20,16 @@ async function fetchBytes(url: string, locale: string): Promise<Uint8Array> {
 export function MushafPageReader({
   locale,
   initialPage = 1,
-  onWordSelect,
-  onExit
+  onWordSelect
 }: {
   locale: string;
   initialPage?: number;
   onWordSelect?: (word: WordSelection) => void;
-  onExit?: () => void;
 }) {
   const ar = locale === 'ar';
   const t = (en: string, aa: string) => (ar ? aa : en);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const stageRef = useRef<HTMLElement>(null);
-  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+  const swipeStartRef = useRef<{ x: number; y: number; time: number } | null>(null);
   const lastPanPointRef = useRef<{ x: number; y: number } | null>(null);
   const activePointersRef = useRef(new Map<number, { x: number; y: number }>());
   const pinchDistanceRef = useRef<number | null>(null);
@@ -43,15 +39,12 @@ export function MushafPageReader({
   const rendererRef = useRef<CanvasRenderer | null>(null);
   const viewRef = useRef<{ scale: number; offsetX: number; offsetY: number } | null>(null);
   const [pageNumber, setPageNumber] = useState(Math.min(PAGE_COUNT, Math.max(1, initialPage)));
-  const [isFullscreen, setIsFullscreen] = useState(false);
   const [engineReady, setEngineReady] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [selectedWord, setSelectedWord] = useState<WordSelection | null>(null);
   const keyboardWordIndexRef = useRef(-1);
   const [keyboardWordText, setKeyboardWordText] = useState('');
   const [accessiblePageText, setAccessiblePageText] = useState('');
-  const [pageInput, setPageInput] = useState(String(Math.min(PAGE_COUNT, Math.max(1, initialPage))));
 
   useEffect(() => {
     let cancelled = false;
@@ -78,28 +71,8 @@ export function MushafPageReader({
   }, [ar, locale]);
 
   useEffect(() => {
-    setPageInput(String(pageNumber));
-  }, [pageNumber]);
-
-  useEffect(() => {
     document.body.classList.add('mushaf-fullscreen');
-    const syncFullscreen = () => setIsFullscreen(document.fullscreenElement === stageRef.current);
-    document.addEventListener('fullscreenchange', syncFullscreen);
-    return () => {
-      document.body.classList.remove('mushaf-fullscreen');
-      document.removeEventListener('fullscreenchange', syncFullscreen);
-    };
-  }, []);
-
-  const toggleFullscreen = useCallback(async () => {
-    const stage = stageRef.current;
-    if (!stage) return;
-    try {
-      if (document.fullscreenElement === stage) await document.exitFullscreen();
-      else await stage.requestFullscreen();
-    } catch {
-      // Fullscreen is unavailable in some embedded browsers; the edge-to-edge reader remains usable.
-    }
+    return () => document.body.classList.remove('mushaf-fullscreen');
   }, []);
 
   useEffect(() => {
@@ -108,7 +81,6 @@ export function MushafPageReader({
     let observer: ResizeObserver | null = null;
     setLoading(true);
     setError('');
-    setSelectedWord(null);
     setAccessiblePageText('');
 
     void (async () => {
@@ -159,7 +131,6 @@ export function MushafPageReader({
     if (!Number.isFinite(value)) return;
     const next = Math.min(PAGE_COUNT, Math.max(1, Math.trunc(value)));
     setPageNumber(next);
-    setPageInput(String(next));
   }, []);
 
   const handleSwipeStart = useCallback((event: ReactPointerEvent<HTMLElement>) => {
@@ -173,7 +144,7 @@ export function MushafPageReader({
       pinchDistanceRef.current = null;
       return;
     }
-    swipeStartRef.current = { x: event.clientX, y: event.clientY };
+    swipeStartRef.current = { x: event.clientX, y: event.clientY, time: performance.now() };
   }, []);
 
   const handlePinchMove = useCallback((event: ReactPointerEvent<HTMLElement>) => {
@@ -199,8 +170,9 @@ export function MushafPageReader({
 
       swipeStartRef.current = null;
       const rect = canvas.getBoundingClientRect();
+      const pannedView = engine.viewPan(view, deltaX, deltaY);
       const nextView = engine.viewClamp(
-        { ...view, offsetX: view.offsetX + deltaX, offsetY: view.offsetY + deltaY },
+        pannedView,
         layout.contentW,
         layout.contentH,
         rect.width,
@@ -250,10 +222,11 @@ export function MushafPageReader({
     if (!start) return;
     const deltaX = event.clientX - start.x;
     const deltaY = event.clientY - start.y;
-    if (Math.abs(deltaX) < SWIPE_THRESHOLD || Math.abs(deltaX) < Math.abs(deltaY) * 1.2) return;
-    // Mushaf pagination is always RTL: swipe left for the next page, right for the previous page.
-    if (deltaX < -SWIPE_THRESHOLD) goToPage(pageNumber + 1);
-    else if (deltaX > SWIPE_THRESHOLD) goToPage(pageNumber - 1);
+    const elapsedSeconds = Math.max((performance.now() - start.time) / 1000, 0.001);
+    const velocityX = deltaX / elapsedSeconds;
+    const velocityY = deltaY / elapsedSeconds;
+    const pageDelta = engineRef.current?.swipePages(deltaX, deltaY, velocityX, velocityY) ?? 0;
+    if (pageDelta !== 0) goToPage(pageNumber + pageDelta);
   }, [goToPage, pageNumber]);
 
   const selectWord = useCallback((wordIndex: number) => {
@@ -269,7 +242,6 @@ export function MushafPageReader({
       text: geometry.textStandard ?? page.wordTextStandard(wordIndex),
       page: pageNumber
     };
-    setSelectedWord(selection);
     setKeyboardWordText(selection.text);
     onWordSelect?.(selection);
   }, [onWordSelect, pageNumber]);
@@ -322,47 +294,8 @@ export function MushafPageReader({
     rendererRef.current?.draw(page, viewRef.current ?? undefined);
   }, [selectWord]);
 
-  const adjustZoom = useCallback((factor: number) => {
-    const page = pageRef.current;
-    const renderer = rendererRef.current;
-    const view = viewRef.current;
-    const canvas = canvasRef.current;
-    if (!page || !renderer || !view || !canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    const engine = engineRef.current;
-    if (!engine) return;
-    const nextView = engine.viewZoomAbout(view, rect.width / 2, rect.height / 2, factor);
-    const layout = page.currentLayout;
-    const clamped = engine.viewClamp(nextView, layout.contentW, layout.contentH, rect.width, rect.height);
-    viewRef.current = clamped;
-    renderer.draw(page, clamped);
-  }, []);
-
   return (
-    <section ref={stageRef} dir="rtl" className="mushaf-page-stage" aria-label={t('Full Mushaf page reader', 'قارئ صفحات المصحف الكامل')}>
-      <div className="mushaf-page-toolbar" role="toolbar" aria-label={t('Mushaf controls', 'أدوات المصحف')}>
-        <div className="flex items-center gap-1">
-          <button type="button" onClick={() => void toggleFullscreen()} className="inline-flex h-11 w-11 items-center justify-center rounded-lg hover:bg-muted" aria-label={isFullscreen ? t('Exit fullscreen', 'إنهاء ملء الشاشة') : t('Enter fullscreen', 'ملء الشاشة')}>{isFullscreen ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}</button>
-          {onExit && <button type="button" onClick={onExit} className="inline-flex h-10 items-center rounded-full px-3 text-xs font-medium hover:bg-black/5" aria-label={t('Exit Mushaf view', 'الخروج من عرض المصحف')}>{t('Close', 'إغلاق')}</button>}
-          <button type="button" onClick={() => goToPage(pageNumber - 1)} disabled={pageNumber <= 1} className="inline-flex h-11 w-11 items-center justify-center rounded-lg hover:bg-muted disabled:opacity-40" aria-label={t('Previous page', 'الصفحة السابقة')}>
-            <ChevronRight className="size-5 rtl:rotate-0 ltr:rotate-180" />
-          </button>
-          <button type="button" onClick={() => goToPage(pageNumber + 1)} disabled={pageNumber >= PAGE_COUNT} className="inline-flex h-11 w-11 items-center justify-center rounded-lg hover:bg-muted disabled:opacity-40" aria-label={t('Next page', 'الصفحة التالية')}>
-            <ChevronLeft className="size-5 rtl:rotate-0 ltr:rotate-180" />
-          </button>
-          <span className="mx-2 text-xs text-muted-foreground">{t('Page', 'صفحة')} <b className="font-mono tabular-nums text-foreground">{pageNumber}</b> / {PAGE_COUNT}</span>
-        </div>
-        <form className="flex items-center gap-2" onSubmit={(event) => { event.preventDefault(); goToPage(Number(pageInput)); }}>
-          <label htmlFor="mushaf-page-number" className="text-xs text-muted-foreground">{t('Go to page', 'انتقل إلى صفحة')}</label>
-          <input id="mushaf-page-number" inputMode="numeric" pattern="[0-9]*" min={1} max={PAGE_COUNT} value={pageInput} onChange={(event) => setPageInput(event.target.value)} className="h-10 w-16 rounded-lg border border-border bg-background px-2 text-center font-mono text-sm" />
-          <button type="submit" className="h-10 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground">{t('Go', 'اذهب')}</button>
-        </form>
-        <div className="flex items-center gap-1">
-          <button type="button" onClick={() => adjustZoom(1.2)} className="inline-flex h-11 w-11 items-center justify-center rounded-lg hover:bg-muted" aria-label={t('Zoom in', 'تكبير')}><ZoomIn className="size-4" /></button>
-          <button type="button" onClick={() => adjustZoom(1 / 1.2)} className="inline-flex h-11 w-11 items-center justify-center rounded-lg hover:bg-muted" aria-label={t('Zoom out', 'تصغير')}><ZoomOut className="size-4" /></button>
-        </div>
-      </div>
-
+    <section dir="rtl" className="mushaf-page-stage" aria-label={t('Full Mushaf page reader', 'قارئ صفحات المصحف الكامل')}>
       {error ? (
         <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">{error}</div>
       ) : (
@@ -388,15 +321,6 @@ export function MushafPageReader({
         {accessiblePageText}
       </p>
 
-      {selectedWord && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary/5 p-3" aria-live="polite">
-          <div className="space-y-1">
-            <p className="font-arabic text-xl text-foreground" dir="rtl">{selectedWord.text}</p>
-            <p className="text-xs text-muted-foreground" dir="ltr">{selectedWord.surah}:{selectedWord.ayah} · {t('Word', 'الكلمة')} {selectedWord.word}</p>
-          </div>
-          <span className="text-xs text-muted-foreground">{t('Selected from the verified page geometry', 'تم تحديدها من هندسة الصفحة الموثقة')}</span>
-        </div>
-      )}
       <p className="sr-only">{t('Tap any word on the page to open its word analysis in the reader.', 'اضغط على أي كلمة في الصفحة لفتح تحليلها في القارئ.')}</p>
       <p className="sr-only">{t('Madinah Mushaf, 1441 AH · King Fahd Complex · Page data by Quran.ws.', 'مصحف المدينة النبوية ١٤٤١هـ · مجمع الملك فهد · بيانات الصفحات من Quran.ws.')}</p>
     </section>
