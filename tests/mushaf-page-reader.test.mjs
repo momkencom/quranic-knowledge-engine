@@ -204,3 +204,10 @@ test('display-only fallback notice does not consume full-page Mushaf viewport he
   const reader = read('apps/web/src/components/quran/quran-reader.tsx');
   assert.match(reader, /hasDisplayOnlyVerses && viewMode !== 'mushaf'/);
 });
+
+
+test('starting a multi-touch pinch cancels any pending long-press word activation', () => {
+  const pageReader = read('apps/web/src/components/quran/mushaf-page-reader.tsx');
+  assert.match(pageReader, /activePointersRef\.current\.size > 1\) \{[\s\S]*?clearTimeout\(longPressTimerRef\.current\)/);
+  assert.match(pageReader, /longPressStartRef\.current = null;[\s\S]*?pinchGestureRef\.current = true/);
+});
