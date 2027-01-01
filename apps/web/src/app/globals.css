@@ -358,7 +358,7 @@ button, a, input, select, textarea {
 }
 
 .mushaf-page-canvas {
-  padding: 0 0 4.5rem;
+  padding: 0;
 }
 
 .mushaf-page-canvas canvas {
@@ -373,40 +373,9 @@ button, a, input, select, textarea {
   border-radius: 2px;
 }
 
-.mushaf-page-toolbar {
-  position: fixed;
-  z-index: 40;
-  inset-inline-start: 50%;
-  bottom: max(0.75rem, env(safe-area-inset-bottom));
-  display: flex;
-  width: max-content;
-  max-width: calc(100vw - 1.5rem);
-  align-items: center;
-  justify-content: center;
-  gap: 0.25rem;
-  transform: translateX(-50%);
-  border: 1px solid rgba(126, 103, 68, 0.18);
-  border-radius: 999px;
-  background: rgba(250, 246, 235, 0.94);
-  padding: 0.25rem 0.4rem;
-  color: #426c4c;
-  box-shadow: 0 4px 20px rgba(67, 52, 31, 0.12);
-  backdrop-filter: blur(16px);
-}
-
-.mushaf-page-toolbar button {
-  min-height: 2.5rem;
-  min-width: 2.5rem;
-}
-
-.mushaf-page-toolbar input {
-  background: transparent;
-  border-color: rgba(126, 103, 68, 0.2);
-}
-
 @media (min-width: 768px) {
   .mushaf-page-canvas {
-    padding-bottom: 1rem;
+    padding-bottom: 0;
   }
 }
 
@@ -464,7 +433,7 @@ body.mushaf-fullscreen .mushaf-page-canvas {
   justify-content: center;
   overflow: hidden;
   padding: 0;
-  touch-action: pan-y;
+  touch-action: none;
 }
 
 body.mushaf-fullscreen .mushaf-page-canvas canvas {
@@ -509,64 +478,3 @@ body.mushaf-fullscreen .mushaf-page-canvas canvas {
   }
 }
 
-
-/* Compact, two-row Mushaf controls on narrow touch screens. */
-@media (max-width: 640px) {
-  .mushaf-page-toolbar {
-    width: calc(100vw - 1rem);
-    max-width: calc(100vw - 1rem);
-    flex-wrap: wrap;
-    justify-content: space-between;
-    border-radius: 1rem;
-    padding: 0.25rem;
-  }
-
-  .mushaf-page-toolbar > div:first-child {
-    flex: 1 1 100%;
-    min-width: 0;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 0;
-  }
-
-  .mushaf-page-toolbar > div:first-child > span {
-    white-space: nowrap;
-  }
-
-  .mushaf-page-toolbar form {
-    flex: 1 1 auto;
-    justify-content: center;
-    gap: 0.35rem;
-  }
-
-  .mushaf-page-toolbar form label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .mushaf-page-toolbar form input {
-    width: 3.25rem;
-  }
-
-  .mushaf-page-toolbar > div:last-child {
-    flex: 0 0 auto;
-  }
-
-  .mushaf-page-canvas {
-    padding-bottom: 7rem;
-  }
-
-  body.mushaf-fullscreen .mushaf-page-canvas {
-    padding-bottom: 7rem;
-  }
-
-  body.mushaf-fullscreen .mushaf-page-canvas canvas,
-  .mushaf-page-stage:fullscreen .mushaf-page-canvas canvas {
-    max-height: calc(100dvh - 7rem);
-  }
-}
