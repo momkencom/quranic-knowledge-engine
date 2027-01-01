@@ -188,3 +188,13 @@ test('QVP canvas receives the complete reader viewport so native fill-height can
   assert.match(pageReader, /height:\s*'100%'/);
   assert.match(pageReader, /maxHeight:\s*'100%'/);
 });
+
+
+test('QVP word selection opens analysis even when the verse is display-only without indexed words', () => {
+  const reader = read('apps/web/src/components/quran/quran-reader.tsx');
+  assert.match(reader, /QVP remains the source of truth when the local verse is display-only/);
+  assert.match(reader, /word \?\? \{/);
+  assert.match(reader, /position: selection\.word/);
+  assert.match(reader, /text: selection\.text/);
+  assert.match(reader, /openWord\(/);
+});
