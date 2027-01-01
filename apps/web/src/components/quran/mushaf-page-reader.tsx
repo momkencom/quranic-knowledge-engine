@@ -43,7 +43,9 @@ export function MushafPageReader({
   const [engineReady, setEngineReady] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [selectedWord, setSelectedWord] = useState<WordSelection | null>(null);\n  const keyboardWordIndexRef = useRef(-1);\n  const [keyboardWordText, setKeyboardWordText] = useState('');
+  const [selectedWord, setSelectedWord] = useState<WordSelection | null>(null);
+  const keyboardWordIndexRef = useRef(-1);
+  const [keyboardWordText, setKeyboardWordText] = useState('');
   const [accessiblePageText, setAccessiblePageText] = useState('');
   const [pageInput, setPageInput] = useState(String(Math.min(PAGE_COUNT, Math.max(1, initialPage))));
 
