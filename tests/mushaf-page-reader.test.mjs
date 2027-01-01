@@ -93,7 +93,7 @@ test('Mushaf mobile controls retain accessible touch targets and bounded page na
   assert.match(pageReader, /onSubmit=\{\(event\) => \{ event\.preventDefault\(\); goToPage\(Number\(pageInput\)\); \}\}/);
   assert.match(pageReader, /aria-label=\{t\('Previous page'/);
   assert.match(pageReader, /aria-label=\{t\('Next page'/);
-  assert.match(pageReader, /touchAction: 'pan-y'/);
+  assert.match(pageReader, /touchAction: 'none'/);
   const styles = read('apps/web/src/app/globals.css');
   assert.match(styles, /\.mushaf-page-toolbar button\s*\{[^}]*min-height: 2\.5rem/s);
   assert.match(styles, /@media \(max-width: 640px\)/);
