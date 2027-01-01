@@ -71,8 +71,8 @@ export function MushafPageReader({
   }, [ar, locale]);
 
   useEffect(() => {
-    document.body.classList.add('mushaf-fullscreen');
-    return () => document.body.classList.remove('mushaf-fullscreen');
+    document.body.classList.add('mushaf-reading-active');
+    return () => document.body.classList.remove('mushaf-reading-active');
   }, []);
 
   useEffect(() => {
@@ -163,7 +163,7 @@ export function MushafPageReader({
       if (!lastPoint || !canvas || !page || !engine || !renderer || !view) return;
 
       const layout = page.currentLayout;
-      if (view.scale <= layout.fitScale * 1.01) return;
+      if (!engine.zoomIsZoomed({ mode: 'magnify' }, view, layout.fitScale)) return;
       const deltaX = currentPoint.x - lastPoint.x;
       const deltaY = currentPoint.y - lastPoint.y;
       if (deltaX === 0 && deltaY === 0) return;
@@ -220,6 +220,9 @@ export function MushafPageReader({
     const start = swipeStartRef.current;
     swipeStartRef.current = null;
     if (!start) return;
+    const page = pageRef.current;
+    const view = viewRef.current;
+    if (page && view && page.sidewaysDrag({ mode: 'magnify' }, view, page.currentLayout.fitScale) === 'pan') return;
     const deltaX = event.clientX - start.x;
     const deltaY = event.clientY - start.y;
     const elapsedSeconds = Math.max((performance.now() - start.time) / 1000, 0.001);
