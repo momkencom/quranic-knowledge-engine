@@ -39,33 +39,35 @@ test('Quran reader exposes Mushaf mode and routes selected words to the existing
 });
 
 
-test('Mushaf mode presents a page-first reading surface without application chrome', () => {
+test('Mushaf mode presents an engine-only page surface without custom controls', () => {
   const reader = read('apps/web/src/components/quran/quran-reader.tsx');
   const pageReader = read('apps/web/src/components/quran/mushaf-page-reader.tsx');
   assert.match(reader, /mushaf-reading-mode/);
-  assert.match(reader, /viewMode === 'mushaf' \? 'hidden' : 'block'/);
+  assert.match(reader, /viewMode === 'mushaf' \\? 'hidden' : 'block'/);
   assert.match(pageReader, /mushaf-page-stage/);
-  assert.match(pageReader, /mushaf-page-toolbar/);
   assert.match(pageReader, /mushaf-page-canvas/);
+  assert.doesNotMatch(pageReader, /mushaf-page-toolbar|<button|<form|<input/);
+  assert.doesNotMatch(pageReader, /requestFullscreen|onExit/);
   const styles = read('apps/web/src/app/globals.css');
-  assert.match(styles, /\.mushaf-reader-panel/);
+  assert.match(styles, /\\.mushaf-reader-panel/);
   assert.match(styles, /min-height: 100dvh/);
-  assert.match(styles, /\.mushaf-page-toolbar/);
+  assert.doesNotMatch(styles, /\\.mushaf-page-toolbar/);
 });
 
 
-test('Mushaf reader supports fullscreen, horizontal page swipes and RTL-first navigation', () => {
+test('Mushaf gestures delegate pan, zoom and RTL page swipes to Quran.ws Engine', () => {
   const pageReader = read('apps/web/src/components/quran/mushaf-page-reader.tsx');
-  assert.match(pageReader, /requestFullscreen/);
+  assert.match(pageReader, /engine\\.viewPan\\(view, deltaX, deltaY\\)/);
+  assert.match(pageReader, /engine\\.viewZoomAbout\\(/);
+  assert.match(pageReader, /engine\\.swipePages\\(deltaX, deltaY, velocityX, velocityY\\)/);
+  assert.match(pageReader, /engine\\.viewClamp\\(/);
   assert.match(pageReader, /onPointerDown/);
+  assert.match(pageReader, /onPointerMove/);
   assert.match(pageReader, /onPointerUp/);
-  assert.match(pageReader, /dir="rtl"/);
-  assert.match(pageReader, /deltaX < -SWIPE_THRESHOLD/);
-  assert.match(pageReader, /deltaX > SWIPE_THRESHOLD/);
-  assert.match(pageReader, /Maximize2/);
+  assert.doesNotMatch(pageReader, /SWIPE_THRESHOLD|deltaX < -|deltaX > SWIPE/);
+  assert.doesNotMatch(pageReader, /requestFullscreen|toggleFullscreen|adjustZoom/);
   const styles = read('apps/web/src/app/globals.css');
-  assert.match(styles, /body\.mushaf-fullscreen/);
-  assert.match(styles, /\.mushaf-page-stage:fullscreen/);
+  assert.match(styles, /body\\.mushaf-fullscreen/);
 });
 
 
@@ -84,24 +86,15 @@ test('word tap restores complete occurrence exploration, root derivatives, morph
   assert.match(drawer, /استعراض كافة مشتقات الجذر/);
 });
 
-test('Mushaf mobile controls retain accessible touch targets and bounded page navigation', () => {
+test('Mushaf page is edge-to-edge with no app-owned navigation or zoom controls', () => {
   const pageReader = read('apps/web/src/components/quran/mushaf-page-reader.tsx');
-  assert.match(pageReader, /disabled=\{pageNumber <= 1\}/);
-  assert.match(pageReader, /disabled=\{pageNumber >= PAGE_COUNT\}/);
-  assert.match(pageReader, /min=\{1\}/);
-  assert.match(pageReader, /max=\{PAGE_COUNT\}/);
-  assert.match(pageReader, /onSubmit=\{\(event\) => \{ event\.preventDefault\(\); goToPage\(Number\(pageInput\)\); \}\}/);
-  assert.match(pageReader, /aria-label=\{t\('Previous page'/);
-  assert.match(pageReader, /aria-label=\{t\('Next page'/);
+  assert.doesNotMatch(pageReader, /pageInput|mushaf-page-number|Previous page|Next page|Zoom in|Zoom out/);
+  assert.doesNotMatch(pageReader, /<button|<form|<input|selectedWord/);
   assert.match(pageReader, /touchAction: 'none'/);
   const styles = read('apps/web/src/app/globals.css');
-  assert.match(styles, /\.mushaf-page-toolbar button\s*\{[^}]*min-height: 2\.5rem/s);
-  assert.match(styles, /@media \(max-width: 640px\)/);
-  assert.match(styles, /\.mushaf-page-toolbar\s*\{[^}]*flex-wrap: wrap/s);
-  assert.match(styles, /mushaf-page-canvas canvas\s*\{[^}]*max-height: calc\(100dvh - 7rem\)/s);
-  assert.match(styles, /\.mushaf-page-toolbar > div:first-child\s*\{[^}]*min-width: 0/s);
-  assert.match(styles, /\.mushaf-page-toolbar > div:first-child\s*\{[^}]*flex-wrap: wrap/s);
-  assert.match(styles, /\.mushaf-page-toolbar > div:first-child > span\s*\{[^}]*white-space: nowrap/s);
+  assert.doesNotMatch(styles, /mushaf-page-toolbar/);
+  assert.doesNotMatch(styles, /padding-bottom: 7rem/);
+  assert.match(styles, /mushaf-page-canvas canvas/);
 });
 
 
