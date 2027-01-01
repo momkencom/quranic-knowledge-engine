@@ -198,3 +198,9 @@ test('QVP word selection opens analysis even when the verse is display-only with
   assert.match(reader, /text: selection\.text/);
   assert.match(reader, /openWord\(/);
 });
+
+
+test('display-only fallback notice does not consume full-page Mushaf viewport height', () => {
+  const reader = read('apps/web/src/components/quran/quran-reader.tsx');
+  assert.match(reader, /hasDisplayOnlyVerses && viewMode !== 'mushaf'/);
+});
