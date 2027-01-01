@@ -446,33 +446,12 @@ body.mushaf-fullscreen .mushaf-page-canvas canvas {
   touch-action: pan-y;
 }
 
-.mushaf-page-stage:fullscreen {
-  width: 100vw;
-  height: 100dvh;
-  min-height: 0;
-  background: #fbf7ec;
-}
 
-.mushaf-page-stage:fullscreen .mushaf-page-canvas {
-  width: 100vw;
-  height: 100dvh;
-}
 
-.mushaf-page-stage:fullscreen .mushaf-page-canvas canvas {
-  width: min(100vw, calc(100dvh * 0.707));
-  max-height: 100dvh;
-}
 
-.mushaf-page-toolbar {
-  direction: ltr;
-  bottom: max(0.5rem, env(safe-area-inset-bottom));
-  max-width: calc(100vw - 1rem);
-  flex-wrap: nowrap;
-}
 
 @media (orientation: landscape) {
-  body.mushaf-fullscreen .mushaf-page-canvas canvas,
-  .mushaf-page-stage:fullscreen .mushaf-page-canvas canvas {
+  body.mushaf-fullscreen .mushaf-page-canvas canvas {
     width: min(100vw, calc(100dvh * 0.707));
     max-height: 100dvh;
   }
