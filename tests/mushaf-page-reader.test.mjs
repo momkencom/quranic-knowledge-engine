@@ -179,3 +179,12 @@ test('touching and holding a QVP word opens its analysis sheet directly', () => 
   assert.match(pageReader, /hitTestView\(/);
   assert.match(pageReader, /selectWord\(hit\.word\)/);
 });
+
+
+test('QVP canvas receives the complete reader viewport so native fill-height can use all available height', () => {
+  const pageReader = read('apps/web/src/components/quran/mushaf-page-reader.tsx');
+  assert.match(pageReader, /aspectRatio:\s*'auto'/);
+  assert.match(pageReader, /width:\s*'100%'/);
+  assert.match(pageReader, /height:\s*'100%'/);
+  assert.match(pageReader, /maxHeight:\s*'100%'/);
+});
