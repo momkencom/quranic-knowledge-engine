@@ -137,12 +137,11 @@ test('Mushaf page supports two-finger pinch zoom through Quran Engine view trans
 });
 
 
-test('zoomed Mushaf page can be panned with one finger without triggering page navigation', () => {
+test('zoomed Mushaf page can be panned with one finger using Quran Engine view transforms', () => {
   const pageReader = read('apps/web/src/components/quran/mushaf-page-reader.tsx');
   assert.match(pageReader, /lastPanPointRef/);
-  assert.match(pageReader, /view\.scale <= layout\.fitScale \* 1\.01/);
-  assert.match(pageReader, /offsetX: view\.offsetX \+ deltaX/);
-  assert.match(pageReader, /offsetY: view\.offsetY \+ deltaY/);
-  assert.match(pageReader, /swipeStartRef\.current = null/);
-  assert.match(pageReader, /viewClamp\(/);
+  assert.match(pageReader, /view\\.scale <= layout\\.fitScale \\* 1\\.01/);
+  assert.ok(pageReader.includes('engine.viewPan(view, deltaX, deltaY)'));
+  assert.match(pageReader, /swipeStartRef\\.current = null/);
+  assert.match(pageReader, /viewClamp\\(/);
 });
