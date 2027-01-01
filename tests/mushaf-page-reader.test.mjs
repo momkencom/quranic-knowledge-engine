@@ -163,7 +163,7 @@ test('QVP pages 3–604 fill available height without reflowing printed word pos
   const pageReader = read('apps/web/src/components/quran/mushaf-page-reader.tsx');
   assert.match(pageReader, /pageNumber\s*>=\s*3/);
   assert.match(pageReader, /fillHeight:\s*pageNumber >= 3/);
-  assert.match(pageReader, /page\.layout\(/);
+  assert.match(pageReader, /pageRef\.current\.layout\(/);
   assert.doesNotMatch(pageReader, /reflow\s*:/);
 });
 
