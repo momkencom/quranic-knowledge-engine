@@ -116,4 +116,7 @@ test('Mushaf canvas supports keyboard navigation and activation of Quranic words
   assert.match(pageReader, /Enter/);
   assert.match(pageReader, /page\.select\(/);
   assert.match(pageReader, /aria-live="polite"/);
+  const styles = read('apps/web/src/app/globals.css');
+  assert.match(styles, /\.mushaf-page-canvas canvas:focus-visible\s*\{[^}]*outline/s);
+  assert.match(styles, /\.mushaf-page-canvas canvas:focus-visible\s*\{[^}]*outline-offset/s);
 });
