@@ -668,7 +668,7 @@ export function QuranReader({
 
           {surahError && <StatusAlert tone="error" className="mb-4">{surahError}</StatusAlert>}
           {bookmarkError && <StatusAlert tone="error" className="mb-4">{bookmarkError}</StatusAlert>}
-          {hasDisplayOnlyVerses && (
+          {hasDisplayOnlyVerses && viewMode !== 'mushaf' && (
             <StatusAlert tone="info" className="mb-4">
               {t(
                 'Showing clean fallback text while canonical QUL text and word indexing are not yet seeded in this database.',
